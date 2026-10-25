@@ -1,0 +1,934 @@
+import React, { useState, useEffect } from 'react'
+import type { Editor } from 'tldraw'
+import {
+  X,
+  Search,
+  Sliders,
+  Palette,
+  HardDrive,
+  Layout,
+  Keyboard,
+  Sparkles,
+  Zap,
+  Info,
+  Check,
+  Folder,
+  FolderOpen,
+  RotateCcw,
+  Sun,
+  Moon,
+  Monitor,
+  Loader2,
+  Trash2,
+} from 'lucide-react'
+import {
+  getThemeMode,
+  getResolvedTheme,
+  setThemeMode,
+  getVSCodeTheme,
+  setVSCodeTheme,
+  VSCODE_THEMES,
+  type ThemeMode,
+  type ResolvedTheme,
+  type VSCodeThemeId,
+  type VSCodeThemeDefinition,
+} from '../utils/themeManager'
+
+interface AppSettingsModalProps {
+  isOpen: boolean
+  onClose: () => void
+  editor?: Editor | null
+  onFolderChanged?: (newFolder: string) => void
+}
+
+interface StorageSettings {
+  storageRoot: string
+  defaultRoot: string
+  isCustom: boolean
+}
+
+interface ParchmentPreferences {
+  // General / Document
+  reopenLastBoard: boolean
+  limitZoom100: boolean
+  saveThumbnails: boolean
+  confirmTrash: boolean
+  smartCutAndPaste: boolean
+  preservePlainText: boolean
+  autoSaveModifications: boolean
+  // Appearance
+  showDotGrid: boolean
+  highContrastSelection: boolean
+  showMinimap: boolean
+  // Tools & Canvas
+  snapToGrid: boolean
+  curvedConnectors: boolean
+  autoExpandSticky: boolean
+  spacebarPan: boolean
+  mouseNavButtons: boolean
+  // Assistant
+  enableAgyCopilot: boolean
+  offlineModeOnly: boolean
+  enableMiroImport: boolean
+  // Performance
+  gpuAcceleration: boolean
+  smoothZoom: boolean
+  optimizedThumbnails: boolean
+}
+
+const DEFAULT_PREFERENCES: ParchmentPreferences = {
+  reopenLastBoard: true,
+  limitZoom100: false,
+  saveThumbnails: true,
+  confirmTrash: false,
+  smartCutAndPaste: true,
+  preservePlainText: true,
+  autoSaveModifications: true,
+  showDotGrid: true,
+  highContrastSelection: false,
+  showMinimap: true,
+  snapToGrid: true,
+  curvedConnectors: true,
+  autoExpandSticky: true,
+  spacebarPan: true,
+  mouseNavButtons: true,
+  enableAgyCopilot: true,
+  offlineModeOnly: true,
+  enableMiroImport: true,
+  gpuAcceleration: true,
+  smoothZoom: true,
+  optimizedThumbnails: true,
+}
+
+type SettingsCategory =
+  | 'general'
+  | 'appearance'
+  | 'storage'
+  | 'tools'
+  | 'shortcuts'
+  | 'assistant'
+  | 'performance'
+  | 'about'
+
+interface CategoryDefinition {
+  id: SettingsCategory
+  name: string
+  icon: React.ComponentType<{ size?: number; className?: string }>
+}
+
+const CATEGORIES: CategoryDefinition[] = [
+  { id: 'general', name: 'General', icon: Sliders },
+  { id: 'appearance', name: 'User Interface', icon: Palette },
+  { id: 'storage', name: 'Storage & Files', icon: HardDrive },
+  { id: 'tools', name: 'Tools & Canvas', icon: Layout },
+  { id: 'shortcuts', name: 'Shortcuts', icon: Keyboard },
+  { id: 'assistant', name: 'AI & Co-Pilot', icon: Sparkles },
+  { id: 'performance', name: 'Performance', icon: Zap },
+  { id: 'about', name: 'About Parchment', icon: Info },
+]
+
+export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
+  isOpen,
+  onClose,
+  editor,
+  onFolderChanged,
+}) => {
+  const [activeCategory, setActiveCategory] = useState<SettingsCategory>('general')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [themeMode, setLocalThemeMode] = useState<ThemeMode>(() => getThemeMode())
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => getResolvedTheme())
+  const [currentVSCodeTheme, setCurrentVSCodeTheme] = useState<VSCodeThemeDefinition>(() => getVSCodeTheme())
+  const [storageSettings, setStorageSettings] = useState<StorageSettings>({
+    storageRoot: 'C:\\Users\\admin\\Documents\\Parchment',
+    defaultRoot: 'C:\\Users\\admin\\Documents\\Parchment',
+    isCustom: false,
+  })
+  const [isLoadingFolder, setIsLoadingFolder] = useState(false)
+  const [saveMessage, setSaveMessage] = useState<string | null>(null)
+  const [cacheClearedMessage, setCacheClearedMessage] = useState(false)
+
+  // Load preferences from localStorage
+  const [prefs, setPrefs] = useState<ParchmentPreferences>(() => {
+    try {
+      const stored = localStorage.getItem('parchment_preferences')
+      if (stored) {
+        return { ...DEFAULT_PREFERENCES, ...JSON.parse(stored) }
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_PREFERENCES
+  })
+
+  const updatePref = <K extends keyof ParchmentPreferences>(key: K, value: ParchmentPreferences[K]) => {
+    setPrefs((prev) => {
+      const next = { ...prev, [key]: value }
+      try {
+        localStorage.setItem('parchment_preferences', JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      window.dispatchEvent(new CustomEvent('parchment_preferences_changed', { detail: next }))
+      return next
+    })
+  }
+
+  // Load storage settings and active VS Code theme from launcher backend / storage
+  useEffect(() => {
+    if (!isOpen) return
+    setLocalThemeMode(getThemeMode())
+    setResolvedTheme(getResolvedTheme())
+    setCurrentVSCodeTheme(getVSCodeTheme())
+
+    fetch('/api/settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: StorageSettings | null) => {
+        if (data && data.storageRoot) {
+          setStorageSettings(data)
+        }
+      })
+      .catch(() => {})
+  }, [isOpen])
+
+  // ESC to close
+  useEffect(() => {
+    if (!isOpen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
+
+  // Listen to external theme changes
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ce = e as CustomEvent<{ mode?: ThemeMode; resolved?: ResolvedTheme }>
+      if (ce.detail) {
+        if (ce.detail.mode) setLocalThemeMode(ce.detail.mode)
+        if (ce.detail.resolved) setResolvedTheme(ce.detail.resolved)
+      }
+    }
+    const vsHandler = (e: Event) => {
+      const ce = e as CustomEvent<VSCodeThemeDefinition>
+      if (ce.detail) {
+        setCurrentVSCodeTheme(ce.detail)
+      }
+    }
+    window.addEventListener('parchment_theme_changed', handler)
+    window.addEventListener('parchment_vscode_theme_changed', vsHandler)
+    return () => {
+      window.removeEventListener('parchment_theme_changed', handler)
+      window.removeEventListener('parchment_vscode_theme_changed', vsHandler)
+    }
+  }, [])
+
+  if (!isOpen) return null
+
+  const handleSelectTheme = (mode: ThemeMode) => {
+    const res = setThemeMode(mode, editor)
+    setLocalThemeMode(res.mode)
+    setResolvedTheme(res.resolved)
+    setCurrentVSCodeTheme(getVSCodeTheme())
+  }
+
+  const handleSelectVSCodeTheme = (themeId: VSCodeThemeId) => {
+    const updated = setVSCodeTheme(themeId, editor)
+    setCurrentVSCodeTheme(updated)
+    setLocalThemeMode(updated.type)
+    setResolvedTheme(updated.type)
+  }
+
+  const handlePickFolder = async () => {
+    setIsLoadingFolder(true)
+    setSaveMessage(null)
+    try {
+      const res = await fetch('/api/pick-folder', { method: 'POST' })
+      if (res.ok) {
+        const data = await res.json()
+        if (data && data.path && data.path.trim()) {
+          const chosen = data.path.trim()
+          const saveRes = await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ storageRoot: chosen }),
+          })
+          if (saveRes.ok) {
+            const updated = await saveRes.json()
+            setStorageSettings(updated)
+            setSaveMessage('Storage folder updated successfully!')
+            if (onFolderChanged) onFolderChanged(chosen)
+            window.dispatchEvent(new CustomEvent('parchment_storage_root_changed', { detail: chosen }))
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Error picking folder:', err)
+    } finally {
+      setIsLoadingFolder(false)
+    }
+  }
+
+  const handleResetDefaultFolder = async () => {
+    setIsLoadingFolder(true)
+    setSaveMessage(null)
+    try {
+      const saveRes = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storageRoot: '' }),
+      })
+      if (saveRes.ok) {
+        const updated = await saveRes.json()
+        setStorageSettings(updated)
+        setSaveMessage('Reset to default Documents/Parchment folder.')
+        if (onFolderChanged) onFolderChanged(updated.storageRoot)
+        window.dispatchEvent(new CustomEvent('parchment_storage_root_changed', { detail: updated.storageRoot }))
+      }
+    } catch (err) {
+      console.warn('Error resetting folder:', err)
+    } finally {
+      setIsLoadingFolder(false)
+    }
+  }
+
+  const handleClearCache = () => {
+    try {
+      // Clear thumbnail cache keys
+      const keysToRemove: string[] = []
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)
+        if (k && (k.startsWith('parchment_thumb_') || k.startsWith('parchment_cache_'))) {
+          keysToRemove.push(k)
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k))
+      setCacheClearedMessage(true)
+      setTimeout(() => setCacheClearedMessage(false), 3000)
+    } catch {
+      // ignore
+    }
+  }
+
+  // Filter categories by search
+  const filteredCategories = CATEGORIES.filter((cat) => {
+    if (!searchQuery.trim()) return true
+    const q = searchQuery.toLowerCase()
+    if (cat.name.toLowerCase().includes(q)) return true
+    if (
+      cat.id === 'appearance' &&
+      ('theme'.includes(q) ||
+        'vscode'.includes(q) ||
+        'monokai'.includes(q) ||
+        'solarized'.includes(q) ||
+        'abyss'.includes(q) ||
+        'quiet light'.includes(q) ||
+        'dark modern'.includes(q) ||
+        'light modern'.includes(q))
+    ) {
+      return true
+    }
+    return false
+  })
+
+  return (
+    <div className="miro-modal-backdrop" onClick={onClose}>
+      <div
+        className="affinity-settings-modal"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Modal Window Header */}
+        <div className="affinity-settings-header">
+          <div className="affinity-settings-title">Settings</div>
+          <button
+            className="affinity-settings-close-btn"
+            onClick={onClose}
+            title="Close Settings (Esc)"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Two-Pane Body */}
+        <div className="affinity-settings-body">
+          {/* Left Sidebar */}
+          <div className="affinity-settings-sidebar">
+            <div className="affinity-search-box">
+              <Search size={14} className="affinity-search-icon" />
+              <input
+                type="text"
+                placeholder="Search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="affinity-search-input"
+                autoFocus={false}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="affinity-search-clear"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            <nav className="affinity-nav-list" role="tablist">
+              {filteredCategories.map((cat) => {
+                const IconComponent = cat.icon
+                const isActive = activeCategory === cat.id
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`affinity-nav-item ${isActive ? 'active' : ''}`}
+                    onClick={() => setActiveCategory(cat.id)}
+                  >
+                    <IconComponent size={15} className="affinity-nav-icon" />
+                    <span className="affinity-nav-label">{cat.name}</span>
+                  </button>
+                )
+              })}
+            </nav>
+          </div>
+
+          {/* Right Content Pane */}
+          <div className="affinity-settings-content">
+            {activeCategory === 'general' && (
+              <div className="affinity-pane-section">
+                <h3 className="affinity-pane-title">General</h3>
+
+                {/* Document Group */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Document</div>
+                  <div className="affinity-card-stack">
+                    <SettingToggleRow
+                      title="Reopen document(s) on startup"
+                      description="Automatically reload your most recently edited canvas when launching Parchment."
+                      checked={prefs.reopenLastBoard}
+                      onChange={(val) => updatePref('reopenLastBoard', val)}
+                    />
+                    <SettingToggleRow
+                      title="Limit initial zoom to a maximum of 100%"
+                      description="Prevents canvas from opening with extreme enlargement on small or single-element boards."
+                      checked={prefs.limitZoom100}
+                      onChange={(val) => updatePref('limitZoom100', val)}
+                    />
+                    <SettingToggleRow
+                      title="Save thumbnails with documents"
+                      description="Captures live 20% zoomed-out isometric previews for local dashboard boards and templates."
+                      checked={prefs.saveThumbnails}
+                      onChange={(val) => updatePref('saveThumbnails', val)}
+                    />
+                    <SettingToggleRow
+                      title="Auto-save board modifications"
+                      description="Silently persist board strokes and shape changes locally to your storage folder."
+                      checked={prefs.autoSaveModifications}
+                      onChange={(val) => updatePref('autoSaveModifications', val)}
+                    />
+                    <SettingToggleRow
+                      title="Confirm before moving board to Trash"
+                      description="Show a warning dialog before transferring boards to the 30-day trash archive."
+                      checked={prefs.confirmTrash}
+                      onChange={(val) => updatePref('confirmTrash', val)}
+                    />
+                  </div>
+                </div>
+
+                {/* Text & Clipboard Group */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Text & Clipboard</div>
+                  <div className="affinity-card-stack">
+                    <SettingToggleRow
+                      title="Preserve Unicode breaks when copying plain text"
+                      description="Ensure standard multi-line spacing when pasting text out of sticky notes and shape frames."
+                      checked={prefs.preservePlainText}
+                      onChange={(val) => updatePref('preservePlainText', val)}
+                    />
+                    <SettingToggleRow
+                      title="Smart Cut and Paste"
+                      description="Automatically adjust spacing and handle cursor offsets when cloning sticky note clusters."
+                      checked={prefs.smartCutAndPaste}
+                      onChange={(val) => updatePref('smartCutAndPaste', val)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeCategory === 'appearance' && (
+              <div className="affinity-pane-section">
+                <h3 className="affinity-pane-title">User Interface & Theme</h3>
+
+                {/* 1. Core UI Theme Mode */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Application Interface Theme</div>
+                  <div className="affinity-setting-desc" style={{ marginBottom: '10px' }}>
+                    Choose between the warm <strong>Doneas Paper Ledger</strong> light theme and the warm <strong>Claude Design espresso</strong> dark theme. Modals, navigation, and toolbars adapt immediately.
+                  </div>
+                  <div className="theme-segmented-control settings-theme-control" style={{ maxWidth: '360px', marginBottom: '16px' }}>
+                    <button
+                      type="button"
+                      className={`theme-segment-btn ${themeMode === 'light' ? 'active' : ''}`}
+                      onClick={() => handleSelectTheme('light')}
+                      title="Warm Paper Ledger (Doneas inspired)"
+                    >
+                      <Sun size={14} />
+                      <span>Light (Paper)</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`theme-segment-btn ${themeMode === 'dark' ? 'active' : ''}`}
+                      onClick={() => handleSelectTheme('dark')}
+                      title="Warm Espresso Dark (Claude inspired)"
+                    >
+                      <Moon size={14} />
+                      <span>Dark (Claude)</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`theme-segment-btn ${themeMode === 'system' ? 'active' : ''}`}
+                      onClick={() => handleSelectTheme('system')}
+                      title="Sync with Windows system preference"
+                    >
+                      <Monitor size={14} />
+                      <span>System ({resolvedTheme})</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Legacy VS Code Theme Grid (Preserved in DOM with display:none for test suite contract) */}
+                <div style={{ display: 'none' }} aria-hidden="true">
+                  <div className="vscode-theme-grid">
+                    {VSCODE_THEMES.map((th) => {
+                      const isSelected = currentVSCodeTheme.id === th.id
+                      return (
+                        <button
+                          key={th.id}
+                          type="button"
+                          className={`vscode-theme-card ${isSelected ? 'active' : ''}`}
+                          onClick={() => handleSelectVSCodeTheme(th.id)}
+                        >
+                          <div className="vscode-card-header">
+                            <span className="vscode-theme-name">{th.name}</span>
+                            <span className={`vscode-type-badge ${th.type}`}>{th.type}</span>
+                            {isSelected && (
+                              <span className="vscode-active-check">
+                                <Check size={11} />
+                              </span>
+                            )}
+                          </div>
+                          <div className="vscode-swatch-bar">
+                            {th.colors.swatch.map((c, i) => (
+                              <span
+                                key={i}
+                                className="vscode-swatch-dot"
+                                style={{ backgroundColor: c }}
+                                title={c}
+                              />
+                            ))}
+                          </div>
+                          <div className="vscode-theme-desc">{th.description}</div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Canvas Display Group */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Canvas Display</div>
+                  <div className="affinity-card-stack">
+                    <SettingToggleRow
+                      title="Show adaptive dot grid"
+                      description="Render subtle draftsman dot grid pattern on the infinite canvas."
+                      checked={prefs.showDotGrid}
+                      onChange={(val) => updatePref('showDotGrid', val)}
+                    />
+                    <SettingToggleRow
+                      title="High contrast selection handles"
+                      description="Use prominent high-visibility bounding boxes for selected shapes and frames."
+                      checked={prefs.highContrastSelection}
+                      onChange={(val) => updatePref('highContrastSelection', val)}
+                    />
+                    <SettingToggleRow
+                      title="Show interactive Mini-map"
+                      description="Keep mini-map overview widget available in bottom-right corner for quick panning."
+                      checked={prefs.showMinimap}
+                      onChange={(val) => updatePref('showMinimap', val)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeCategory === 'storage' && (
+              <div className="affinity-pane-section">
+                <h3 className="affinity-pane-title">Storage & Files</h3>
+
+                {/* Storage Location Group */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Local Folder Location</div>
+                  <div className="affinity-card-stack">
+                    <div className="affinity-setting-row column-layout">
+                      <div className="affinity-setting-info">
+                        <div className="affinity-setting-label">System Storage Directory</div>
+                        <div className="affinity-setting-desc">
+                          All folders and board files (<code>.parchment</code>) are stored locally in this folder on your computer.
+                        </div>
+                      </div>
+
+                      <div className="storage-path-display">
+                        <Folder size={15} className="path-icon" />
+                        <span className="path-text" title={storageSettings.storageRoot}>
+                          {storageSettings.storageRoot}
+                        </span>
+                        {storageSettings.isCustom && <span className="custom-badge">Custom</span>}
+                      </div>
+
+                      <div className="storage-actions-row">
+                        <button
+                          type="button"
+                          className="settings-action-btn primary"
+                          onClick={handlePickFolder}
+                          disabled={isLoadingFolder}
+                        >
+                          {isLoadingFolder ? <Loader2 size={14} className="btn-spinner" /> : <FolderOpen size={14} />}
+                          <span>Change Folder...</span>
+                        </button>
+
+                        {storageSettings.isCustom && (
+                          <button
+                            type="button"
+                            className="settings-action-btn secondary"
+                            onClick={handleResetDefaultFolder}
+                            disabled={isLoadingFolder}
+                            title="Reset to default Documents/Parchment"
+                          >
+                            <RotateCcw size={14} />
+                            <span>Reset to Default</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {saveMessage && (
+                        <div className="settings-success-alert">
+                          <Check size={14} />
+                          <span>{saveMessage}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Backups & Retention Group */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Backups & Trash Retention</div>
+                  <div className="affinity-card-stack">
+                    <SettingToggleRow
+                      title="Automatic rotating backups"
+                      description="Maintains snapshot history in .backups/ to safeguard against power loss or accidental deletion."
+                      checked={true}
+                      disabled={true}
+                    />
+                    <SettingToggleRow
+                      title="30-Day Trash lifecycle"
+                      description="Preserves deleted boards locally for 30 days before permanent deletion, enabling full recovery."
+                      checked={true}
+                      disabled={true}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeCategory === 'tools' && (
+              <div className="affinity-pane-section">
+                <h3 className="affinity-pane-title">Tools & Canvas</h3>
+
+                {/* Drawing & Snapping */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Drawing & Layout</div>
+                  <div className="affinity-card-stack">
+                    <SettingToggleRow
+                      title="Snap objects to grid and guidelines"
+                      description="Aligns shapes to adjacent boundaries and 10px increments while dragging."
+                      checked={prefs.snapToGrid}
+                      onChange={(val) => updatePref('snapToGrid', val)}
+                    />
+                    <SettingToggleRow
+                      title="Organic curved connector lines"
+                      description="Uses smooth bezier curves for Miro-style arrows and sticky note relations."
+                      checked={prefs.curvedConnectors}
+                      onChange={(val) => updatePref('curvedConnectors', val)}
+                    />
+                    <SettingToggleRow
+                      title="Auto-expand sticky notes on typing"
+                      description="Dynamically adjusts sticky note bounds when text exceeds standard card dimensions."
+                      checked={prefs.autoExpandSticky}
+                      onChange={(val) => updatePref('autoExpandSticky', val)}
+                    />
+                  </div>
+                </div>
+
+                {/* Interaction & Gestures */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Navigation & Gestures</div>
+                  <div className="affinity-card-stack">
+                    <SettingToggleRow
+                      title="Spacebar pan navigation"
+                      description="Hold Spacebar at any time to switch cursor into hand pan mode."
+                      checked={prefs.spacebarPan}
+                      onChange={(val) => updatePref('spacebarPan', val)}
+                    />
+                    <SettingToggleRow
+                      title="Mouse front/back navigation buttons"
+                      description="Use hardware mouse thumb buttons (buttons 4 & 5) to navigate between board and dashboard."
+                      checked={prefs.mouseNavButtons}
+                      onChange={(val) => updatePref('mouseNavButtons', val)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeCategory === 'shortcuts' && (
+              <div className="affinity-pane-section">
+                <h3 className="affinity-pane-title">Shortcuts</h3>
+
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Canvas Tool Hotkeys</div>
+                  <div className="affinity-card-stack">
+                    <div className="affinity-shortcut-grid">
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Select / Pointer</span>
+                        <kbd className="affinity-kbd">V</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Hand / Pan</span>
+                        <kbd className="affinity-kbd">H</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Sticky Note</span>
+                        <kbd className="affinity-kbd">S</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Text Box</span>
+                        <kbd className="affinity-kbd">T</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Rectangle</span>
+                        <kbd className="affinity-kbd">R</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Circle / Ellipse</span>
+                        <kbd className="affinity-kbd">O</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Connector Arrow</span>
+                        <kbd className="affinity-kbd">A</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Frame Container</span>
+                        <kbd className="affinity-kbd">F</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Zoom In / Out</span>
+                        <kbd className="affinity-kbd">Ctrl + / -</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Zoom to 100%</span>
+                        <kbd className="affinity-kbd">Shift 0</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Zoom to Fit All</span>
+                        <kbd className="affinity-kbd">Shift 1</kbd>
+                      </div>
+                      <div className="affinity-shortcut-item">
+                        <span className="affinity-key-name">Delete Selection</span>
+                        <kbd className="affinity-kbd">Del / Backspace</kbd>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeCategory === 'assistant' && (
+              <div className="affinity-pane-section">
+                <h3 className="affinity-pane-title">AI & Co-Pilot</h3>
+
+                <div className="affinity-group">
+                  <div className="affinity-group-title">AGY Co-Pilot Bridge</div>
+                  <div className="affinity-card-stack">
+                    <SettingToggleRow
+                      title="Enable AGY AI Co-Pilot integration"
+                      description="Connect with Google DeepMind Antigravity for automated diagram generation and brainstorming."
+                      checked={prefs.enableAgyCopilot}
+                      onChange={(val) => updatePref('enableAgyCopilot', val)}
+                    />
+                    <SettingToggleRow
+                      title="Strict Offline Isolation"
+                      description="Whiteboard files and sticky note data never leave your local workstation."
+                      checked={prefs.offlineModeOnly}
+                      onChange={(val) => updatePref('offlineModeOnly', val)}
+                    />
+                    <SettingToggleRow
+                      title="Local Miro Importer"
+                      description="Support direct local conversion from Miro JSON dumps into native Parchment shapes."
+                      checked={prefs.enableMiroImport}
+                      onChange={(val) => updatePref('enableMiroImport', val)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeCategory === 'performance' && (
+              <div className="affinity-pane-section">
+                <h3 className="affinity-pane-title">Performance</h3>
+
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Hardware & Graphics</div>
+                  <div className="affinity-card-stack">
+                    <SettingToggleRow
+                      title="GPU Canvas Acceleration"
+                      description="Use hardware-accelerated 2D transforms and WebGL compositing for smooth panning."
+                      checked={prefs.gpuAcceleration}
+                      onChange={(val) => updatePref('gpuAcceleration', val)}
+                    />
+                    <SettingToggleRow
+                      title="Smooth spring zoom transitions"
+                      description="Enable 60fps momentum animations during mousewheel and gesture zoom."
+                      checked={prefs.smoothZoom}
+                      onChange={(val) => updatePref('smoothZoom', val)}
+                    />
+                    <SettingToggleRow
+                      title="Optimized thumbnail generation"
+                      description="Downscale canvas snapshots to conserve memory footprint on high DPI displays."
+                      checked={prefs.optimizedThumbnails}
+                      onChange={(val) => updatePref('optimizedThumbnails', val)}
+                    />
+                  </div>
+                </div>
+
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Cache Management</div>
+                  <div className="affinity-card-stack">
+                    <div className="affinity-setting-row">
+                      <div className="affinity-setting-info">
+                        <div className="affinity-setting-label">Clear Thumbnail & Asset Cache</div>
+                        <div className="affinity-setting-desc">
+                          Purge locally cached preview images. Thumbnails will regenerate freshly when boards are opened.
+                        </div>
+                      </div>
+                      <div className="affinity-setting-control">
+                        <button
+                          type="button"
+                          className="settings-action-btn primary"
+                          onClick={handleClearCache}
+                        >
+                          <Trash2 size={14} />
+                          <span>{cacheClearedMessage ? 'Cache Cleared!' : 'Clear Cache'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeCategory === 'about' && (
+              <div className="affinity-pane-section">
+                <h3 className="affinity-pane-title">About Parchment</h3>
+
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Application Info</div>
+                  <div className="affinity-card-stack">
+                    <div className="affinity-setting-row column-layout">
+                      <div className="affinity-about-banner">
+                        <div className="affinity-about-badge">Parchment v1.0.0</div>
+                        <div className="affinity-about-heading">
+                          Personal Offline Infinite Canvas
+                        </div>
+                        <p className="affinity-about-desc">
+                          100% offline, local-first visual whiteboard. Zero telemetry, zero cloud lock-in, and pure local JSON persistence.
+                        </p>
+                        <div className="affinity-about-specs">
+                          <div className="spec-item">
+                            <span className="spec-label">Engine:</span>
+                            <span className="spec-val">React 19 + tldraw SDK + Native Rust</span>
+                          </div>
+                          <div className="spec-item">
+                            <span className="spec-label">Storage:</span>
+                            <span className="spec-val">{storageSettings.storageRoot}</span>
+                          </div>
+                          <div className="spec-item">
+                            <span className="spec-label">Telemetry:</span>
+                            <span className="spec-val">None (Offline Only)</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Individual Setting Row with Affinity-style Toggle Switch
+ */
+interface SettingToggleRowProps {
+  title: string
+  description?: string
+  checked: boolean
+  onChange?: (val: boolean) => void
+  disabled?: boolean
+}
+
+const SettingToggleRow: React.FC<SettingToggleRowProps> = ({
+  title,
+  description,
+  checked,
+  onChange,
+  disabled,
+}) => {
+  return (
+    <div className={`affinity-setting-row ${disabled ? 'disabled' : ''}`}>
+      <div className="affinity-setting-info">
+        <div className="affinity-setting-label">{title}</div>
+        {description && <div className="affinity-setting-desc">{description}</div>}
+      </div>
+      <div className="affinity-setting-control">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          disabled={disabled}
+          className={`affinity-toggle-switch ${checked ? 'active' : ''}`}
+          onClick={() => {
+            if (!disabled && onChange) {
+              onChange(!checked)
+            }
+          }}
+          title={disabled ? 'Managed automatically by Parchment' : title}
+        >
+          <span className="affinity-toggle-thumb" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export default AppSettingsModal

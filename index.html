@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="color-scheme" content="light dark" id="meta-color-scheme" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef1f5" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1815" />
+    <meta name="theme-color" content="#eef1f5" />
+    <meta name="msapplication-navbutton-color" content="#eef1f5" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Parchment</title>
+    <script>
+      (function() {
+        try {
+          var freshKey = 'parchment_v2_fresh_reset';
+          if (!localStorage.getItem(freshKey)) {
+            localStorage.clear();
+            localStorage.setItem(freshKey, 'true');
+          }
+          var lightDefaultKey = 'parchment_light_default_v1';
+          if (!localStorage.getItem(lightDefaultKey)) {
+            localStorage.setItem('parchment_theme_mode', 'light');
+            localStorage.setItem('parchment_theme', 'light');
+            localStorage.setItem('parchment_board_theme', 'light');
+            localStorage.setItem(lightDefaultKey, 'true');
+          }
+          var k = 'parchment_active_board_v1';
+          var raw = localStorage.getItem(k);
+          if (raw && (raw.indexOf('"shape:asset_') !== -1 || raw.indexOf('"assetId":"shape:') !== -1)) {
+            var fixed = raw.replace(/"assetId"\s*:\s*"shape:(asset:)?([^"]+)"/g, '"assetId":"asset:$2"')
+                           .replace(/"id"\s*:\s*"shape:asset_([^"]+)"/g, '"id":"asset:$1"');
+            localStorage.setItem(k, fixed);
+          }
+        } catch (e) {
+          console.warn('Init script error:', e);
+        }
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Abril+Fatface&family=Bangers&family=Caveat:wght@400;700&family=EB+Garamond:wght@400;700&family=Fredoka:wght@400;700&family=Gamja+Flower&family=Gowun+Batang:wght@400;700&family=Graduate&family=Gravitas+One&family=IBM+Plex+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;700&family=IBM+Plex+Serif:wght@400;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Klee+One:wght@400;600&family=M+PLUS+Rounded+1c:wght@400;700&family=Mochiy+Pop+P+One&family=Nanum+Brush+Script&family=Nixie+One&family=Noto+Sans+JP:wght@400;700&family=Noto+Sans+KR:wght@400;700&family=Noto+Sans:wght@400;700&family=Noto+Serif+JP:wght@400;700&family=Noto+Serif+KR:wght@400;700&family=Open+Sans:wght@400;700&family=PT+Sans+Narrow:wght@400;700&family=PT+Sans:wght@400;700&family=PT+Serif:wght@400;700&family=Permanent+Marker&family=Rammetto+One&family=Roboto+Condensed:wght@400;700&family=Roboto+Mono:wght@400;700&family=Roboto+Slab:wght@400;700&family=Roboto:wght@400;700&family=Titan+One&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      setInterval(function(){ fetch('/health').catch(function(){}) }, 3000);
+      window.addEventListener('pagehide', function(){ navigator.sendBeacon('/shutdown'); });
+    </script>
+  </body>
+</html>

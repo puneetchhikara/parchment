@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="p_grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fdfbf7" />
+      <stop offset="100%" stop-color="#f2ece0" />
+    </linearGradient>
+  </defs>
+  <!-- Background Tile -->
+  <rect x="4" y="4" width="112" height="112" rx="26" fill="url(#p_grad)" stroke="#ded7c4" stroke-width="2.5" />
+  <!-- Drafting Dots -->
+  <circle cx="28" cy="28" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="50" cy="28" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="72" cy="28" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="94" cy="28" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="28" cy="50" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="94" cy="50" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="28" cy="72" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="94" cy="72" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="28" cy="94" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="50" cy="94" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="72" cy="94" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <circle cx="94" cy="94" r="1.75" fill="#c9c1ab" opacity="0.8" />
+  <!-- Terracotta Bookmark Ribbon -->
+  <path d="M74 4 L74 34 L66 28 L58 34 L58 4 Z" fill="#da7756" />
+  <!-- Architectural Monogram / Drawing P -->
+  <path d="M38 36 L38 86 M38 36 L58 36 C67 36 73 41 73 50 C73 59 67 64 58 64 L38 64" 
+        fill="none" 
+        stroke="#1a1815" 
+        stroke-width="6.5" 
+        stroke-linecap="round" 
+        stroke-linejoin="round" />
+</svg>
