@@ -1,8 +1,15 @@
 import React, { useState } from 'react'
 import { Minus, Square, Copy, X } from 'lucide-react'
+import { isMacPlatform } from '../utils/platform'
 
 export const WindowControls: React.FC = () => {
   const [isMaximized, setIsMaximized] = useState(false)
+  const isMac = isMacPlatform()
+
+  // On macOS, native traffic-light controls (Close, Minimize, Zoom) are rendered by the OS on the top-left
+  if (isMac) {
+    return null
+  }
 
   const handleMinimize = async () => {
     try {

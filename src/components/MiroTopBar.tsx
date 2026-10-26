@@ -19,6 +19,7 @@ import {
   saveBoardToLocalStorage,
 } from '../utils/localPersistence'
 import { MiroTimerIcon } from './MiroTimer'
+import { isMacPlatform } from '../utils/platform'
 
 interface MiroTopBarProps {
   editor: Editor | null
@@ -168,7 +169,7 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
             className="topbar-tool-btn"
             disabled={!effectiveCanUndo}
             onClick={() => editor?.undo()}
-            title="Undo (Ctrl+Z)"
+            title={isMacPlatform() ? 'Undo (⌘Z)' : 'Undo (Ctrl+Z)'}
           >
             <Undo2 size={15} />
           </button>
@@ -176,7 +177,7 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
             className="topbar-tool-btn"
             disabled={!effectiveCanRedo}
             onClick={() => editor?.redo()}
-            title="Redo (Ctrl+Y)"
+            title={isMacPlatform() ? 'Redo (⌘⇧Z)' : 'Redo (Ctrl+Y)'}
           >
             <Redo2 size={15} />
           </button>

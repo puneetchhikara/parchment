@@ -1,0 +1,161 @@
+/**
+ * Cross-Platform Native Builder for Parchment (Windows + macOS)
+ *
+ * 1. Seeds ~/Documents/Parchment (macOS) or %USERPROFILE%\Documents\Parchment (Windows) from boards-seed/
+ * 2. Runs Vite frontend build (`npm run build`)
+ * 3. Automatically syncs the generated `dist/assets/index-*.css` and `index-*.js` hashes into `launcher.rs`
+ * 4. Compiles `launcher.rs` via `rustc -O`:
+ *    - Windows -> `Parchment.exe`
+ *    - macOS   -> `Parchment` binary + `Parchment.app` macOS application bundle
+ */
+
+import fs from 'fs'
+import path from 'path'
+import { execSync } from 'child_process'
+import { fileURLToPath } from 'url'
+import { unpackSeedToBoards } from './seed-boards.mjs'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
+const rootDir = path.resolve(__dirname, '..')
+
+const isMac = process.platform === 'darwin' || process.argv.includes('--mac-bundle-only')
+const isWin = process.platform === 'win32'
+
+console.log('======================================================')
+console.log(`  PARCHMENT DESKTOP BUILDER (${process.platform})`)
+console.log('======================================================')
+
+// 1. Ensure local boards directory is seeded from boards-seed/
+try {
+  unpackSeedToBoards()
+} catch (err) {
+  console.warn('Note: Could not unpack seed boards:', err.message)
+}
+
+// 2. Build frontend bundle with Vite
+if (!process.argv.includes('--skip-vite')) {
+  console.log('\n[1/3] Building TypeScript + Vite production bundle...')
+  execSync('npm run build', { cwd: rootDir, stdio: 'inherit' })
+}
+
+// 3. Sync embedded asset filenames in launcher.rs
+console.log('\n[2/3] Syncing dist/assets hashes into launcher.rs...')
+const assetsDir = path.join(rootDir, 'dist', 'assets')
+if (fs.existsSync(assetsDir)) {
+  const files = fs.readdirSync(assetsDir)
+  const cssFile = files.find((f) => f.startsWith('index-') && f.endsWith('.css'))
+  const jsFile = files.find((f) => f.startsWith('index-') && f.endsWith('.js'))
+
+  const launcherPath = path.join(rootDir, 'launcher.rs')
+  let launcherSrc = fs.readFileSync(launcherPath, 'utf-8')
+
+  if (cssFile) {
+    launcherSrc = launcherSrc.replace(
+      /const EMBEDDED_INDEX_CSS: &\[u8\] = include_bytes!\("dist\/assets\/index-[^"]+\.css"\);/,
+      `const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/${cssFile}");`
+    )
+  }
+  if (jsFile) {
+    launcherSrc = launcherSrc.replace(
+      /const EMBEDDED_INDEX_JS: &\[u8\] = include_bytes!\("dist\/assets\/index-[^"]+\.js"\);/,
+      `const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/${jsFile}");`
+    )
+  }
+  fs.writeFileSync(launcherPath, launcherSrc, 'utf-8')
+  console.log(`  ✔ Synced CSS: ${cssFile}`)
+  console.log(`  ✔ Synced JS : ${jsFile}`)
+}
+
+// 4. Compile native Rust launcher
+console.log('\n[3/3] Compiling native Parchment executable...')
+if (isWin) {
+  const extraPaths = [
+    'C:\\Users\\admin\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin',
+    path.join(process.env.USERPROFILE || 'C:\\Users\\admin', '.cargo', 'bin'),
+  ].filter((p) => fs.existsSync(p))
+
+  const env = {
+    ...process.env,
+    PATH: [...extraPaths, process.env.PATH].join(';'),
+  }
+
+  execSync('rustc launcher.rs -O -o Parchment.exe', {
+    cwd: rootDir,
+    stdio: 'inherit',
+    env,
+  })
+  console.log('\n✔ Built Windows executable: Parchment.exe')
+} else {
+  const cargoBin = path.join(process.env.HOME || '', '.cargo', 'bin')
+  const env = {
+    ...process.env,
+    PATH: fs.existsSync(cargoBin) ? `${cargoBin}:${process.env.PATH}` : process.env.PATH,
+  }
+
+  execSync('rustc launcher.rs -O -o Parchment', {
+    cwd: rootDir,
+    stdio: 'inherit',
+    env,
+  })
+  fs.chmodSync(path.join(rootDir, 'Parchment'), 0o755)
+  console.log('  ✔ Built native binary: ./Parchment')
+
+  if (process.platform === 'darwin') {
+    buildMacAppBundle()
+  }
+}
+
+function buildMacAppBundle() {
+  const appDir = path.join(rootDir, 'Parchment.app')
+  const contentsDir = path.join(appDir, 'Contents')
+  const macosDir = path.join(contentsDir, 'MacOS')
+  const resourcesDir = path.join(contentsDir, 'Resources')
+
+  fs.mkdirSync(macosDir, { recursive: true })
+  fs.mkdirSync(resourcesDir, { recursive: true })
+
+  // Copy compiled binary into Contents/MacOS/Parchment
+  const binSrc = path.join(rootDir, 'Parchment')
+  const binDest = path.join(macosDir, 'Parchment')
+  fs.copyFileSync(binSrc, binDest)
+  fs.chmodSync(binDest, 0o755)
+
+  // Copy icon into Resources
+  const iconSrc = path.join(rootDir, 'dist', 'parchment_icon.png')
+  if (fs.existsSync(iconSrc)) {
+    fs.copyFileSync(iconSrc, path.join(resourcesDir, 'Parchment.png'))
+  }
+
+  // Write Info.plist
+  const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Parchment</string>
+  <key>CFBundleDisplayName</key>
+  <string>Parchment</string>
+  <key>CFBundleIdentifier</key>
+  <string>app.parchment.desktop</string>
+  <key>CFBundleVersion</key>
+  <string>1.0.0</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0.0</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleExecutable</key>
+  <string>Parchment</string>
+  <key>CFBundleIconFile</key>
+  <string>Parchment.png</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>LSMinimumSystemVersion</key>
+  <string>11.0</string>
+</dict>
+</plist>
+`
+  fs.writeFileSync(path.join(contentsDir, 'Info.plist'), infoPlist, 'utf-8')
+  console.log('  ✔ Built macOS Application Bundle: ./Parchment.app')
+  console.log('  → Run `open Parchment.app` or drag `Parchment.app` to /Applications!')
+}

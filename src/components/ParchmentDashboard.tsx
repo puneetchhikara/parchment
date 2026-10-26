@@ -68,6 +68,7 @@ import {
 } from '../utils/themeManager'
 import { generateSvgThumbnailFromShapes } from '../utils/localPersistence'
 import { AppSettingsModal } from './AppSettingsModal'
+import { getModKeyLabel, isMacPlatform } from '../utils/platform'
 
 interface ParchmentDashboardProps {
   onOpenBoard: (folder: string, title: string) => void
@@ -2360,11 +2361,11 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                   </div>
                   <div className="shortcut-row">
                     <span className="shortcut-label">Zoom in / out</span>
-                    <span className="shortcut-keys"><kbd>Mouse Wheel</kbd></span>
+                    <span className="shortcut-keys"><kbd>{isMacPlatform() ? 'Pinch / Wheel' : 'Mouse Wheel'}</kbd></span>
                   </div>
                   <div className="shortcut-row">
                     <span className="shortcut-label">Reset zoom 100%</span>
-                    <span className="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>0</kbd></span>
+                    <span className="shortcut-keys"><kbd>{getModKeyLabel()}</kbd>+<kbd>0</kbd></span>
                   </div>
                   <div className="shortcut-row">
                     <span className="shortcut-label">Fit view to content</span>
@@ -2408,15 +2409,15 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                 <div className="shortcuts-list">
                   <div className="shortcut-row">
                     <span className="shortcut-label">Undo action</span>
-                    <span className="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Z</kbd></span>
+                    <span className="shortcut-keys"><kbd>{getModKeyLabel()}</kbd>+<kbd>Z</kbd></span>
                   </div>
                   <div className="shortcut-row">
                     <span className="shortcut-label">Redo action</span>
-                    <span className="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Y</kbd></span>
+                    <span className="shortcut-keys"><kbd>{getModKeyLabel()}</kbd>+<kbd>{isMacPlatform() ? 'Shift+Z' : 'Y'}</kbd></span>
                   </div>
                   <div className="shortcut-row">
                     <span className="shortcut-label">Duplicate selection</span>
-                    <span className="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>D</kbd></span>
+                    <span className="shortcut-keys"><kbd>{getModKeyLabel()}</kbd>+<kbd>D</kbd></span>
                   </div>
                   <div className="shortcut-row">
                     <span className="shortcut-label">Delete selection</span>
@@ -2424,7 +2425,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                   </div>
                   <div className="shortcut-row">
                     <span className="shortcut-label">Copy / Paste</span>
-                    <span className="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></span>
+                    <span className="shortcut-keys"><kbd>{getModKeyLabel()}</kbd>+<kbd>C</kbd> / <kbd>V</kbd></span>
                   </div>
                 </div>
               </div>

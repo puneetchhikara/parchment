@@ -36,6 +36,7 @@ import {
 } from './utils/offlineAssetManager'
 import { applyTheme, getResolvedTheme } from './utils/themeManager'
 import { smartCopySelection, triggerParchmentToast } from './utils/parchmentClipboard'
+import { isMacPlatform } from './utils/platform'
 
 export function App() {
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -1252,11 +1253,43 @@ export function App() {
     }
   }, [editor])
 
-  // Smooth wheel zoom around mouse cursor (Windows native style by default)
+  // Smooth wheel zoom around mouse cursor + macOS trackpad pinch-to-zoom & 2D two-finger pan
   useEffect(() => {
     if (!editor) return
 
     const handleWheel = (e: WheelEvent) => {
+      const isMac = isMacPlatform()
+
+      // 1. Trackpad pinch-to-zoom (macOS and Windows Precision Touchpad send wheel with ctrlKey=true)
+      if (e.ctrlKey) {
+        e.preventDefault()
+        if (!editor.getInstanceState().isFocused) {
+          editor.focus()
+        }
+        const currentZoom = editor.getZoomLevel()
+        const pinchFactor = Math.exp(-e.deltaY * 0.01)
+        const newZoom = Math.min(Math.max(currentZoom * pinchFactor, 0.003125), 20.0)
+        const screenPt = { x: e.clientX, y: e.clientY }
+        const { x: cx, y: cy, z: cz } = editor.getCamera()
+        const newCameraX = cx + screenPt.x / newZoom - screenPt.x / cz
+        const newCameraY = cy + screenPt.y / newZoom - screenPt.y / cz
+        editor.setCamera({ x: newCameraX, y: newCameraY, z: newZoom })
+        return
+      }
+
+      // 2. macOS Trackpad two-finger 2D pan when horizontal delta is present
+      if (isMac && Math.abs(e.deltaX) > 0 && !e.metaKey && !e.shiftKey) {
+        e.preventDefault()
+        const { x: cx, y: cy, z: cz } = editor.getCamera()
+        editor.setCamera({
+          x: cx - e.deltaX / cz,
+          y: cy - e.deltaY / cz,
+          z: cz,
+        })
+        return
+      }
+
+      // 3. Standard mouse wheel zoom around cursor
       if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault()
 
@@ -1265,7 +1298,7 @@ export function App() {
         }
 
         const isMacInverted = localStorage.getItem('parchment_invert_zoom') === 'true'
-        const isZoomIn = isMacInverted ? e.deltaY < 0 : e.deltaY > 0
+        const isZoomIn = isMacInverted ? e.deltaY < 0 : isMac ? e.deltaY < 0 : e.deltaY > 0
         const zoomDelta = isZoomIn ? 1.15 : 0.87
         const currentZoom = editor.getZoomLevel()
         const newZoom = Math.min(Math.max(currentZoom * zoomDelta, 0.003125), 20.0)
@@ -2411,10 +2444,16 @@ export function App() {
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
         return
       }
-      if (e.altKey && e.key === 'ArrowLeft') {
+      // macOS Cmd+, opens Settings natively
+      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+        e.preventDefault()
+        setIsSettingsOpen(true)
+        return
+      }
+      if ((e.altKey && e.key === 'ArrowLeft') || (e.metaKey && (e.key === '[' || e.key === 'ArrowLeft'))) {
         e.preventDefault()
         navigateBack()
-      } else if (e.altKey && e.key === 'ArrowRight') {
+      } else if ((e.altKey && e.key === 'ArrowRight') || (e.metaKey && (e.key === ']' || e.key === 'ArrowRight'))) {
         e.preventDefault()
         navigateForward()
       }

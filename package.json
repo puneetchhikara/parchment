@@ -8,7 +8,12 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "node scripts/test-runner.js",
-    "build:exe": "cmd /c \"set PATH=C:\\Users\\admin\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin;C:\\Users\\admin\\.cargo\\bin;C:\\Windows\\System32;C:\\Windows&& rustc launcher.rs -O -o Parchment.exe\"",
+    "seed:boards": "node scripts/seed-boards.mjs",
+    "pack:boards": "node scripts/seed-boards.mjs --pack",
+    "build:desktop": "node scripts/build-desktop.mjs",
+    "build:mac": "node scripts/build-desktop.mjs",
+    "build:win": "node scripts/build-desktop.mjs",
+    "build:exe": "node scripts/build-desktop.mjs",
     "desktop:build": "tauri build"
   },
   "dependencies": {

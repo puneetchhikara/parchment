@@ -1,4 +1,4 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use std::collections::HashMap;
 use std::fs;
@@ -21,6 +21,7 @@ struct BoardMetaCacheItem {
 
 static BOARD_META_CACHE: Mutex<Option<HashMap<PathBuf, BoardMetaCacheItem>>> = Mutex::new(None);
 
+#[cfg(target_os = "windows")]
 #[link(name = "kernel32")]
 extern "system" {
     fn CreateMutexW(lpMutexAttributes: *mut std::ffi::c_void, bInitialOwner: i32, lpName: *const u16) -> *mut std::ffi::c_void;
@@ -28,6 +29,7 @@ extern "system" {
     fn CloseHandle(hObject: *mut std::ffi::c_void) -> i32;
 }
 
+#[cfg(target_os = "windows")]
 const ERROR_ALREADY_EXISTS: u32 = 183;
 
 fn sleep_ms(ms: u32) {
@@ -35,6 +37,12 @@ fn sleep_ms(ms: u32) {
 }
 
 fn log(msg: &str) {
+    let temp_log = std::env::temp_dir().join("parchment_launcher.log");
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&temp_log) {
+        let _ = writeln!(f, "{}", msg);
+        let _ = f.flush();
+    }
+    #[cfg(target_os = "windows")]
     if let Ok(mut f) = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -75,8 +83,8 @@ const EMBEDDED_FAVICON_SVG: &[u8] = include_bytes!("dist/favicon.svg");
 const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png");
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-8qdBByew.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-D_9NWNlI.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-CX-lUR9R.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-BaJnCMTv.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -101,21 +109,54 @@ fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     }
 }
 
-/// Default persistence directory: Documents/Parchment
-fn get_default_root_dir() -> PathBuf {
+/// Resolve user home directory across Windows (%USERPROFILE%) and macOS/Linux ($HOME)
+fn get_user_home_dir() -> PathBuf {
     if let Some(user_profile) = std::env::var_os("USERPROFILE") {
-        PathBuf::from(user_profile).join("Documents").join("Parchment")
+        PathBuf::from(user_profile)
+    } else if let Some(home) = std::env::var_os("HOME") {
+        PathBuf::from(home)
     } else {
-        PathBuf::from(r"C:\Users\admin\Documents\Parchment")
+        #[cfg(target_os = "windows")]
+        {
+            PathBuf::from(r"C:\Users\admin")
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            PathBuf::from("/tmp")
+        }
     }
 }
 
-/// App settings live in %APPDATA%\Parchment\settings.json
+/// Default persistence directory: Documents/Parchment (on both Windows and macOS)
+fn get_default_root_dir() -> PathBuf {
+    get_user_home_dir().join("Documents").join("Parchment")
+}
+
+/// App settings live in %APPDATA%\Parchment\settings.json on Windows
+/// and ~/Library/Application Support/Parchment/settings.json on macOS
 fn get_settings_path() -> PathBuf {
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("Parchment").join("settings.json")
+    #[cfg(target_os = "windows")]
+    {
+        let base = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        base.join("Parchment").join("settings.json")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        get_user_home_dir()
+            .join("Library")
+            .join("Application Support")
+            .join("Parchment")
+            .join("settings.json")
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        get_user_home_dir()
+            .join(".config")
+            .join("Parchment")
+            .join("settings.json")
+    }
 }
 
 fn read_custom_storage_root() -> Option<String> {
@@ -456,19 +497,43 @@ fn handle_client(
 
     // Native folder picker (blocks until the user picks or cancels)
     if request_path == "/api/pick-folder" {
-        use std::os::windows::process::CommandExt;
-        let script = "Add-Type -AssemblyName System.Windows.Forms; \
-            $f = New-Object System.Windows.Forms.Form; $f.TopMost = $true; \
-            $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
-            $d.Description = 'Choose where Parchment stores your boards'; \
-            $d.ShowNewFolderButton = $true; \
-            if ($d.ShowDialog($f) -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }";
-        let picked = Command::new("powershell")
-            .args(&["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", script])
-            .creation_flags(0x08000000)
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default();
+        #[cfg(target_os = "windows")]
+        let picked = {
+            use std::os::windows::process::CommandExt;
+            let script = "Add-Type -AssemblyName System.Windows.Forms; \
+                $f = New-Object System.Windows.Forms.Form; $f.TopMost = $true; \
+                $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
+                $d.Description = 'Choose where Parchment stores your boards'; \
+                $d.ShowNewFolderButton = $true; \
+                if ($d.ShowDialog($f) -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }";
+            Command::new("powershell")
+                .args(&["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", script])
+                .creation_flags(0x08000000)
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default()
+        };
+
+        #[cfg(target_os = "macos")]
+        let picked = {
+            let script = "POSIX path of (choose folder with prompt \"Choose where Parchment stores your boards\")";
+            Command::new("osascript")
+                .args(&["-e", script])
+                .output()
+                .map(|o| {
+                    let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                    if s.len() > 1 {
+                        s.trim_end_matches('/').to_string()
+                    } else {
+                        s
+                    }
+                })
+                .unwrap_or_default()
+        };
+
+        #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+        let picked = String::new();
+
         let body = format!("{{\"path\":{}}}", serde_json_string(&picked));
         let resp = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n{}",
@@ -1103,10 +1168,11 @@ fn handle_client(
 
         if !asset_path_str.is_empty() {
             let root = get_spaces_root_dir();
-            let obsidian_root = PathBuf::from(r"C:\Users\admin\Documents\Obsidian Vault");
+            let obsidian_root = get_user_home_dir().join("Documents").join("Obsidian Vault");
 
-            let clean_rel = asset_path_str.replace('/', "\\");
-            let clean_rel = clean_rel.trim_start_matches('\\');
+            let sep = std::path::MAIN_SEPARATOR.to_string();
+            let clean_rel = asset_path_str.replace('/', &sep).replace('\\', &sep);
+            let clean_rel = clean_rel.trim_start_matches(std::path::MAIN_SEPARATOR);
 
             let candidate1 = root.join(&clean_rel);
             let candidate2 = obsidian_root.join(&clean_rel);
@@ -1197,6 +1263,7 @@ fn handle_client(
     let _ = stream.flush();
 }
 
+#[cfg(target_os = "windows")]
 const TITLEBAR_PS1: &str = r#"param([int]$Dark = 0, [int]$ForceFront = 0, [string]$Action = "theme")
 Add-Type -TypeDefinition @'
 using System;
@@ -1349,12 +1416,19 @@ public class PTitle {
 [PTitle]::Apply($Dark -eq 1, $ForceFront -eq 1, $Action)
 "#;
 
+#[cfg(target_os = "windows")]
 fn ensure_titlebar_script() -> PathBuf {
     let script_path = std::env::temp_dir().join("parchment_titlebar.ps1");
     let _ = fs::write(&script_path, TITLEBAR_PS1);
     script_path
 }
 
+#[cfg(not(target_os = "windows"))]
+fn ensure_titlebar_script() -> PathBuf {
+    std::env::temp_dir()
+}
+
+#[cfg(target_os = "windows")]
 fn set_titlebar_theme(dark: bool, force_front: bool) {
     use std::os::windows::process::CommandExt;
     let script_path = ensure_titlebar_script();
@@ -1371,6 +1445,22 @@ fn set_titlebar_theme(dark: bool, force_front: bool) {
         .spawn();
 }
 
+#[cfg(target_os = "macos")]
+fn set_titlebar_theme(_dark: bool, force_front: bool) {
+    if force_front {
+        let _ = Command::new("osascript")
+            .args(&[
+                "-e",
+                "tell application \"System Events\" to set frontmost of (first process whose name contains \"Chrome\" or name contains \"Edge\" or name contains \"Brave\" or name contains \"Safari\") to true",
+            ])
+            .spawn();
+    }
+}
+
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+fn set_titlebar_theme(_dark: bool, _force_front: bool) {}
+
+#[cfg(target_os = "windows")]
 fn set_window_action(action: &str) {
     use std::os::windows::process::CommandExt;
     let script_path = ensure_titlebar_script();
@@ -1387,6 +1477,19 @@ fn set_window_action(action: &str) {
         .spawn();
 }
 
+#[cfg(target_os = "macos")]
+fn set_window_action(action: &str) {
+    let script = match action {
+        "minimize" => "tell application \"System Events\" to keystroke \"m\" using command down",
+        "close" => "tell application \"System Events\" to keystroke \"w\" using command down",
+        _ => return,
+    };
+    let _ = Command::new("osascript").args(&["-e", script]).spawn();
+}
+
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+fn set_window_action(_action: &str) {}
+
 fn find_dist_dir() -> PathBuf {
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(parent) = exe_path.parent() {
@@ -1394,17 +1497,28 @@ fn find_dist_dir() -> PathBuf {
             if candidate.is_dir() {
                 return candidate;
             }
+            // macOS .app bundle layout: Parchment.app/Contents/MacOS/Parchment -> ../Resources/dist
+            if let Some(contents_dir) = parent.parent() {
+                let mac_res_dist = contents_dir.join("Resources").join("dist");
+                if mac_res_dist.is_dir() {
+                    return mac_res_dist;
+                }
+            }
         }
     }
 
-    let default_candidate = PathBuf::from(r"c:\Users\admin\Documents\AntiGravity Projects\Parchment\dist");
-    if default_candidate.is_dir() {
-        return default_candidate;
+    #[cfg(target_os = "windows")]
+    {
+        let default_candidate = PathBuf::from(r"c:\Users\admin\Documents\AntiGravity Projects\Parchment\dist");
+        if default_candidate.is_dir() {
+            return default_candidate;
+        }
     }
 
     PathBuf::from("dist")
 }
 
+#[cfg(target_os = "windows")]
 fn find_edge_path() -> PathBuf {
     let p1 = PathBuf::from(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe");
     if p1.is_file() {
@@ -1417,10 +1531,118 @@ fn find_edge_path() -> PathBuf {
     PathBuf::from("msedge.exe")
 }
 
+#[cfg(target_os = "macos")]
+fn find_mac_browser_path() -> Option<PathBuf> {
+    let candidates = [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+        "/Applications/Arc.app/Contents/MacOS/Arc",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    ];
+    for c in &candidates {
+        let p = PathBuf::from(c);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
 fn cleanup_stale_edge_processes(profile_dir: &Path) {
     let _ = fs::remove_file(profile_dir.join("SingletonLock"));
     let _ = fs::remove_file(profile_dir.join("SingletonCookie"));
     let _ = fs::remove_file(profile_dir.join("SingletonSocket"));
+}
+
+fn spawn_app_window(app_url: &str) -> Option<std::process::Child> {
+    let temp_profile = std::env::temp_dir().join("ParchmentAppProfile");
+    log(&format!("Using temp profile: {:?}", temp_profile));
+    cleanup_stale_edge_processes(&temp_profile);
+
+    #[cfg(target_os = "windows")]
+    {
+        let edge_exe = find_edge_path();
+        log(&format!("Spawning edge: {:?} with url: {}", edge_exe, app_url));
+        let child_res = Command::new(&edge_exe)
+            .arg(format!("--app={}", app_url))
+            .arg("--new-window")
+            .arg("--window-size=1380,860")
+            .arg(format!("--user-data-dir={}", temp_profile.display()))
+            .arg("--no-first-run")
+            .arg("--no-default-browser-check")
+            .arg("--disable-features=Translate")
+            .arg("--disable-extensions")
+            .arg("--disable-background-mode")
+            .arg("--disable-backgrounding-occluded-windows")
+            .arg("--disable-renderer-backgrounding")
+            .arg("--force-light-mode")
+            .spawn();
+
+        match child_res {
+            Ok(c) => {
+                log(&format!("Edge spawned successfully, pid: {}", c.id()));
+                thread::spawn(|| {
+                    sleep_ms(600);
+                    set_titlebar_theme(false, true);
+                    sleep_ms(800);
+                    set_titlebar_theme(false, true);
+                    sleep_ms(1400);
+                    set_titlebar_theme(false, false);
+                });
+                Some(c)
+            }
+            Err(e) => {
+                log(&format!("Edge spawn failed: {:?}, falling back to default browser", e));
+                let _ = Command::new("cmd").args(&["/C", "start", app_url]).spawn();
+                None
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(browser_exe) = find_mac_browser_path() {
+            log(&format!("Spawning macOS app window via {:?} with url: {}", browser_exe, app_url));
+            if let Ok(c) = Command::new(&browser_exe)
+                .arg(format!("--app={}", app_url))
+                .arg("--new-window")
+                .arg("--window-size=1380,860")
+                .arg(format!("--user-data-dir={}", temp_profile.display()))
+                .arg("--no-first-run")
+                .arg("--no-default-browser-check")
+                .arg("--disable-features=Translate")
+                .arg("--disable-extensions")
+                .arg("--disable-background-mode")
+                .arg("--disable-backgrounding-occluded-windows")
+                .arg("--disable-renderer-backgrounding")
+                .spawn()
+            {
+                return Some(c);
+            }
+        }
+        log("Falling back to macOS 'open' command");
+        Command::new("open").arg(app_url).spawn().ok()
+    }
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        Command::new("xdg-open").arg(app_url).spawn().ok()
+    }
+}
+
+fn build_board_query_from_args() -> String {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() > 1 {
+        let arg = &args[1];
+        if arg.ends_with(".parchment") {
+            let path = PathBuf::from(arg);
+            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                return format!("?board={}", stem.replace(' ', "%20"));
+            }
+        }
+    }
+    String::new()
 }
 
 fn main() {
@@ -1430,41 +1652,37 @@ fn main() {
     log("Launcher started");
 
     // Single-instance check: if another Parchment is already open, spawn a new window pointing to running server!
-    let mutex_name: Vec<u16> = "Local\\Parchment_SingleInstance_App_Mutex\0".encode_utf16().collect();
-    let mutex = unsafe { CreateMutexW(std::ptr::null_mut(), 1, mutex_name.as_ptr()) };
-    let already_running = unsafe { !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS };
+    #[cfg(target_os = "windows")]
+    let (mutex, already_running) = {
+        let mutex_name: Vec<u16> = "Local\\Parchment_SingleInstance_App_Mutex\0".encode_utf16().collect();
+        let m = unsafe { CreateMutexW(std::ptr::null_mut(), 1, mutex_name.as_ptr()) };
+        let running = unsafe { !m.is_null() && GetLastError() == ERROR_ALREADY_EXISTS };
+        (m, running)
+    };
+
+    #[cfg(not(target_os = "windows"))]
+    let already_running = {
+        let port_file = std::env::temp_dir().join("parchment_port.txt");
+        if let Ok(content) = fs::read_to_string(&port_file) {
+            if let Ok(active_port) = content.trim().parse::<u16>() {
+                TcpStream::connect(format!("127.0.0.1:{}", active_port)).is_ok()
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    };
+
     if already_running {
         log("Another instance of Parchment is already running. Detecting active server to launch new window.");
         let port_file = std::env::temp_dir().join("parchment_port.txt");
         if let Ok(content) = fs::read_to_string(&port_file) {
             if let Ok(active_port) = content.trim().parse::<u16>() {
                 if TcpStream::connect(format!("127.0.0.1:{}", active_port)).is_ok() {
-                    let args: Vec<String> = std::env::args().collect();
-                    let mut query_suffix = String::new();
-                    if args.len() > 1 {
-                        let arg = &args[1];
-                        if arg.ends_with(".parchment") {
-                            let path = PathBuf::from(arg);
-                            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                                query_suffix = format!("?board={}", stem.replace(' ', "%20"));
-                            }
-                        }
-                    }
+                    let query_suffix = build_board_query_from_args();
                     let app_url = format!("http://127.0.0.1:{}/{}", active_port, query_suffix);
-                    let edge_exe = find_edge_path();
-                    let temp_profile = std::env::temp_dir().join("ParchmentAppProfile");
-                    let _ = Command::new(&edge_exe)
-                        .arg(format!("--app={}", app_url))
-                        .arg("--new-window")
-                        .arg("--window-size=1380,860")
-                        .arg(format!("--user-data-dir={}", temp_profile.display()))
-                        .arg("--no-first-run")
-                        .arg("--no-default-browser-check")
-                        .arg("--disable-features=Translate")
-                        .arg("--disable-extensions")
-                        .arg("--disable-background-mode")
-                        .arg("--force-light-mode")
-                        .spawn();
+                    let _ = spawn_app_window(&app_url);
                     set_titlebar_theme(false, true);
                     return;
                 }
@@ -1520,50 +1738,9 @@ fn main() {
     sleep_ms(150);
 
     log("Starting browser initialization...");
-    let app_url = format!("http://127.0.0.1:{}/", port);
-    let edge_exe = find_edge_path();
-    let temp_profile = std::env::temp_dir().join("ParchmentAppProfile");
-    log(&format!("Using temp profile: {:?}", temp_profile));
-
-    // Cleanup any lingering zombie processes or lock files holding ParchmentAppProfile
-    cleanup_stale_edge_processes(&temp_profile);
-
-    log(&format!("Spawning edge: {:?} with url: {}", edge_exe, app_url));
-
-    let child_res = Command::new(&edge_exe)
-        .arg(format!("--app={}", app_url))
-        .arg("--new-window")
-        .arg("--window-size=1380,860")
-        .arg(format!("--user-data-dir={}", temp_profile.display()))
-        .arg("--no-first-run")
-        .arg("--no-default-browser-check")
-        .arg("--disable-features=Translate")
-        .arg("--disable-extensions")
-        .arg("--disable-background-mode")
-        .arg("--disable-backgrounding-occluded-windows")
-        .arg("--disable-renderer-backgrounding")
-        .arg("--force-light-mode")
-        .spawn();
-
-    let mut child = match child_res {
-        Ok(c) => {
-            log(&format!("Edge spawned successfully, pid: {}", c.id()));
-            thread::spawn(|| {
-                sleep_ms(600);
-                set_titlebar_theme(false, true);
-                sleep_ms(800);
-                set_titlebar_theme(false, true);
-                sleep_ms(1400);
-                set_titlebar_theme(false, false);
-            });
-            Some(c)
-        }
-        Err(e) => {
-            log(&format!("Edge spawn failed: {:?}, falling back to default browser", e));
-            let _ = Command::new("cmd").args(&["/C", "start", &app_url]).spawn();
-            None
-        }
-    };
+    let query_suffix = build_board_query_from_args();
+    let app_url = format!("http://127.0.0.1:{}/{}", port, query_suffix);
+    let mut child = spawn_app_window(&app_url);
 
     let start_time = Instant::now();
     let mut pending_shutdown: Option<Instant> = None;
@@ -1575,7 +1752,7 @@ fn main() {
         if let Some(ref mut c) = child {
             if let Ok(Some(status)) = c.try_wait() {
                 if !status.success() && start_time.elapsed() > Duration::from_secs(5) {
-                    log(&format!("Edge window launcher status: {:?}", status));
+                    log(&format!("Window launcher status: {:?}", status));
                 }
             }
         }
@@ -1630,6 +1807,7 @@ fn main() {
         let _ = c.kill();
     }
     let _ = fs::remove_file(std::env::temp_dir().join("parchment_port.txt"));
+    #[cfg(target_os = "windows")]
     unsafe {
         if !mutex.is_null() {
             CloseHandle(mutex);

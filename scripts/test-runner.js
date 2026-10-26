@@ -10,8 +10,14 @@
 
 import fs from 'fs'
 import path from 'path'
+import os from 'os'
 import { fileURLToPath } from 'url'
 import { execSync } from 'child_process'
+import { unpackSeedToBoards } from './seed-boards.mjs'
+
+try {
+  unpackSeedToBoards()
+} catch {}
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -144,7 +150,7 @@ runTest('Separate Media Panel (Photos/GIFs) and Stickers Panel (Logos/Stickers)'
 // TEST 7: Roundtrip Board File Persistence Simulation
 // ---------------------------------------------------------------------
 runTest('Documents/Parchment board file serialization and deserialization', () => {
-  const userProfile = process.env.USERPROFILE || 'C:\\Users\\admin'
+  const userProfile = process.env.USERPROFILE || process.env.HOME || os.homedir()
   const parchmentDir = path.join(userProfile, 'Documents', 'Parchment')
   const personalDir = path.join(parchmentDir, 'Personal')
 
@@ -1081,7 +1087,8 @@ runTest('Left Panel Search, Filter Pills, Deep Content Search, and Bottom Settin
 
 // TEST 40: Obsidian Vault to Parchment Migration & 6 Space Folders Layout
 runTest('Obsidian Vault to Parchment Migration & 6 Space Folders Layout', () => {
-  const parchmentDocs = path.join(process.env.USERPROFILE || 'C:\\Users\\admin', 'Documents', 'Parchment')
+  const userProfile = process.env.USERPROFILE || process.env.HOME || os.homedir()
+  const parchmentDocs = path.join(userProfile, 'Documents', 'Parchment')
   const expectedFolders = ['Courses', 'D-Bharat', 'Personal', 'Projects', 'The Design Library', 'Work']
 
   for (const f of expectedFolders) {
@@ -1274,6 +1281,65 @@ runTest('Unified Element Shadows, Detailed Dot Grid & Post-It Legacy Migration',
   assert(
     lpContent.includes('rec.type = \'note\''),
     'sanitizeSnapshot must assign type = note during migration'
+  )
+})
+
+// ---------------------------------------------------------------------
+// TEST 46: Simultaneous Windows & macOS Cross-Platform Architecture & 1:1 Parity
+// ---------------------------------------------------------------------
+runTest('Simultaneous Windows & macOS Cross-Platform Architecture & 1:1 Parity', () => {
+  // 1. Verify launcher.rs supports both target_os = "windows" and target_os = "macos"
+  const launcherPath = path.join(rootDir, 'launcher.rs')
+  const launcherContent = fs.readFileSync(launcherPath, 'utf-8')
+  assert(
+    launcherContent.includes('#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]'),
+    'launcher.rs must use cfg_attr for windows_subsystem so macOS compiles cleanly'
+  )
+  assert(
+    launcherContent.includes('#[cfg(target_os = "macos")]'),
+    'launcher.rs must implement native macOS branches'
+  )
+  assert(
+    launcherContent.includes('Application Support') && launcherContent.includes('osascript'),
+    'launcher.rs must support macOS ~/Library/Application Support and osascript native folder picker'
+  )
+  assert(
+    launcherContent.includes('find_mac_browser_path') && launcherContent.includes('spawn_app_window'),
+    'launcher.rs must implement cross-platform spawn_app_window and macOS browser discovery'
+  )
+
+  // 2. Verify src/utils/platform.ts & macOS ergonomics in App.tsx and WindowControls.tsx
+  const platformPath = path.join(rootDir, 'src', 'utils', 'platform.ts')
+  assert(fs.existsSync(platformPath), 'src/utils/platform.ts must exist')
+  const platformContent = fs.readFileSync(platformPath, 'utf-8')
+  assert(
+    platformContent.includes('isMacPlatform') && platformContent.includes('getModKeyLabel'),
+    'platform.ts must export isMacPlatform and getModKeyLabel'
+  )
+
+  const appPath = path.join(rootDir, 'src', 'App.tsx')
+  const appContent = fs.readFileSync(appPath, 'utf-8')
+  assert(
+    appContent.includes('pinchFactor') && appContent.includes('e.deltaX'),
+    'App.tsx must support macOS trackpad pinch-to-zoom and two-finger 2D pan'
+  )
+
+  // 3. Verify cross-platform build & board seed scripts exist
+  assert(
+    fs.existsSync(path.join(rootDir, 'scripts', 'build-desktop.mjs')),
+    'scripts/build-desktop.mjs must exist'
+  )
+  assert(
+    fs.existsSync(path.join(rootDir, 'scripts', 'build-mac.sh')),
+    'scripts/build-mac.sh must exist'
+  )
+  assert(
+    fs.existsSync(path.join(rootDir, 'scripts', 'seed-boards.mjs')),
+    'scripts/seed-boards.mjs must exist'
+  )
+  assert(
+    fs.existsSync(path.join(rootDir, 'boards-seed')),
+    'boards-seed/ directory must exist for cross-machine board synchronization'
   )
 })
 

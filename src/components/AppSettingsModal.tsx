@@ -33,6 +33,7 @@ import {
   type VSCodeThemeId,
   type VSCodeThemeDefinition,
 } from '../utils/themeManager'
+import { isMacPlatform, getModKeyLabel } from '../utils/platform'
 
 interface AppSettingsModalProps {
   isOpen: boolean
@@ -138,9 +139,12 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   const [themeMode, setLocalThemeMode] = useState<ThemeMode>(() => getThemeMode())
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => getResolvedTheme())
   const [currentVSCodeTheme, setCurrentVSCodeTheme] = useState<VSCodeThemeDefinition>(() => getVSCodeTheme())
+  const defaultOsPath = isMacPlatform()
+    ? '~/Documents/Parchment'
+    : 'C:\\Users\\admin\\Documents\\Parchment'
   const [storageSettings, setStorageSettings] = useState<StorageSettings>({
-    storageRoot: 'C:\\Users\\admin\\Documents\\Parchment',
-    defaultRoot: 'C:\\Users\\admin\\Documents\\Parchment',
+    storageRoot: defaultOsPath,
+    defaultRoot: defaultOsPath,
     isCustom: false,
   })
   const [isLoadingFolder, setIsLoadingFolder] = useState(false)
@@ -739,7 +743,7 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
                       </div>
                       <div className="affinity-shortcut-item">
                         <span className="affinity-key-name">Zoom In / Out</span>
-                        <kbd className="affinity-kbd">Ctrl + / -</kbd>
+                        <kbd className="affinity-kbd">{getModKeyLabel()} + / -</kbd>
                       </div>
                       <div className="affinity-shortcut-item">
                         <span className="affinity-key-name">Zoom to 100%</span>
