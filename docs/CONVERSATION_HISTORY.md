@@ -8970,3 +8970,18 @@ Explained why the previous placeholder simulated data appeared, removed all fake
 
 ## 🤖 Assistant Response
 Embedded the official Parchment Google OAuth Client ID `991805000563-92mtsdsi8kp82flfqf0hnchk9ddsius8.apps.googleusercontent.com` permanently into Parchment. Removed all manual setup fields from the UI, providing an effortless 1-click "Connect Google Drive" experience for all users on Windows and Mac.
+
+---
+
+## 👤 User (Request #179)
+<USER_REQUEST>
+Can we update the launcher.rs and other files also with the new Parchment logo that we have done? 
+</USER_REQUEST>
+
+## 🤖 Assistant Response
+Replaced all legacy yellow Miro-stripes icons across the entire project with the official Parchment Bookmark "P" logo mark:
+- Generated multi-resolution `Parchment.ico` (256, 128, 64, 48, 32, 16 px).
+- Embedded native Windows PE icon resource (`Parchment.res`) into `Parchment.exe` via `llvm-windres`.
+- Updated `public/parchment_icon.png`, `public/parchment-logo.png`, `public/favicon.svg`, `website/favicon.svg`, and `launcher.rs` embedded assets.
+- Refreshed Windows desktop shortcut (`Parchment.lnk`) and icon cache.
+- Updated automated test suite (all 47 tests passed).

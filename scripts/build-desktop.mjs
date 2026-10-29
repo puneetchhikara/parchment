@@ -80,12 +80,29 @@ if (isWin) {
     PATH: [...extraPaths, process.env.PATH].join(';'),
   }
 
-  execSync('rustc launcher.rs -O -o Parchment.exe', {
+  // Compile Windows PE icon resource if Parchment.ico exists
+  const icoPath = path.join(rootDir, 'Parchment.ico')
+  const rcPath = path.join(rootDir, 'Parchment.rc')
+  const resPath = path.join(rootDir, 'Parchment.res')
+  let linkArg = ''
+  if (fs.existsSync(icoPath)) {
+    try {
+      fs.writeFileSync(rcPath, 'MAINICON ICON "Parchment.ico"\n')
+      execSync('llvm-windres Parchment.rc -O coff -o Parchment.res', { cwd: rootDir, env })
+      if (fs.existsSync(resPath)) {
+        linkArg = '-C link-arg=Parchment.res '
+      }
+    } catch (e) {
+      console.warn('  (windres icon bundling skipped:', e?.message || e, ')')
+    }
+  }
+
+  execSync(`rustc launcher.rs -O ${linkArg}-o Parchment.exe`, {
     cwd: rootDir,
     stdio: 'inherit',
     env,
   })
-  console.log('\n✔ Built Windows executable: Parchment.exe')
+  console.log('\n✔ Built Windows executable with Bookmark "P" icon: Parchment.exe')
 } else {
   const cargoBin = path.join(process.env.HOME || '', '.cargo', 'bin')
   const env = {

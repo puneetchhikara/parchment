@@ -326,9 +326,9 @@ runTest('Move to Folder dialog and Download .parchment Backup', () => {
 })
 
 // ---------------------------------------------------------------------
-// TEST 18: Titlebar Light Grey Integration & Miro-style Yellow 4-Stripe Logo
+// TEST 18: Titlebar Light Grey Integration & Parchment Bookmark "P" Logo
 // ---------------------------------------------------------------------
-runTest('Titlebar light grey integration & Miro-style 4-stripe logo assets', () => {
+runTest('Titlebar light grey integration & Parchment Bookmark "P" logo assets', () => {
   const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8')
   assert(indexHtml.includes('name="theme-color" content="#eef1f5"'), 'index.html must have light grey theme-color #eef1f5')
   assert(indexHtml.includes('rel="manifest" href="/manifest.json"'), 'index.html must reference manifest.json')
@@ -347,8 +347,8 @@ runTest('Titlebar light grey integration & Miro-style 4-stripe logo assets', () 
   const faviconSvg = path.join(rootDir, 'public', 'favicon.svg')
   assert(fs.existsSync(faviconSvg), 'favicon.svg must exist')
   const svgContent = fs.readFileSync(faviconSvg, 'utf-8')
-  assert(svgContent.includes('#FFC800'), 'Logo must have #FFC800 yellow background')
-  assert(svgContent.includes('#050038'), 'Logo must have #050038 dark bars')
+  assert(svgContent.includes('#d22600'), 'Logo must have #d22600 bookmark red ribbon')
+  assert(svgContent.includes('#f25b2a'), 'Logo must have #f25b2a monogram bowl')
 })
 
 // ---------------------------------------------------------------------
