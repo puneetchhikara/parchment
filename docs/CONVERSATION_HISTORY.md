@@ -8985,3 +8985,16 @@ Replaced all legacy yellow Miro-stripes icons across the entire project with the
 - Updated `public/parchment_icon.png`, `public/parchment-logo.png`, `public/favicon.svg`, `website/favicon.svg`, and `launcher.rs` embedded assets.
 - Refreshed Windows desktop shortcut (`Parchment.lnk`) and icon cache.
 - Updated automated test suite (all 47 tests passed).
+
+---
+
+## 👤 User (Request #180)
+<USER_REQUEST>
+[Image: Sign in - Google Accounts. Access blocked: This app's request is invalid. Error 400: redirect_uri_mismatch]
+</USER_REQUEST>
+
+## 🤖 Assistant Response
+Diagnosed and fixed the `redirect_uri_mismatch` error:
+1. Identified that `launcher.rs` previously bound to random port 0, producing dynamic URLs like `http://127.0.0.1:<random_port>` which did not match the configured OAuth URI.
+2. Updated `launcher.rs` to bind specifically to fixed port `41732` and launch `http://localhost:41732/`.
+3. Updated `driveSyncManager.ts` to strictly generate `http://localhost:41732/auth/callback` to match the Google Cloud Console registration byte-for-byte.

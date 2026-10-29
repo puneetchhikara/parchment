@@ -452,8 +452,9 @@ export function initiateGoogleOAuth(customClientId?: string): { success: boolean
     }
   }
 
-  // Real Google OAuth 2.0 token redirect
-  const redirectUri = window.location.origin + '/auth/callback'
+  // Real Google OAuth 2.0 token redirect (matches Google Cloud Console redirect URI)
+  const port = window.location.port || '41732'
+  const redirectUri = `http://localhost:${port}/auth/callback`
   const scope = encodeURIComponent('https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile')
   const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=token&scope=${scope}&prompt=consent`
   

@@ -84,7 +84,7 @@ const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png")
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
 const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-Cqhv4m7v.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-DyDWuBXi.js");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-B5Bh7xE5.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -1999,7 +1999,7 @@ fn main() {
             if let Ok(active_port) = content.trim().parse::<u16>() {
                 if TcpStream::connect(format!("127.0.0.1:{}", active_port)).is_ok() {
                     let query_suffix = build_board_query_from_args();
-                    let app_url = format!("http://127.0.0.1:{}/{}", active_port, query_suffix);
+                    let app_url = format!("http://localhost:{}/{}", active_port, query_suffix);
                     let _ = spawn_app_window(&app_url);
                     set_titlebar_theme(false, true);
                     return;
@@ -2012,7 +2012,10 @@ fn main() {
 
     ensure_titlebar_script();
     let dist_dir = Arc::new(find_dist_dir());
-    let listener = TcpListener::bind("127.0.0.1:0").expect("Failed to bind to local port");
+    let listener = match TcpListener::bind("127.0.0.1:41732") {
+        Ok(l) => l,
+        Err(_) => TcpListener::bind("127.0.0.1:0").expect("Failed to bind to local port"),
+    };
     let port = listener.local_addr().expect("Failed to get local address").port();
     log(&format!("Listening on port {}", port));
 
@@ -2057,7 +2060,7 @@ fn main() {
 
     log("Starting browser initialization...");
     let query_suffix = build_board_query_from_args();
-    let app_url = format!("http://127.0.0.1:{}/{}", port, query_suffix);
+    let app_url = format!("http://localhost:{}/{}", port, query_suffix);
     let mut child = spawn_app_window(&app_url);
 
     let start_time = Instant::now();
