@@ -15471,6 +15471,170 @@ body.dark-theme .win-ctrl-btn:hover {
   transform: translateY(-1px);
 }
 
+/* =========================================================
+   GOOGLE DRIVE MULTI-DEVICE SYNC NOTIFICATION BANNER
+   ========================================================= */
+.home-sync-notification-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--surface, #ffffff);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  box-shadow: 0 8px 24px -4px rgba(37, 99, 235, 0.08), 0 2px 6px rgba(0, 0, 0, 0.03);
+  animation: syncBannerSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[data-theme="dark"] .home-sync-notification-card,
+body.dark-theme .home-sync-notification-card {
+  background: #1f2123;
+  border-color: rgba(96, 165, 250, 0.25);
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.4);
+}
+
+@keyframes syncBannerSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sync-notification-icon-wrap {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .sync-notification-icon-wrap,
+body.dark-theme .sync-notification-icon-wrap {
+  background: rgba(96, 165, 250, 0.15);
+  color: #60a5fa;
+}
+
+.sync-cloud-icon {
+  animation: pulseCloud 2.5s ease-in-out infinite;
+}
+
+@keyframes pulseCloud {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+.sync-notification-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.sync-notification-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary, #1c1a16);
+  line-height: 1.4;
+}
+
+[data-theme="dark"] .sync-notification-title,
+body.dark-theme .sync-notification-title {
+  color: #f1f5f9;
+}
+
+.sync-notification-sub {
+  font-size: 12px;
+  color: var(--text-secondary, #6d6656);
+  margin-top: 2px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-theme="dark"] .sync-notification-sub,
+body.dark-theme .sync-notification-sub {
+  color: #94a3b8;
+}
+
+.sync-notification-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-sync-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+}
+
+.btn-sync-now:hover:not(:disabled) {
+  background: #1d4ed8;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+}
+
+.btn-sync-now:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-sync-now:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.btn-sync-dismiss {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid var(--line-subtle, rgba(0, 0, 0, 0.08));
+  color: var(--text-secondary, #6d6656);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-sync-dismiss:hover {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
+  color: var(--text-primary, #1c1a16);
+}
+
+[data-theme="dark"] .btn-sync-dismiss,
+body.dark-theme .btn-sync-dismiss {
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .btn-sync-dismiss:hover,
+body.dark-theme .btn-sync-dismiss:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+}
+
+
 
 
 

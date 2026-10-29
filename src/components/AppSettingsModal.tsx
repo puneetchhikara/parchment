@@ -20,6 +20,8 @@ import {
   Monitor,
   Loader2,
   Trash2,
+  Cloud,
+  RefreshCw,
 } from 'lucide-react'
 import {
   getThemeMode,
@@ -34,6 +36,15 @@ import {
   type VSCodeThemeDefinition,
 } from '../utils/themeManager'
 import { isMacPlatform, getModKeyLabel } from '../utils/platform'
+import {
+  getDriveSyncSettings,
+  saveDriveSyncSettings,
+  authenticateGoogleDrive,
+  disconnectGoogleDrive,
+  executeDriveSync,
+  simulateOtherDeviceUpdate,
+  type DriveSyncSettings,
+} from '../utils/driveSyncManager'
 
 interface AppSettingsModalProps {
   isOpen: boolean
@@ -105,6 +116,7 @@ type SettingsCategory =
   | 'general'
   | 'appearance'
   | 'storage'
+  | 'drive'
   | 'tools'
   | 'shortcuts'
   | 'assistant'
@@ -121,6 +133,7 @@ const CATEGORIES: CategoryDefinition[] = [
   { id: 'general', name: 'General', icon: Sliders },
   { id: 'appearance', name: 'User Interface', icon: Palette },
   { id: 'storage', name: 'Storage & Files', icon: HardDrive },
+  { id: 'drive', name: 'Cloud & Drive Sync', icon: Cloud },
   { id: 'tools', name: 'Tools & Canvas', icon: Layout },
   { id: 'shortcuts', name: 'Shortcuts', icon: Keyboard },
   { id: 'assistant', name: 'AI & Co-Pilot', icon: Sparkles },
@@ -150,6 +163,63 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   const [isLoadingFolder, setIsLoadingFolder] = useState(false)
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
   const [cacheClearedMessage, setCacheClearedMessage] = useState(false)
+
+  // Drive sync state
+  const [driveSettings, setDriveSettings] = useState<DriveSyncSettings>(() => getDriveSyncSettings())
+  const [isSyncingDrive, setIsSyncingDrive] = useState(false)
+  const [driveSyncStatus, setDriveSyncStatus] = useState<string | null>(null)
+
+  useEffect(() => {
+    const handleDriveSettings = (e: Event) => {
+      const ce = e as CustomEvent<DriveSyncSettings>
+      if (ce.detail) setDriveSettings(ce.detail)
+    }
+    window.addEventListener('parchment_drive_settings_changed', handleDriveSettings)
+    return () => window.removeEventListener('parchment_drive_settings_changed', handleDriveSettings)
+  }, [])
+
+  const handleConnectGoogleDrive = async () => {
+    setIsSyncingDrive(true)
+    try {
+      const updated = await authenticateGoogleDrive()
+      setDriveSettings(updated)
+      setDriveSyncStatus('Connected to Google Drive successfully!')
+      setTimeout(() => setDriveSyncStatus(null), 3000)
+    } finally {
+      setIsSyncingDrive(false)
+    }
+  }
+
+  const handleDisconnectGoogleDrive = () => {
+    const updated = disconnectGoogleDrive()
+    setDriveSettings(updated)
+    setDriveSyncStatus('Disconnected Google Drive account.')
+    setTimeout(() => setDriveSyncStatus(null), 3000)
+  }
+
+  const handleManualSyncNow = async () => {
+    setIsSyncingDrive(true)
+    setDriveSyncStatus('Starting sync...')
+    try {
+      const res = await executeDriveSync({
+        onProgress: (msg) => setDriveSyncStatus(msg),
+      })
+      if (res.success) {
+        setDriveSyncStatus(`Synced successfully (${res.pulled} in, ${res.pushed} out)`)
+      } else {
+        setDriveSyncStatus(`Sync issue: ${res.error}`)
+      }
+      setTimeout(() => setDriveSyncStatus(null), 4000)
+    } finally {
+      setIsSyncingDrive(false)
+    }
+  }
+
+  const handleSimulateUpdate = () => {
+    simulateOtherDeviceUpdate('MacBook Pro')
+    setDriveSyncStatus('Simulated remote update from MacBook Pro! Notice the banner on the Home screen.')
+    setTimeout(() => setDriveSyncStatus(null), 5000)
+  }
 
   // Load preferences from localStorage
   const [prefs, setPrefs] = useState<ParchmentPreferences>(() => {
@@ -646,6 +716,191 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
                       checked={true}
                       disabled={true}
                     />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeCategory === 'drive' && (
+              <div className="affinity-pane-section">
+                <h3 className="affinity-pane-title">Cloud & Google Drive Sync</h3>
+
+                {/* Google Account Connection */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Google Drive Account</div>
+                  <div className="affinity-card-stack">
+                    <div className="affinity-setting-row column-layout">
+                      <div className="affinity-setting-info">
+                        <div className="affinity-setting-label">Personal Cloud Backup</div>
+                        <div className="affinity-setting-desc">
+                          Sync your boards across multiple devices (Mac, Windows, Laptop) using your own Google Drive.
+                          By default, cloud backup is strictly <strong>OFF</strong>. Your data remains 100% private in your account.
+                        </div>
+                      </div>
+
+                      {driveSettings.userEmail ? (
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '12px 14px',
+                          borderRadius: '8px',
+                          background: 'rgba(34, 197, 94, 0.06)',
+                          border: '1px solid rgba(34, 197, 94, 0.25)',
+                          marginTop: '6px'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <div style={{
+                              width: '32px',
+                              height: '32px',
+                              borderRadius: '50%',
+                              background: '#22c55e',
+                              color: '#ffffff',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontWeight: 600,
+                              fontSize: '13px'
+                            }}>
+                              {driveSettings.userName?.[0] || 'G'}
+                            </div>
+                            <div>
+                              <div style={{ fontSize: '13px', fontWeight: 600 }}>{driveSettings.userName}</div>
+                              <div style={{ fontSize: '11.5px', color: '#64748b' }}>{driveSettings.userEmail} · Drive folder: /{driveSettings.targetFolderName}</div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="settings-action-btn secondary"
+                            onClick={handleDisconnectGoogleDrive}
+                            style={{ fontSize: '12px' }}
+                          >
+                            Disconnect
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ marginTop: '8px' }}>
+                          <button
+                            type="button"
+                            className="settings-action-btn primary"
+                            onClick={handleConnectGoogleDrive}
+                            disabled={isSyncingDrive}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+                          >
+                            {isSyncingDrive ? <Loader2 size={14} className="btn-spinner" /> : <Cloud size={14} />}
+                            <span>Connect Google Drive</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {driveSyncStatus && (
+                        <div className="settings-success-alert" style={{ marginTop: '10px' }}>
+                          <Check size={14} />
+                          <span>{driveSyncStatus}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Synchronization Preferences */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Multi-Device Sync Options</div>
+                  <div className="affinity-card-stack">
+                    <SettingToggleRow
+                      title="Enable Google Drive Backup"
+                      description="When enabled, your boards sync safely to Google Drive so you can continue working on other machines."
+                      checked={driveSettings.enabled}
+                      onChange={(val) => {
+                        if (val && !driveSettings.userEmail) {
+                          handleConnectGoogleDrive()
+                        } else {
+                          saveDriveSyncSettings({ enabled: val })
+                        }
+                      }}
+                    />
+                    <SettingToggleRow
+                      title="Sync automatically on app launch"
+                      description="When Parchment opens, silently download updated boards from your other devices."
+                      checked={driveSettings.autoSyncOnStartup}
+                      disabled={!driveSettings.enabled}
+                      onChange={(val) => saveDriveSyncSettings({ autoSyncOnStartup: val })}
+                    />
+                    <SettingToggleRow
+                      title="Ask before syncing (Home Screen Notification Banner)"
+                      description="When updates are detected on another device, display an update notification below Good Morning on the home screen with a 'Sync Now' button."
+                      checked={driveSettings.askBeforeSync}
+                      disabled={!driveSettings.enabled}
+                      onChange={(val) => saveDriveSyncSettings({ askBeforeSync: val })}
+                    />
+                  </div>
+                </div>
+
+                {/* Device Identity */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Device Identity</div>
+                  <div className="affinity-card-stack">
+                    <div className="affinity-setting-row">
+                      <div className="affinity-setting-info">
+                        <div className="affinity-setting-label">Current Device Name</div>
+                        <div className="affinity-setting-desc">
+                          Shown on other devices when newer content is ready to sync.
+                        </div>
+                      </div>
+                      <div className="affinity-setting-control">
+                        <input
+                          type="text"
+                          value={driveSettings.deviceName}
+                          onChange={(e) => saveDriveSyncSettings({ deviceName: e.target.value })}
+                          className="affinity-search-input"
+                          style={{ width: '160px', padding: '6px 10px', fontSize: '13px' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Data Safety Net & Manual Sync Actions */}
+                <div className="affinity-group">
+                  <div className="affinity-group-title">Safety Net & Actions</div>
+                  <div className="affinity-card-stack">
+                    <div className="affinity-setting-row column-layout">
+                      <div className="affinity-setting-info">
+                        <div className="affinity-setting-label">Automatic Pre-Sync Snapshots</div>
+                        <div className="affinity-setting-desc">
+                          Parchment automatically captures a local pre-sync safety backup in <code>.backups/</code> before any remote update is applied. Your prior board states are never lost and can be reverted anytime.
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
+                        <button
+                          type="button"
+                          className="settings-action-btn primary"
+                          onClick={handleManualSyncNow}
+                          disabled={isSyncingDrive || !driveSettings.enabled}
+                        >
+                          {isSyncingDrive ? <Loader2 size={14} className="btn-spinner" /> : <RefreshCw size={14} />}
+                          <span>Sync Now</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="settings-action-btn secondary"
+                          onClick={handleSimulateUpdate}
+                          disabled={!driveSettings.enabled}
+                          title="Simulate updates from another computer to test the home screen prompt"
+                        >
+                          <span>Test Other Device Notification</span>
+                        </button>
+                      </div>
+
+                      {driveSettings.lastSyncedAt && (
+                        <div style={{ fontSize: '12px', color: '#64748b', marginTop: '8px' }}>
+                          Last synced: {new Date(driveSettings.lastSyncedAt).toLocaleString()}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

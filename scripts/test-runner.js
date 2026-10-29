@@ -1343,6 +1343,72 @@ runTest('Simultaneous Windows & macOS Cross-Platform Architecture & 1:1 Parity',
   )
 })
 
+// ---------------------------------------------------------------------
+// TEST 47: Google Drive Backup, Multi-Device Sync, Version History & Home Notification Banner
+// ---------------------------------------------------------------------
+runTest('Google Drive Backup, Multi-Device Sync, Version History & Home Notification Banner', () => {
+  // 1. Verify driveSyncManager.ts exists and defaults to OFF
+  const syncMgrPath = path.join(rootDir, 'src', 'utils', 'driveSyncManager.ts')
+  assert(fs.existsSync(syncMgrPath), 'driveSyncManager.ts must exist')
+  const syncContent = fs.readFileSync(syncMgrPath, 'utf-8')
+  assert(
+    syncContent.includes('enabled: false'),
+    'Google Drive sync must be strictly OFF by default'
+  )
+  assert(
+    syncContent.includes('export function getDriveSyncSettings') &&
+    syncContent.includes('export function saveDriveSyncSettings') &&
+    syncContent.includes('export async function executeDriveSync') &&
+    syncContent.includes('export async function checkForRemoteUpdates'),
+    'driveSyncManager must export settings and sync methods'
+  )
+
+  // 2. Verify launcher.rs backend implements versioning & revert endpoints
+  const launcherPath = path.join(rootDir, 'launcher.rs')
+  const launcherContent = fs.readFileSync(launcherPath, 'utf-8')
+  assert(
+    launcherContent.includes('/api/boards/versions') &&
+    launcherContent.includes('/api/boards/revert') &&
+    launcherContent.includes('/api/boards/snapshot'),
+    'launcher.rs must implement /api/boards/versions, /api/boards/revert, and /api/boards/snapshot'
+  )
+
+  // 3. Verify AppSettingsModal.tsx contains Cloud & Drive Sync category
+  const settingsPath = path.join(rootDir, 'src', 'components', 'AppSettingsModal.tsx')
+  const settingsContent = fs.readFileSync(settingsPath, 'utf-8')
+  assert(
+    settingsContent.includes('Cloud & Drive Sync') &&
+    settingsContent.includes('Connect Google Drive') &&
+    settingsContent.includes('Ask before syncing (Home Screen Notification Banner)'),
+    'AppSettingsModal.tsx must contain Cloud & Drive Sync category and controls'
+  )
+
+  // 4. Verify ParchmentDashboard.tsx contains home notification card below greeting & version history
+  const dashPath = path.join(rootDir, 'src', 'components', 'ParchmentDashboard.tsx')
+  const dashContent = fs.readFileSync(dashPath, 'utf-8')
+  assert(
+    dashContent.includes('home-sync-notification-card') &&
+    dashContent.includes('btn-sync-now') &&
+    dashContent.includes('We detected updated content from your other system'),
+    'ParchmentDashboard.tsx must render home screen notification card below greeting'
+  )
+  assert(
+    dashContent.includes('Version history & revert') &&
+    dashContent.includes('BoardVersionHistoryModal'),
+    'ParchmentDashboard.tsx must provide Version History option in board menu and modal'
+  )
+
+  // 5. Verify website contains Drive Sync showcase section
+  const webPath = path.join(rootDir, 'website', 'index.html')
+  const webContent = fs.readFileSync(webPath, 'utf-8')
+  assert(
+    webContent.includes('id="sync"') &&
+    webContent.includes('Your Google Drive. Every machine in sync.') &&
+    webContent.includes('"Ask Before Syncing" Freedom'),
+    'website/index.html must feature Google Drive multi-device sync showcase section'
+  )
+})
+
 console.log('\n------------------------------------------------------')
 console.log(`Results: ${passedCount} Passed, ${failedCount} Failed`)
 console.log('------------------------------------------------------\n')

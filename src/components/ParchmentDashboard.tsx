@@ -32,6 +32,10 @@ import {
   Timer,
   Compass,
   LayoutTemplate,
+  Cloud,
+  RefreshCw,
+  History,
+  Loader2,
 } from 'lucide-react'
 import {
   DESIGNER_TEMPLATES,
@@ -68,6 +72,13 @@ import {
 } from '../utils/themeManager'
 import { generateSvgThumbnailFromShapes } from '../utils/localPersistence'
 import { AppSettingsModal } from './AppSettingsModal'
+import { BoardVersionHistoryModal } from './BoardVersionHistoryModal'
+import {
+  checkForRemoteUpdates,
+  executeDriveSync,
+  getDriveSyncSettings,
+  type SyncDetectionResult,
+} from '../utils/driveSyncManager'
 import { getModKeyLabel, isMacPlatform } from '../utils/platform'
 
 interface ParchmentDashboardProps {
@@ -143,6 +154,11 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
   // Move to folder modal state
   const [movingBoard, setMovingBoard] = useState<BoardSummary | null>(null)
   const [targetFolder, setTargetFolder] = useState<string>('')
+
+  // Google Drive multi-device sync detection alert state
+  const [syncAlert, setSyncAlert] = useState<SyncDetectionResult | null>(null)
+  const [isSyncingNow, setIsSyncingNow] = useState(false)
+  const [versionHistoryTarget, setVersionHistoryTarget] = useState<{ space: string; title: string } | null>(null)
 
   // Drag and drop boards state
   const [draggedBoard, setDraggedBoard] = useState<BoardSummary | null>(null)
@@ -459,6 +475,55 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
       clearTimeout(timer)
     }
   }, [boards.length])
+
+  // Google Drive Sync Check & Notification Listener
+  useEffect(() => {
+    const checkSync = async () => {
+      const settings = getDriveSyncSettings()
+      if (!settings.enabled) return
+      if (settings.autoSyncOnStartup && !settings.askBeforeSync) {
+        await executeDriveSync()
+        await loadData()
+        return
+      }
+      const res = await checkForRemoteUpdates()
+      if (res.hasUpdates) {
+        setSyncAlert(res)
+      }
+    }
+
+    checkSync()
+
+    const handleSyncCompleted = () => {
+      setSyncAlert(null)
+      loadData()
+    }
+    const handleSyncManifestUpdated = () => {
+      checkSync()
+    }
+    window.addEventListener('parchment_sync_completed', handleSyncCompleted)
+    window.addEventListener('parchment_sync_manifest_updated', handleSyncManifestUpdated)
+    window.addEventListener('focus', checkSync)
+
+    return () => {
+      window.removeEventListener('parchment_sync_completed', handleSyncCompleted)
+      window.removeEventListener('parchment_sync_manifest_updated', handleSyncManifestUpdated)
+      window.removeEventListener('focus', checkSync)
+    }
+  }, [])
+
+  const handleConfirmSyncNow = async () => {
+    setIsSyncingNow(true)
+    try {
+      const res = await executeDriveSync()
+      if (res.success) {
+        setSyncAlert(null)
+        await loadData()
+      }
+    } finally {
+      setIsSyncingNow(false)
+    }
+  }
 
   const handleViewModeChange = (mode: 'card' | 'line') => {
     setViewMode(mode)
@@ -1261,6 +1326,43 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Google Drive Multi-Device Sync Notification Card */}
+              {syncAlert && syncAlert.hasUpdates && (
+                <div className="home-sync-notification-card">
+                  <div className="sync-notification-icon-wrap">
+                    <Cloud size={18} className="sync-cloud-icon" />
+                  </div>
+                  <div className="sync-notification-content">
+                    <div className="sync-notification-title">
+                      We detected updated content from your other system (<strong>{syncAlert.updatedByDeviceName || 'MacBook'}</strong>). Would you like to sync it?
+                    </div>
+                    <div className="sync-notification-sub">
+                      {syncAlert.incomingCount} {syncAlert.incomingCount === 1 ? 'board' : 'boards'} updated: {syncAlert.incomingBoards.slice(0, 3).map((b) => `"${b.title}"`).join(', ')}{syncAlert.incomingCount > 3 ? '...' : ''} · Pre-sync safety snapshot will be preserved automatically.
+                    </div>
+                  </div>
+                  <div className="sync-notification-actions">
+                    <button
+                      type="button"
+                      className="btn-sync-now"
+                      onClick={handleConfirmSyncNow}
+                      disabled={isSyncingNow}
+                    >
+                      {isSyncingNow ? <Loader2 size={13} className="btn-spinner" /> : <RefreshCw size={13} />}
+                      <span>{isSyncingNow ? 'Syncing...' : 'Sync Now'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-sync-dismiss"
+                      onClick={() => setSyncAlert(null)}
+                      title="Dismiss notification"
+                      aria-label="Dismiss"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* Right Column: Templates for Design Quick Shelf */}
@@ -2160,6 +2262,19 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
             <span>Move to Folder...</span>
           </button>
 
+          <button
+            className="context-menu-item"
+            onClick={() => {
+              const b = contextBoard
+              setContextBoard(null)
+              setContextMenuPos(null)
+              setVersionHistoryTarget({ space: b.space, title: b.title })
+            }}
+          >
+            <History size={15} />
+            <span>Version history & revert</span>
+          </button>
+
           <div className="context-menu-divider" />
 
           <button
@@ -2558,6 +2673,17 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
         isOpen={isInternalSettingsOpen}
         onClose={() => setIsInternalSettingsOpen(false)}
       />
+
+      {/* Board Version History & Safe Revert Modal */}
+      {versionHistoryTarget && (
+        <BoardVersionHistoryModal
+          isOpen={!!versionHistoryTarget}
+          onClose={() => setVersionHistoryTarget(null)}
+          space={versionHistoryTarget.space}
+          title={versionHistoryTarget.title}
+          onReverted={loadData}
+        />
+      )}
 
       {/* Toast Feedback for Drag-and-Drop and Board Actions */}
       {toastMessage && (

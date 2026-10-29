@@ -83,8 +83,8 @@ const EMBEDDED_FAVICON_SVG: &[u8] = include_bytes!("dist/favicon.svg");
 const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png");
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-CX-lUR9R.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-BaJnCMTv.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-Cqhv4m7v.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-B_fplyuC.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -1150,6 +1150,177 @@ fn handle_client(
         let _ = stream.write_all(empty_body.as_bytes());
         let _ = stream.flush();
         let _ = stream.shutdown(std::net::Shutdown::Write);
+        return;
+    }
+
+    // 4b. API: Board Version History (GET /api/boards/versions?space=...&title=...)
+    if (request_path.starts_with("/api/boards/versions") || request_path.starts_with("/api/board/versions")) && request_method == "GET" {
+        let root = get_spaces_root_dir();
+        let query = request_path.split('?').nth(1).unwrap_or("");
+        let mut space_param = String::new();
+        let mut title_param = String::new();
+
+        for pair in query.split('&') {
+            let mut kv = pair.split('=');
+            if let (Some(k), Some(v)) = (kv.next(), kv.next()) {
+                if k == "space" { space_param = decode_url_param(v); }
+                else if k == "title" || k == "board" { title_param = decode_url_param(v); }
+            }
+        }
+        if space_param.is_empty() { space_param = "Personal".to_string(); }
+
+        let clean_space = sanitize_filename(&space_param);
+        let clean_title = sanitize_filename(&title_param);
+        let backups_dir = root.join(".backups").join(&clean_space);
+        let prefix = format!("{}_", clean_title);
+
+        let mut versions_json = Vec::new();
+        if let Ok(entries) = fs::read_dir(&backups_dir) {
+            let mut snaps = Vec::new();
+            for e in entries.flatten() {
+                let p = e.path();
+                if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
+                    if name.starts_with(&prefix) && name.ends_with(".parchment") {
+                        if let Ok(meta) = p.metadata() {
+                            let mtime = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+                            snaps.push((mtime, name.to_string(), meta.len()));
+                        }
+                    }
+                }
+            }
+            snaps.sort_by(|a, b| b.0.cmp(&a.0)); // newest first
+
+            for (mtime, filename, size) in snaps {
+                let is_presync = filename.contains("_presync_");
+                let now_dur = mtime.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+                versions_json.push(format!(
+                    r#"{{"id":{},"filename":{},"timestamp":{},"size":{},"isPreSync":{}}}"#,
+                    serde_json_string(&filename),
+                    serde_json_string(&filename),
+                    now_dur,
+                    size,
+                    is_presync
+                ));
+            }
+        }
+
+        let body = format!(r#"{{"space":{},"title":{},"versions":[{}]}}"#,
+            serde_json_string(&clean_space),
+            serde_json_string(&clean_title),
+            versions_json.join(",")
+        );
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(body.as_bytes());
+        let _ = stream.flush();
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+        return;
+    }
+
+    // 4c. API: Revert Board to Prior Version (POST /api/boards/revert)
+    if (request_path == "/api/boards/revert" || request_path == "/api/board/revert") && request_method == "POST" {
+        let body_str = String::from_utf8_lossy(body_bytes);
+        let space_name = extract_json_str_field(&body_str, "space").unwrap_or_else(|| "Personal".to_string());
+        let board_title = extract_json_str_field(&body_str, "title").unwrap_or_default();
+        let version_id = extract_json_str_field(&body_str, "versionId").unwrap_or_default();
+
+        let clean_space = sanitize_filename(&space_name);
+        let clean_title = sanitize_filename(&board_title);
+        let clean_version = sanitize_filename(&version_id);
+
+        let root = get_spaces_root_dir();
+        let snapshot_file = root.join(".backups").join(&clean_space).join(&clean_version);
+        let target_board = root.join(&clean_space).join(format!("{}.parchment", clean_title));
+
+        if snapshot_file.is_file() {
+            // Snapshot current state before reverting so user can undo revert
+            let now_secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let safety_snap = root.join(".backups").join(&clean_space).join(format!("{}_prerevert_{}.parchment", clean_title, now_secs));
+            let _ = fs::copy(&target_board, &safety_snap);
+
+            let copy_ok = fs::copy(&snapshot_file, &target_board).is_ok();
+            if copy_ok {
+                // Clear metadata cache so dashboard displays reverted board
+                if let Ok(mut guard) = BOARD_META_CACHE.lock() {
+                    if let Some(ref mut map) = *guard {
+                        map.remove(&target_board);
+                    }
+                }
+                log(&format!("Successfully reverted board {:?} to version {:?}", target_board, snapshot_file));
+                let resp_body = r#"{"success":true}"#;
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+                    resp_body.len()
+                );
+                let _ = stream.write_all(header.as_bytes());
+                let _ = stream.write_all(resp_body.as_bytes());
+                let _ = stream.flush();
+                return;
+            }
+        }
+
+        let resp_body = r#"{"success":false,"error":"Version snapshot file not found"}"#;
+        let header = format!(
+            "HTTP/1.1 404 Not Found\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            resp_body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(resp_body.as_bytes());
+        let _ = stream.flush();
+        return;
+    }
+
+    // 4d. API: Create Named Snapshot / Pre-Sync Backup (POST /api/boards/snapshot)
+    if (request_path == "/api/boards/snapshot" || request_path == "/api/board/snapshot") && request_method == "POST" {
+        let body_str = String::from_utf8_lossy(body_bytes);
+        let space_name = extract_json_str_field(&body_str, "space").unwrap_or_else(|| "Personal".to_string());
+        let board_title = extract_json_str_field(&body_str, "title").unwrap_or_default();
+        let tag = extract_json_str_field(&body_str, "tag").unwrap_or_else(|| "presync".to_string());
+
+        let clean_space = sanitize_filename(&space_name);
+        let clean_title = sanitize_filename(&board_title);
+        let clean_tag = sanitize_filename(&tag);
+
+        let root = get_spaces_root_dir();
+        let target_board = root.join(&clean_space).join(format!("{}.parchment", clean_title));
+        let backups_dir = root.join(".backups").join(&clean_space);
+        let _ = fs::create_dir_all(&backups_dir);
+
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let filename = format!("{}_{}_{}.parchment", clean_title, clean_tag, now_secs);
+        let snap_dest = backups_dir.join(&filename);
+
+        if target_board.is_file() {
+            let _ = fs::copy(&target_board, &snap_dest);
+            log(&format!("Created snapshot for {:?} at {:?}", target_board, snap_dest));
+            let body = format!(r#"{{"success":true,"filename":{},"timestamp":{}}}"#, serde_json_string(&filename), now_secs);
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(header.as_bytes());
+            let _ = stream.write_all(body.as_bytes());
+            let _ = stream.flush();
+            return;
+        }
+
+        let resp_body = r#"{"success":false,"error":"Board file not found"}"#;
+        let header = format!(
+            "HTTP/1.1 404 Not Found\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            resp_body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(resp_body.as_bytes());
+        let _ = stream.flush();
         return;
     }
 
