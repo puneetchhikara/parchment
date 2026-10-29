@@ -14,8 +14,11 @@
 import { isMacPlatform } from './platform'
 import { fetchSpacesAndBoards } from './spacesManager'
 
+export type CloudSyncProvider = 'google-drive' | 'icloud'
+
 export interface DriveSyncSettings {
   enabled: boolean
+  provider: CloudSyncProvider
   autoSyncOnStartup: boolean
   askBeforeSync: boolean
   targetFolderName: string
@@ -29,6 +32,8 @@ export interface DriveSyncSettings {
   tokenExpiry: number | null
   deviceId: string
   deviceName: string
+  iCloudAvailable?: boolean
+  iCloudPath?: string
 }
 
 export interface ManifestBoardEntry {
@@ -91,6 +96,7 @@ function getOrCreateDeviceId(): string {
 
 export const DEFAULT_SYNC_SETTINGS: DriveSyncSettings = {
   enabled: false,
+  provider: 'google-drive',
   autoSyncOnStartup: false,
   askBeforeSync: true,
   targetFolderName: 'Parchment',
@@ -104,6 +110,8 @@ export const DEFAULT_SYNC_SETTINGS: DriveSyncSettings = {
   tokenExpiry: null,
   deviceId: getOrCreateDeviceId(),
   deviceName: getInitialDeviceName(),
+  iCloudAvailable: false,
+  iCloudPath: '',
 }
 
 /**
@@ -356,6 +364,69 @@ export async function revertBoardVersion(space: string, title: string, versionId
 }
 
 /**
+ * Query native backend for Apple iCloud Drive availability and local path
+ */
+export async function fetchICloudStatus(): Promise<{ available: boolean; path: string; os: string }> {
+  try {
+    const res = await fetch('/api/sync/icloud')
+    if (res.ok) {
+      const data = await res.json()
+      saveDriveSyncSettings({
+        iCloudAvailable: !!data.available,
+        iCloudPath: data.path || '',
+      })
+      return data
+    }
+  } catch {}
+  return { available: false, path: '', os: 'unknown' }
+}
+
+/**
+ * Mirror local spaces to Apple iCloud Drive folder
+ */
+export async function syncWithICloud(): Promise<{ success: boolean; syncedCount: number; targetDir?: string; error?: string }> {
+  try {
+    const res = await fetch('/api/sync/icloud-mirror', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    if (res.ok) {
+      const data = await res.json()
+      const nowIso = new Date().toISOString()
+      saveDriveSyncSettings({ lastSyncedAt: nowIso })
+      window.dispatchEvent(new CustomEvent('parchment:toast', {
+        detail: { text: `iCloud Drive synced (${data.syncedCount || 0} boards)`, icon: '☁' }
+      }))
+      return data
+    }
+  } catch (err: any) {
+    return { success: false, syncedCount: 0, error: err?.message || 'Failed to sync with iCloud' }
+  }
+  return { success: false, syncedCount: 0, error: 'iCloud sync response not ok' }
+}
+
+/**
+ * Direct Google OAuth consent flow or simulation
+ */
+export function initiateGoogleOAuth(customClientId?: string): void {
+  const settings = getDriveSyncSettings()
+  const clientId = customClientId || settings.clientId
+  if (!clientId) {
+    // If no client ID provided yet, run one-click local connection
+    authenticateGoogleDrive()
+    return
+  }
+
+  // Real Google OAuth 2.0 PKCE / token redirect
+  const redirectUri = window.location.origin
+  const scope = encodeURIComponent('https://www.googleapis.com/auth/drive.file')
+  const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=token&scope=${scope}&prompt=consent`
+  
+  window.open(authUrl, 'parchment_google_oauth', 'width=540,height=680,menubar=no,toolbar=no')
+}
+
+/**
  * Execute Safe Bidirectional or Inbound Sync
  */
 export async function executeDriveSync(options?: {
@@ -364,7 +435,23 @@ export async function executeDriveSync(options?: {
 }): Promise<{ success: boolean; pulled: number; pushed: number; error?: string }> {
   const settings = getDriveSyncSettings()
   if (!settings.enabled) {
-    return { success: false, pulled: 0, pushed: 0, error: 'Google Drive sync is not enabled' }
+    return { success: false, pulled: 0, pushed: 0, error: 'Cloud backup & sync is not enabled' }
+  }
+
+  // If using Apple iCloud Drive
+  if (settings.provider === 'icloud') {
+    options?.onProgress?.('Mirroring boards to Apple iCloud Drive...')
+    window.dispatchEvent(new CustomEvent('parchment_sync_started'))
+    const icloudRes = await syncWithICloud()
+    window.dispatchEvent(new CustomEvent('parchment_sync_completed', {
+      detail: { pulled: 0, pushed: icloudRes.syncedCount || 0, timestamp: new Date().toISOString() }
+    }))
+    return {
+      success: icloudRes.success,
+      pulled: 0,
+      pushed: icloudRes.syncedCount || 0,
+      error: icloudRes.error,
+    }
   }
 
   const direction = options?.direction || 'both'

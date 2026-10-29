@@ -1369,8 +1369,9 @@ runTest('Google Drive Backup, Multi-Device Sync, Version History & Home Notifica
   assert(
     launcherContent.includes('/api/boards/versions') &&
     launcherContent.includes('/api/boards/revert') &&
-    launcherContent.includes('/api/boards/snapshot'),
-    'launcher.rs must implement /api/boards/versions, /api/boards/revert, and /api/boards/snapshot'
+    launcherContent.includes('/api/boards/snapshot') &&
+    launcherContent.includes('/api/sync/icloud'),
+    'launcher.rs must implement /api/boards/versions, /api/boards/revert, /api/boards/snapshot, and /api/sync/icloud'
   )
 
   // 3. Verify AppSettingsModal.tsx contains Cloud & Drive Sync category
@@ -1379,8 +1380,9 @@ runTest('Google Drive Backup, Multi-Device Sync, Version History & Home Notifica
   assert(
     settingsContent.includes('Cloud & Drive Sync') &&
     settingsContent.includes('Connect Google Drive') &&
+    settingsContent.includes('Apple iCloud Drive') &&
     settingsContent.includes('Ask before syncing (Home Screen Notification Banner)'),
-    'AppSettingsModal.tsx must contain Cloud & Drive Sync category and controls'
+    'AppSettingsModal.tsx must contain Cloud & Drive Sync category, Google Drive and Apple iCloud options'
   )
 
   // 4. Verify ParchmentDashboard.tsx contains home notification card below greeting & version history
@@ -1403,9 +1405,10 @@ runTest('Google Drive Backup, Multi-Device Sync, Version History & Home Notifica
   const webContent = fs.readFileSync(webPath, 'utf-8')
   assert(
     webContent.includes('id="sync"') &&
-    webContent.includes('Your Google Drive. Every machine in sync.') &&
+    webContent.includes('Your Google Drive') &&
+    webContent.includes('Apple iCloud') &&
     webContent.includes('"Ask Before Syncing" Freedom'),
-    'website/index.html must feature Google Drive multi-device sync showcase section'
+    'website/index.html must feature Google Drive and Apple iCloud multi-device sync showcase section'
   )
 })
 

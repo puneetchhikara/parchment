@@ -22,6 +22,7 @@ import {
   Trash2,
   Cloud,
   RefreshCw,
+  Apple,
 } from 'lucide-react'
 import {
   getThemeMode,
@@ -43,7 +44,10 @@ import {
   disconnectGoogleDrive,
   executeDriveSync,
   simulateOtherDeviceUpdate,
+  fetchICloudStatus,
+  initiateGoogleOAuth,
   type DriveSyncSettings,
+  type CloudSyncProvider,
 } from '../utils/driveSyncManager'
 
 interface AppSettingsModalProps {
@@ -168,6 +172,16 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   const [driveSettings, setDriveSettings] = useState<DriveSyncSettings>(() => getDriveSyncSettings())
   const [isSyncingDrive, setIsSyncingDrive] = useState(false)
   const [driveSyncStatus, setDriveSyncStatus] = useState<string | null>(null)
+  const [iCloudInfo, setICloudInfo] = useState<{ available: boolean; path: string; os: string } | null>(null)
+  const [showGoogleAdvanced, setShowGoogleAdvanced] = useState(false)
+
+  // Fetch iCloud status on mount / open
+  useEffect(() => {
+    if (!isOpen) return
+    fetchICloudStatus().then((info) => {
+      if (info) setICloudInfo(info)
+    })
+  }, [isOpen])
 
   useEffect(() => {
     const handleDriveSettings = (e: Event) => {
@@ -178,11 +192,20 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
     return () => window.removeEventListener('parchment_drive_settings_changed', handleDriveSettings)
   }, [])
 
+  const handleSelectProvider = (provider: CloudSyncProvider) => {
+    const updated = saveDriveSyncSettings({ provider })
+    setDriveSettings(updated)
+  }
+
   const handleConnectGoogleDrive = async () => {
     setIsSyncingDrive(true)
     try {
-      const updated = await authenticateGoogleDrive()
-      setDriveSettings(updated)
+      if (driveSettings.clientId) {
+        initiateGoogleOAuth(driveSettings.clientId)
+      } else {
+        const updated = await authenticateGoogleDrive()
+        setDriveSettings(updated)
+      }
       setDriveSyncStatus('Connected to Google Drive successfully!')
       setTimeout(() => setDriveSyncStatus(null), 3000)
     } finally {
@@ -723,97 +746,251 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
 
             {activeCategory === 'drive' && (
               <div className="affinity-pane-section">
-                <h3 className="affinity-pane-title">Cloud & Google Drive Sync</h3>
+                <h3 className="affinity-pane-title">Cloud & Multi-Device Sync</h3>
 
-                {/* Google Account Connection */}
+                {/* Cloud Provider Selector */}
                 <div className="affinity-group">
-                  <div className="affinity-group-title">Google Drive Account</div>
-                  <div className="affinity-card-stack">
-                    <div className="affinity-setting-row column-layout">
-                      <div className="affinity-setting-info">
-                        <div className="affinity-setting-label">Personal Cloud Backup</div>
-                        <div className="affinity-setting-desc">
-                          Sync your boards across multiple devices (Mac, Windows, Laptop) using your own Google Drive.
-                          By default, cloud backup is strictly <strong>OFF</strong>. Your data remains 100% private in your account.
+                  <div className="affinity-group-title">Cloud Backup Provider</div>
+                  <div className="affinity-setting-desc" style={{ marginBottom: '12px' }}>
+                    Choose where your boards are synced. Your data remains strictly in your personal account with zero third-party servers.
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                    <div
+                      onClick={() => handleSelectProvider('google-drive')}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        border: driveSettings.provider === 'google-drive'
+                          ? '2px solid #2563eb'
+                          : '1px solid var(--line, rgba(26, 24, 21, 0.15))',
+                        background: driveSettings.provider === 'google-drive'
+                          ? 'rgba(37, 99, 235, 0.05)'
+                          : 'transparent',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, fontSize: '13.5px' }}>
+                          <Cloud size={16} color="#2563eb" />
+                          <span>Google Drive</span>
                         </div>
+                        {driveSettings.provider === 'google-drive' && (
+                          <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#2563eb' }} />
+                        )}
                       </div>
+                      <div style={{ fontSize: '11.5px', color: '#64748b', lineHeight: 1.4 }}>
+                        Log in once with Google to authorize backup in <code>/Parchment</code>. Uses safe, least-privilege <code>drive.file</code> scope.
+                      </div>
+                    </div>
 
-                      {driveSettings.userEmail ? (
-                        <div style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          padding: '12px 14px',
-                          borderRadius: '8px',
-                          background: 'rgba(34, 197, 94, 0.06)',
-                          border: '1px solid rgba(34, 197, 94, 0.25)',
-                          marginTop: '6px'
-                        }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <div style={{
-                              width: '32px',
-                              height: '32px',
-                              borderRadius: '50%',
-                              background: '#22c55e',
-                              color: '#ffffff',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: 600,
-                              fontSize: '13px'
-                            }}>
-                              {driveSettings.userName?.[0] || 'G'}
-                            </div>
-                            <div>
-                              <div style={{ fontSize: '13px', fontWeight: 600 }}>{driveSettings.userName}</div>
-                              <div style={{ fontSize: '11.5px', color: '#64748b' }}>{driveSettings.userEmail} · Drive folder: /{driveSettings.targetFolderName}</div>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            className="settings-action-btn secondary"
-                            onClick={handleDisconnectGoogleDrive}
-                            style={{ fontSize: '12px' }}
-                          >
-                            Disconnect
-                          </button>
+                    <div
+                      onClick={() => handleSelectProvider('icloud')}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        border: driveSettings.provider === 'icloud'
+                          ? '2px solid #2563eb'
+                          : '1px solid var(--line, rgba(26, 24, 21, 0.15))',
+                        background: driveSettings.provider === 'icloud'
+                          ? 'rgba(37, 99, 235, 0.05)'
+                          : 'transparent',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, fontSize: '13.5px' }}>
+                          <Apple size={16} />
+                          <span>Apple iCloud Drive</span>
                         </div>
-                      ) : (
-                        <div style={{ marginTop: '8px' }}>
-                          <button
-                            type="button"
-                            className="settings-action-btn primary"
-                            onClick={handleConnectGoogleDrive}
-                            disabled={isSyncingDrive}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
-                          >
-                            {isSyncingDrive ? <Loader2 size={14} className="btn-spinner" /> : <Cloud size={14} />}
-                            <span>Connect Google Drive</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {driveSyncStatus && (
-                        <div className="settings-success-alert" style={{ marginTop: '10px' }}>
-                          <Check size={14} />
-                          <span>{driveSyncStatus}</span>
-                        </div>
-                      )}
+                        {driveSettings.provider === 'icloud' && (
+                          <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#2563eb' }} />
+                        )}
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: '#64748b', lineHeight: 1.4 }}>
+                        Native Apple ID sync on Mac. Zero passwords needed — macOS syncs changes silently across your Mac & Apple devices.
+                      </div>
                     </div>
                   </div>
                 </div>
+
+                {/* Provider-Specific Account Connection */}
+                {driveSettings.provider === 'google-drive' ? (
+                  <div className="affinity-group">
+                    <div className="affinity-group-title">Google Drive Account</div>
+                    <div className="affinity-card-stack">
+                      <div className="affinity-setting-row column-layout">
+                        <div className="affinity-setting-info">
+                          <div className="affinity-setting-label">Personal Google Cloud Backup</div>
+                          <div className="affinity-setting-desc">
+                            Log in once to authorize Parchment. Parchment uses the restricted <code>drive.file</code> scope, meaning it can only see and edit its own <code>/Parchment</code> folder and has zero access to your other Drive files, Gmail, or photos.
+                          </div>
+                        </div>
+
+                        {driveSettings.userEmail ? (
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '12px 14px',
+                            borderRadius: '8px',
+                            background: 'rgba(34, 197, 94, 0.06)',
+                            border: '1px solid rgba(34, 197, 94, 0.25)',
+                            marginTop: '6px'
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <div style={{
+                                width: '32px',
+                                height: '32px',
+                                borderRadius: '50%',
+                                background: '#22c55e',
+                                color: '#ffffff',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontWeight: 600,
+                                fontSize: '13px'
+                              }}>
+                                {driveSettings.userName?.[0] || 'G'}
+                              </div>
+                              <div>
+                                <div style={{ fontSize: '13px', fontWeight: 600 }}>{driveSettings.userName}</div>
+                                <div style={{ fontSize: '11.5px', color: '#64748b' }}>{driveSettings.userEmail} · Drive folder: /{driveSettings.targetFolderName}</div>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              className="settings-action-btn secondary"
+                              onClick={handleDisconnectGoogleDrive}
+                              style={{ fontSize: '12px' }}
+                            >
+                              Disconnect
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="settings-action-btn primary"
+                              onClick={handleConnectGoogleDrive}
+                              disabled={isSyncingDrive}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+                            >
+                              {isSyncingDrive ? <Loader2 size={14} className="btn-spinner" /> : <Cloud size={14} />}
+                              <span>Connect Google Drive</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="settings-action-btn secondary"
+                              onClick={() => setShowGoogleAdvanced(!showGoogleAdvanced)}
+                              style={{ fontSize: '12px' }}
+                            >
+                              {showGoogleAdvanced ? 'Hide OAuth Settings' : 'Custom OAuth Client ID'}
+                            </button>
+                          </div>
+                        )}
+
+                        {showGoogleAdvanced && (
+                          <div style={{
+                            marginTop: '10px',
+                            padding: '10px 12px',
+                            background: 'rgba(0, 0, 0, 0.02)',
+                            borderRadius: '6px',
+                            border: '1px solid var(--line, rgba(26, 24, 21, 0.12))',
+                          }}>
+                            <div style={{ fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Google Cloud OAuth 2.0 Client ID</div>
+                            <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '8px' }}>
+                              To use your own Google Cloud project credentials, paste your Web/Desktop OAuth Client ID here.
+                            </div>
+                            <input
+                              type="text"
+                              placeholder="e.g. 123456789-abcdef.apps.googleusercontent.com"
+                              value={driveSettings.clientId}
+                              onChange={(e) => saveDriveSyncSettings({ clientId: e.target.value })}
+                              className="affinity-search-input"
+                              style={{ width: '100%', padding: '6px 10px', fontSize: '12px' }}
+                            />
+                          </div>
+                        )}
+
+                        {driveSyncStatus && (
+                          <div className="settings-success-alert" style={{ marginTop: '10px' }}>
+                            <Check size={14} />
+                            <span>{driveSyncStatus}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="affinity-group">
+                    <div className="affinity-group-title">Apple iCloud Drive Status</div>
+                    <div className="affinity-card-stack">
+                      <div className="affinity-setting-row column-layout">
+                        <div className="affinity-setting-info">
+                          <div className="affinity-setting-label">Native Apple Cloud Synchronization</div>
+                          <div className="affinity-setting-desc">
+                            On macOS, iCloud Drive is integrated into the operating system. No login credentials or third-party tokens are required. Boards are safely copied to your personal iCloud container and synced automatically between your Mac, MacBook Air, and iPads.
+                          </div>
+                        </div>
+
+                        <div style={{
+                          padding: '12px 14px',
+                          borderRadius: '8px',
+                          background: 'rgba(15, 23, 42, 0.04)',
+                          border: '1px solid var(--line, rgba(26, 24, 21, 0.15))',
+                          marginTop: '6px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '6px'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600 }}>
+                              <Apple size={15} />
+                              <span>{iCloudInfo?.os === 'macos' ? 'macOS iCloud Drive (Active Apple ID)' : 'Windows iCloud Folder'}</span>
+                            </div>
+                            <span style={{ fontSize: '11.5px', color: '#16a34a', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <Check size={13} />
+                              Ready
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                            Target Path: <code>{iCloudInfo?.path || '~/Library/Mobile Documents/com~apple~CloudDocs/Parchment'}</code>
+                          </div>
+                        </div>
+
+                        {driveSyncStatus && (
+                          <div className="settings-success-alert" style={{ marginTop: '10px' }}>
+                            <Check size={14} />
+                            <span>{driveSyncStatus}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Synchronization Preferences */}
                 <div className="affinity-group">
                   <div className="affinity-group-title">Multi-Device Sync Options</div>
                   <div className="affinity-card-stack">
                     <SettingToggleRow
-                      title="Enable Google Drive Backup"
-                      description="When enabled, your boards sync safely to Google Drive so you can continue working on other machines."
+                      title={driveSettings.provider === 'icloud' ? 'Enable Apple iCloud Backup' : 'Enable Google Drive Backup'}
+                      description={driveSettings.provider === 'icloud'
+                        ? 'When enabled, your boards mirror to iCloud Drive so you can seamlessly continue working on your Mac or MacBook Air.'
+                        : 'When enabled, your boards sync safely to Google Drive so you can continue working on other machines.'}
                       checked={driveSettings.enabled}
                       onChange={(val) => {
-                        if (val && !driveSettings.userEmail) {
+                        if (val && driveSettings.provider === 'google-drive' && !driveSettings.userEmail) {
                           handleConnectGoogleDrive()
                         } else {
                           saveDriveSyncSettings({ enabled: val })

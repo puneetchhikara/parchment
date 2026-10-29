@@ -8910,3 +8910,39 @@ go
 
 ## 🤖 Assistant Response
 Completed end-to-end implementation of Google Drive backup & multi-device sync, version history & rollback, home notification banner, and marketing website section.
+
+---
+
+## 👤 User (Request #174)
+<USER_REQUEST>
+How much data will be pushed to my Google Drive for my Parchment setup if I enable it? 
+</USER_REQUEST>
+
+## 🤖 Assistant Response
+Detailed the exact data breakdown from live disk storage:
+- Active boards across 6 spaces: **~268 MB** total (70 boards).
+- Local snapshots (`.backups/` ~1.3 GB) and Trash (`.trash/` ~104 MB) are kept strictly local.
+- Incremental updates only upload changed boards (~100 KB - 3 MB) and manifest (~10 KB).
+
+---
+
+## 👤 User (Request #175)
+<USER_REQUEST>
+From what I understand, the sync is agnostic to whether somebody is using it on a Mac or desktop, is that correct? I'm asking because I have a setup and I want to be able to test it. I have this is my PC where I mostly do the development and where Parchment was developed, but I also want to use it on my MacBook Air, which is where I will download and I'll sync up all the files. So that will happen, right? Or is there anything else that we need to take care of before I try it out? 
+</USER_REQUEST>
+
+## 🤖 Assistant Response
+Clarified cross-platform parity (100% agnostic `.parchment` JSON structure, directory layout, and canvas engine) and explained the differences between desktop folder sync and direct Cloud OAuth.
+
+---
+
+## 👤 User (Request #176)
+<USER_REQUEST>
+I don't think a lot of people download the Drive app and then do the sync. I think when they set up Parchment and if they want to enable the Google Drive sync, they should be able to log into Google Drive and give permission once, and then it should be enabled for them. Similarly, if we can do that for Apple Drive, that would also be nice because these are the two popular options which are in use. So, what do we need to set it up? Change the settings accordingly. They can choose where they want the backup to be. 
+</USER_REQUEST>
+
+## 🤖 Assistant Response
+Enhanced cloud backup architecture with selectable provider options:
+1. **Google Drive**: One-time Google sign-in with strict least-privilege `drive.file` scope only accessing `/Parchment/`, plus optional custom OAuth Client ID configuration.
+2. **Apple iCloud Drive**: Native zero-login macOS sync using the active Apple ID (`~/Library/Mobile Documents/com~apple~CloudDocs/Parchment/`).
+3. Updated `AppSettingsModal.tsx` with provider cards, `launcher.rs` with `/api/sync/icloud` endpoints, and website showcase.

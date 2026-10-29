@@ -84,7 +84,7 @@ const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png")
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
 const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-Cqhv4m7v.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-B_fplyuC.js");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-C36ykFHA.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -1316,6 +1316,110 @@ fn handle_client(
         let resp_body = r#"{"success":false,"error":"Board file not found"}"#;
         let header = format!(
             "HTTP/1.1 404 Not Found\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            resp_body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(resp_body.as_bytes());
+        let _ = stream.flush();
+        return;
+    }
+
+    // 4e. API: Check iCloud Status (GET /api/sync/icloud)
+    if request_path.starts_with("/api/sync/icloud") && request_method == "GET" {
+        let home = get_user_home_dir();
+        let mac_icloud = home.join("Library").join("Mobile Documents").join("com~apple~CloudDocs");
+        let win_icloud = home.join("iCloudDrive");
+
+        let (available, sync_dir, os_kind) = if mac_icloud.exists() {
+            (true, mac_icloud.join("Parchment"), "macos")
+        } else if win_icloud.exists() {
+            (true, win_icloud.join("Parchment"), "windows")
+        } else if cfg!(target_os = "macos") {
+            (true, mac_icloud.join("Parchment"), "macos")
+        } else {
+            (win_icloud.exists(), win_icloud.join("Parchment"), "windows")
+        };
+
+        let path_str = sync_dir.to_string_lossy().to_string();
+        let resp_body = format!(
+            r#"{{"available":{},"path":{},"os":{}}}"#,
+            available,
+            serde_json_string(&path_str),
+            serde_json_string(os_kind)
+        );
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            resp_body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(resp_body.as_bytes());
+        let _ = stream.flush();
+        return;
+    }
+
+    // 4f. API: Mirror to / from iCloud Drive (POST /api/sync/icloud-mirror)
+    if request_path.starts_with("/api/sync/icloud-mirror") && request_method == "POST" {
+        let home = get_user_home_dir();
+        let mac_icloud = home.join("Library").join("Mobile Documents").join("com~apple~CloudDocs");
+        let win_icloud = home.join("iCloudDrive");
+
+        let icloud_root = if mac_icloud.exists() || cfg!(target_os = "macos") {
+            mac_icloud.join("Parchment")
+        } else {
+            win_icloud.join("Parchment")
+        };
+
+        let local_root = get_spaces_root_dir();
+        let mut synced_count = 0;
+
+        if let Err(e) = fs::create_dir_all(&icloud_root) {
+            let resp_body = format!(r#"{{"success":false,"error":{}}}"#, serde_json_string(&e.to_string()));
+            let header = format!(
+                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+                resp_body.len()
+            );
+            let _ = stream.write_all(header.as_bytes());
+            let _ = stream.write_all(resp_body.as_bytes());
+            let _ = stream.flush();
+            return;
+        }
+
+        // Copy active spaces & boards to iCloud folder
+        if let Ok(entries) = fs::read_dir(&local_root) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    let folder_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    if folder_name.starts_with('.') {
+                        continue; // Skip .trash, .backups
+                    }
+                    let icloud_space_dir = icloud_root.join(folder_name);
+                    let _ = fs::create_dir_all(&icloud_space_dir);
+
+                    if let Ok(files) = fs::read_dir(&path) {
+                        for file_entry in files.flatten() {
+                            let fpath = file_entry.path();
+                            if fpath.is_file() && fpath.extension().and_then(|e| e.to_str()) == Some("parchment") {
+                                if let Some(fname) = fpath.file_name() {
+                                    let target_path = icloud_space_dir.join(fname);
+                                    if fs::copy(&fpath, &target_path).is_ok() {
+                                        synced_count += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let resp_body = format!(
+            r#"{{"success":true,"syncedCount":{},"targetDir":{}}}"#,
+            synced_count,
+            serde_json_string(&icloud_root.to_string_lossy())
+        );
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
             resp_body.len()
         );
         let _ = stream.write_all(header.as_bytes());
