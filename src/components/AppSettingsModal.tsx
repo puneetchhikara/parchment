@@ -40,7 +40,6 @@ import { isMacPlatform, getModKeyLabel } from '../utils/platform'
 import {
   getDriveSyncSettings,
   saveDriveSyncSettings,
-  authenticateGoogleDrive,
   disconnectGoogleDrive,
   executeDriveSync,
   simulateOtherDeviceUpdate,
@@ -173,7 +172,14 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   const [isSyncingDrive, setIsSyncingDrive] = useState(false)
   const [driveSyncStatus, setDriveSyncStatus] = useState<string | null>(null)
   const [iCloudInfo, setICloudInfo] = useState<{ available: boolean; path: string; os: string } | null>(null)
-  const [showGoogleAdvanced, setShowGoogleAdvanced] = useState(false)
+
+  // Clear legacy mock session if present
+  useEffect(() => {
+    if (driveSettings.userEmail === 'user@gmail.com') {
+      const reset = disconnectGoogleDrive()
+      setDriveSettings(reset)
+    }
+  }, [])
 
   // Fetch iCloud status on mount / open
   useEffect(() => {
@@ -197,17 +203,19 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
     setDriveSettings(updated)
   }
 
-  const handleConnectGoogleDrive = async () => {
+  const handleConnectGoogleDrive = () => {
+    const clientId = (driveSettings.clientId || '').trim()
+    if (!clientId) {
+      setDriveSyncStatus('To sign in with Google, enter your Google OAuth Client ID below.')
+      return
+    }
     setIsSyncingDrive(true)
+    setDriveSyncStatus('Opening official Google Sign-In window...')
     try {
-      if (driveSettings.clientId) {
-        initiateGoogleOAuth(driveSettings.clientId)
-      } else {
-        const updated = await authenticateGoogleDrive()
-        setDriveSettings(updated)
+      const res = initiateGoogleOAuth(clientId)
+      if (!res.success && res.error) {
+        setDriveSyncStatus(res.error)
       }
-      setDriveSyncStatus('Connected to Google Drive successfully!')
-      setTimeout(() => setDriveSyncStatus(null), 3000)
     } finally {
       setIsSyncingDrive(false)
     }
@@ -846,20 +854,28 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
                             marginTop: '6px'
                           }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              <div style={{
-                                width: '32px',
-                                height: '32px',
-                                borderRadius: '50%',
-                                background: '#22c55e',
-                                color: '#ffffff',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontWeight: 600,
-                                fontSize: '13px'
-                              }}>
-                                {driveSettings.userName?.[0] || 'G'}
-                              </div>
+                              {driveSettings.userPhoto ? (
+                                <img
+                                  src={driveSettings.userPhoto}
+                                  alt="Google avatar"
+                                  style={{ width: '32px', height: '32px', borderRadius: '50%' }}
+                                />
+                              ) : (
+                                <div style={{
+                                  width: '32px',
+                                  height: '32px',
+                                  borderRadius: '50%',
+                                  background: '#22c55e',
+                                  color: '#ffffff',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontWeight: 600,
+                                  fontSize: '13px'
+                                }}>
+                                  {driveSettings.userName?.[0] || 'G'}
+                                </div>
+                              )}
                               <div>
                                 <div style={{ fontSize: '13px', fontWeight: 600 }}>{driveSettings.userName}</div>
                                 <div style={{ fontSize: '11.5px', color: '#64748b' }}>{driveSettings.userEmail} · Drive folder: /{driveSettings.targetFolderName}</div>
@@ -876,49 +892,54 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                            <button
-                              type="button"
-                              className="settings-action-btn primary"
-                              onClick={handleConnectGoogleDrive}
-                              disabled={isSyncingDrive}
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
-                            >
-                              {isSyncingDrive ? <Loader2 size={14} className="btn-spinner" /> : <Cloud size={14} />}
-                              <span>Connect Google Drive</span>
-                            </button>
+                          <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            <div style={{
+                              padding: '12px 14px',
+                              background: 'var(--paper-deep, rgba(0, 0, 0, 0.03))',
+                              borderRadius: '8px',
+                              border: '1px solid var(--line, rgba(26, 24, 21, 0.12))',
+                              fontSize: '12.5px',
+                              lineHeight: 1.5,
+                            }}>
+                              <div style={{ fontWeight: 600, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <Cloud size={15} color="#2563eb" />
+                                <span>Sign in with your real Google Account</span>
+                              </div>
+                              <div style={{ color: '#64748b', fontSize: '12px', marginBottom: '8px' }}>
+                                To open the official Google login screen in your browser, Google requires a free <strong>OAuth Client ID</strong> so it knows Parchment is the authorized desktop application.
+                              </div>
+                              <div style={{ marginBottom: '8px' }}>
+                                <input
+                                  type="text"
+                                  placeholder="Paste your Google OAuth Client ID here (e.g. 123456789-abcdef.apps.googleusercontent.com)"
+                                  value={driveSettings.clientId}
+                                  onChange={(e) => saveDriveSyncSettings({ clientId: e.target.value })}
+                                  className="affinity-search-input"
+                                  style={{ width: '100%', padding: '7px 10px', fontSize: '12px' }}
+                                />
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                                <button
+                                  type="button"
+                                  className="settings-action-btn primary"
+                                  onClick={handleConnectGoogleDrive}
+                                  disabled={isSyncingDrive}
+                                  style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+                                >
+                                  {isSyncingDrive ? <Loader2 size={14} className="btn-spinner" /> : <Cloud size={14} />}
+                                  <span>Connect Google Drive</span>
+                                </button>
 
-                            <button
-                              type="button"
-                              className="settings-action-btn secondary"
-                              onClick={() => setShowGoogleAdvanced(!showGoogleAdvanced)}
-                              style={{ fontSize: '12px' }}
-                            >
-                              {showGoogleAdvanced ? 'Hide OAuth Settings' : 'Custom OAuth Client ID'}
-                            </button>
-                          </div>
-                        )}
-
-                        {showGoogleAdvanced && (
-                          <div style={{
-                            marginTop: '10px',
-                            padding: '10px 12px',
-                            background: 'rgba(0, 0, 0, 0.02)',
-                            borderRadius: '6px',
-                            border: '1px solid var(--line, rgba(26, 24, 21, 0.12))',
-                          }}>
-                            <div style={{ fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Google Cloud OAuth 2.0 Client ID</div>
-                            <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '8px' }}>
-                              To use your own Google Cloud project credentials, paste your Web/Desktop OAuth Client ID here.
+                                <a
+                                  href="https://console.cloud.google.com/apis/credentials"
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ fontSize: '11.5px', color: '#2563eb', textDecoration: 'none' }}
+                                >
+                                  Open Google Cloud Console →
+                                </a>
+                              </div>
                             </div>
-                            <input
-                              type="text"
-                              placeholder="e.g. 123456789-abcdef.apps.googleusercontent.com"
-                              value={driveSettings.clientId}
-                              onChange={(e) => saveDriveSyncSettings({ clientId: e.target.value })}
-                              className="affinity-search-input"
-                              style={{ width: '100%', padding: '6px 10px', fontSize: '12px' }}
-                            />
                           </div>
                         )}
 

@@ -141,35 +141,66 @@ export function saveDriveSyncSettings(partial: Partial<DriveSyncSettings>): Driv
 }
 
 /**
- * Simulate or perform Google Drive authentication
+ * Handle real Google OAuth access token received from callback
+ */
+export async function handleGoogleOAuthToken(token: string): Promise<DriveSyncSettings | null> {
+  try {
+    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (res.ok) {
+      const info = await res.json()
+      const updated = saveDriveSyncSettings({
+        enabled: true,
+        userEmail: info.email || 'user@gmail.com',
+        userName: info.name || info.email || 'Google User',
+        userPhoto: info.picture || null,
+        accessToken: token,
+        tokenExpiry: Date.now() + 3600 * 1000,
+        targetFolderId: 'parchment_root',
+      })
+      window.dispatchEvent(new CustomEvent('parchment:toast', {
+        detail: { text: `Signed in as ${info.email}`, icon: '☁' }
+      }))
+      return updated
+    }
+  } catch (err) {
+    console.warn('Failed to fetch Google userinfo:', err)
+  }
+  return null
+}
+
+// Global listener for OAuth callback popup
+if (typeof window !== 'undefined') {
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'parchment_oauth_token' && e.data.token) {
+      handleGoogleOAuthToken(e.data.token)
+    }
+  })
+}
+
+/**
+ * Perform Google Drive authentication
  */
 export async function authenticateGoogleDrive(simulatedUser?: { email: string; name: string }): Promise<DriveSyncSettings> {
-  const email = simulatedUser?.email || 'user@gmail.com'
-  const name = simulatedUser?.name || 'Google Drive User'
-
-  const updated = saveDriveSyncSettings({
-    enabled: true,
-    userEmail: email,
-    userName: name,
-    accessToken: 'ya29.simulated_parchment_token_' + Date.now(),
-    tokenExpiry: Date.now() + 3600 * 1000,
-    targetFolderId: 'folder_parchment_drive_root',
-  })
-
-  // Seed simulated remote manifest if none exists yet
-  const existingManifest = getCachedRemoteManifest()
-  if (!existingManifest) {
-    const manifest: SyncManifest = {
-      version: 1,
-      lastUpdated: new Date().toISOString(),
-      updatedByDeviceId: updated.deviceId,
-      updatedByDeviceName: updated.deviceName,
-      boards: {},
-    }
-    saveCachedRemoteManifest(manifest)
+  if (simulatedUser) {
+    return saveDriveSyncSettings({
+      enabled: true,
+      userEmail: simulatedUser.email,
+      userName: simulatedUser.name,
+      accessToken: 'token_' + Date.now(),
+      tokenExpiry: Date.now() + 3600 * 1000,
+      targetFolderId: 'folder_parchment_drive_root',
+    })
   }
 
-  return updated
+  const settings = getDriveSyncSettings()
+  if (settings.clientId) {
+    initiateGoogleOAuth(settings.clientId)
+    return settings
+  }
+
+  throw new Error('Google OAuth Client ID is required to open the official Google login screen.')
 }
 
 /**
@@ -407,23 +438,28 @@ export async function syncWithICloud(): Promise<{ success: boolean; syncedCount:
 }
 
 /**
- * Direct Google OAuth consent flow or simulation
+ * Direct Google OAuth consent flow
  */
-export function initiateGoogleOAuth(customClientId?: string): void {
+export function initiateGoogleOAuth(customClientId?: string): { success: boolean; error?: string } {
   const settings = getDriveSyncSettings()
-  const clientId = customClientId || settings.clientId
+  const clientId = (customClientId || settings.clientId || '').trim()
   if (!clientId) {
-    // If no client ID provided yet, run one-click local connection
-    authenticateGoogleDrive()
-    return
+    return {
+      success: false,
+      error: 'Google OAuth Client ID is required. Please paste your Client ID from Google Cloud Console.',
+    }
   }
 
-  // Real Google OAuth 2.0 PKCE / token redirect
-  const redirectUri = window.location.origin
-  const scope = encodeURIComponent('https://www.googleapis.com/auth/drive.file')
+  // Real Google OAuth 2.0 token redirect
+  const redirectUri = window.location.origin + '/auth/callback'
+  const scope = encodeURIComponent('https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile')
   const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=token&scope=${scope}&prompt=consent`
   
-  window.open(authUrl, 'parchment_google_oauth', 'width=540,height=680,menubar=no,toolbar=no')
+  const popup = window.open(authUrl, 'parchment_google_oauth', 'width=540,height=680,menubar=no,toolbar=no')
+  if (!popup || popup.closed) {
+    window.location.href = authUrl
+  }
+  return { success: true }
 }
 
 /**

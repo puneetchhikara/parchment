@@ -84,7 +84,7 @@ const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png")
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
 const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-Cqhv4m7v.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-C36ykFHA.js");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-CZSSPK-W.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -1424,6 +1424,49 @@ fn handle_client(
         );
         let _ = stream.write_all(header.as_bytes());
         let _ = stream.write_all(resp_body.as_bytes());
+        let _ = stream.flush();
+        return;
+    }
+
+    // 4g. OAuth Callback Handler (GET /auth/callback)
+    if (request_path == "/auth/callback" || request_path.starts_with("/auth/callback?")) && request_method == "GET" {
+        let html = r#"<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Parchment · Google Drive Connected</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #faf8f5; color: #1a1815; }
+    .card { background: #ffffff; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 32px; max-width: 420px; text-align: center; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05); }
+    h2 { margin: 0 0 10px 0; font-size: 20px; font-weight: 600; color: #16a34a; }
+    p { margin: 0; color: #64748b; font-size: 14px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Connected to Google Drive</h2>
+    <p id="msg">Authenticating with Parchment... You can close this tab and return to the app.</p>
+  </div>
+  <script>
+    const hash = window.location.hash.substring(1);
+    const params = new URLSearchParams(hash || window.location.search);
+    const token = params.get('access_token');
+    if (window.opener) {
+      window.opener.postMessage({ type: 'parchment_oauth_token', token, hash }, '*');
+      document.getElementById('msg').innerText = 'Authorization successful! Returning to Parchment...';
+      setTimeout(() => window.close(), 1000);
+    } else {
+      localStorage.setItem('parchment_pending_oauth', hash);
+    }
+  </script>
+</body>
+</html>"#;
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            html.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(html.as_bytes());
         let _ = stream.flush();
         return;
     }
