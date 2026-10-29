@@ -8960,3 +8960,13 @@ Explained why the previous placeholder simulated data appeared, removed all fake
 2. Added native `/auth/callback` endpoint in `launcher.rs` to catch the OAuth token and pass it to Parchment via postMessage.
 3. Added `handleGoogleOAuthToken` in `driveSyncManager.ts` to query `https://www.googleapis.com/oauth2/v3/userinfo` and fetch the user's real email, name, and profile photo.
 4. Provided a 2-minute setup guide for creating a free Google Cloud OAuth Client ID.
+
+---
+
+## 👤 User (Request #178)
+<USER_REQUEST>
+991805000563-92mtsdsi8kp82flfqf0hnchk9ddsius8.apps.googleusercontent.com
+</USER_REQUEST>
+
+## 🤖 Assistant Response
+Embedded the official Parchment Google OAuth Client ID `991805000563-92mtsdsi8kp82flfqf0hnchk9ddsius8.apps.googleusercontent.com` permanently into Parchment. Removed all manual setup fields from the UI, providing an effortless 1-click "Connect Google Drive" experience for all users on Windows and Mac.

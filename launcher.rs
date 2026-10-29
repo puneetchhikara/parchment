@@ -84,7 +84,7 @@ const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png")
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
 const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-Cqhv4m7v.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-CZSSPK-W.js");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-DyDWuBXi.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');

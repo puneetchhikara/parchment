@@ -204,15 +204,10 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   }
 
   const handleConnectGoogleDrive = () => {
-    const clientId = (driveSettings.clientId || '').trim()
-    if (!clientId) {
-      setDriveSyncStatus('To sign in with Google, enter your Google OAuth Client ID below.')
-      return
-    }
     setIsSyncingDrive(true)
     setDriveSyncStatus('Opening official Google Sign-In window...')
     try {
-      const res = initiateGoogleOAuth(clientId)
+      const res = initiateGoogleOAuth()
       if (!res.success && res.error) {
         setDriveSyncStatus(res.error)
       }
@@ -892,53 +887,21 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                            <div style={{
-                              padding: '12px 14px',
-                              background: 'var(--paper-deep, rgba(0, 0, 0, 0.03))',
-                              borderRadius: '8px',
-                              border: '1px solid var(--line, rgba(26, 24, 21, 0.12))',
-                              fontSize: '12.5px',
-                              lineHeight: 1.5,
-                            }}>
-                              <div style={{ fontWeight: 600, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <Cloud size={15} color="#2563eb" />
-                                <span>Sign in with your real Google Account</span>
-                              </div>
-                              <div style={{ color: '#64748b', fontSize: '12px', marginBottom: '8px' }}>
-                                To open the official Google login screen in your browser, Google requires a free <strong>OAuth Client ID</strong> so it knows Parchment is the authorized desktop application.
-                              </div>
-                              <div style={{ marginBottom: '8px' }}>
-                                <input
-                                  type="text"
-                                  placeholder="Paste your Google OAuth Client ID here (e.g. 123456789-abcdef.apps.googleusercontent.com)"
-                                  value={driveSettings.clientId}
-                                  onChange={(e) => saveDriveSyncSettings({ clientId: e.target.value })}
-                                  className="affinity-search-input"
-                                  style={{ width: '100%', padding: '7px 10px', fontSize: '12px' }}
-                                />
-                              </div>
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                                <button
-                                  type="button"
-                                  className="settings-action-btn primary"
-                                  onClick={handleConnectGoogleDrive}
-                                  disabled={isSyncingDrive}
-                                  style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
-                                >
-                                  {isSyncingDrive ? <Loader2 size={14} className="btn-spinner" /> : <Cloud size={14} />}
-                                  <span>Connect Google Drive</span>
-                                </button>
-
-                                <a
-                                  href="https://console.cloud.google.com/apis/credentials"
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  style={{ fontSize: '11.5px', color: '#2563eb', textDecoration: 'none' }}
-                                >
-                                  Open Google Cloud Console →
-                                </a>
-                              </div>
+                          <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="settings-action-btn primary"
+                                onClick={handleConnectGoogleDrive}
+                                disabled={isSyncingDrive}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '9px 18px', fontSize: '13px' }}
+                              >
+                                {isSyncingDrive ? <Loader2 size={14} className="btn-spinner" /> : <Cloud size={14} />}
+                                <span>Connect Google Drive</span>
+                              </button>
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                              Opens official Google Sign-In pop-up. Uses safe, restricted <code>drive.file</code> scope for <code>/Parchment</code> only.
                             </div>
                           </div>
                         )}

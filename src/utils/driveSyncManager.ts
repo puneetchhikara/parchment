@@ -94,6 +94,8 @@ function getOrCreateDeviceId(): string {
   }
 }
 
+export const OFFICIAL_PARCHMENT_CLIENT_ID = '991805000563-92mtsdsi8kp82flfqf0hnchk9ddsius8.apps.googleusercontent.com'
+
 export const DEFAULT_SYNC_SETTINGS: DriveSyncSettings = {
   enabled: false,
   provider: 'google-drive',
@@ -105,7 +107,7 @@ export const DEFAULT_SYNC_SETTINGS: DriveSyncSettings = {
   userName: null,
   userPhoto: null,
   lastSyncedAt: null,
-  clientId: '',
+  clientId: OFFICIAL_PARCHMENT_CLIENT_ID,
   accessToken: null,
   tokenExpiry: null,
   deviceId: getOrCreateDeviceId(),
@@ -442,11 +444,11 @@ export async function syncWithICloud(): Promise<{ success: boolean; syncedCount:
  */
 export function initiateGoogleOAuth(customClientId?: string): { success: boolean; error?: string } {
   const settings = getDriveSyncSettings()
-  const clientId = (customClientId || settings.clientId || '').trim()
+  const clientId = (customClientId || settings.clientId || OFFICIAL_PARCHMENT_CLIENT_ID).trim()
   if (!clientId) {
     return {
       success: false,
-      error: 'Google OAuth Client ID is required. Please paste your Client ID from Google Cloud Console.',
+      error: 'Google OAuth Client ID is missing.',
     }
   }
 
