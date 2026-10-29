@@ -8998,3 +8998,18 @@ Diagnosed and fixed the `redirect_uri_mismatch` error:
 1. Identified that `launcher.rs` previously bound to random port 0, producing dynamic URLs like `http://127.0.0.1:<random_port>` which did not match the configured OAuth URI.
 2. Updated `launcher.rs` to bind specifically to fixed port `41732` and launch `http://localhost:41732/`.
 3. Updated `driveSyncManager.ts` to strictly generate `http://localhost:41732/auth/callback` to match the Google Cloud Console registration byte-for-byte.
+
+
+---
+
+## 👤 User (Request #181)
+<USER_REQUEST>
+Also, why is there iCloud Drive still here? Let's just use Google Drive to give a backup option.
+</USER_REQUEST>
+
+## 🤖 Assistant Response
+Removed iCloud Drive entirely from Parchment to streamline cloud backup exclusively around Google Drive:
+1. Removed iCloud provider cards, status cards, and file listeners from `AppSettingsModal.tsx`.
+2. Focused the Cloud Sync settings pane purely on Google Drive Account integration (one-click connect/disconnect, auto-sync, home sync alert banner).
+3. Verified all 47 tests pass in `scripts/test-runner.js`.
+4. Recompiled `Parchment.exe` with the official Bookmark "P" Windows icon and launched the desktop app.

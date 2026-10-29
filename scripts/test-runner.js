@@ -1380,9 +1380,9 @@ runTest('Google Drive Backup, Multi-Device Sync, Version History & Home Notifica
   assert(
     settingsContent.includes('Cloud & Drive Sync') &&
     settingsContent.includes('Connect Google Drive') &&
-    settingsContent.includes('Apple iCloud Drive') &&
+    settingsContent.includes('Enable Google Drive Backup') &&
     settingsContent.includes('Ask before syncing (Home Screen Notification Banner)'),
-    'AppSettingsModal.tsx must contain Cloud & Drive Sync category, Google Drive and Apple iCloud options'
+    'AppSettingsModal.tsx must contain Cloud & Drive Sync category and Google Drive controls'
   )
 
   // 4. Verify ParchmentDashboard.tsx contains home notification card below greeting & version history
