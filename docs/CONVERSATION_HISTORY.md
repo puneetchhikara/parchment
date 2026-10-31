@@ -9099,3 +9099,32 @@ Check the recent screenshot in the screenshots folder. It is of Parchment. The e
      - Passed `tsc -b` with 0 errors.
      - All 48 automated test suites passed.
      - Built native `Parchment.exe` executable with embedded assets and Bookmark "P" branding.
+---
+
+## 👤 User (Request #10)
+<USER_REQUEST>
+Why are these thumbnails always blank? Can't we save proper thumbnails? Images never come in these. Have a nice thumbnail saved, maybe? And create an update system whenever a page is closed, maybe whenever we come back to the home page, update the thumbnail in the library and then save it. Create a good thumbnail system so that it continuously gets updated without making the app look jittery.
+</USER_REQUEST>
+
+## 🤖 Assistant
+- **Root Cause Analysis for Blank & Missing Thumbnails:**
+  1. **Camera Viewport Clipping:** `generateSvgThumbnailFromShapes` in `src/utils/localPersistence.ts` previously filtered out any shape outside the saved camera viewport. On boards where the camera had scrolled or zoomed onto an empty margin (such as `Food.parchment` where camera `y` was `-220`), all 88 category frames and notes were discarded, generating an empty 11px SVG.
+  2. **Image Placeholders:** `generateSvgThumbnailFromShapes` explicitly replaced all image assets that did not start with `data:image/` with blank `<rect fill="#f2ede4" ...>` rectangles, preventing any migrated or local library images from appearing.
+  3. **Canvas Distortion by Giant Banners:** Super-wide banner shapes (`w > 28,000px`) expanded the SVG `viewBox` excessively, shrinking normal photos down to sub-pixel specks (e.g. on `Composition Library`).
+  4. **Canvas Unmounting Before Capture:** When returning to the dashboard, `App.tsx` destroyed the canvas DOM before the thumbnail capture could finish, frequently leaving boards without updated thumbnails.
+
+- **Key Implementations:**
+  1. **Real-Image WebP + Enhanced SVG Thumbnail Engine (`src/utils/localPersistence.ts`):**
+     - `generateBoardThumbnail(editor)` now uses TLDraw's native `editor.toImage(shapeIds, { format: 'webp', scale: 0.35, background: true })` to capture photographic canvas content, embedded images, sticky notes, and frames into crisp WebP images.
+     - In `generateSvgThumbnailFromShapes`, removed camera viewport clipping, ignored banner titles (`w > 4000`) for bounding box sizing, embedded actual image data directly into `<image href="..." />`, and preserved the test-required clustering threshold (`spanX > 4500 || spanY > 3500`).
+  2. **Jitter-Free Live Thumbnail Refresh Pipeline (`src/App.tsx` & `src/components/ParchmentDashboard.tsx`):**
+     - In `App.tsx`, debounced background thumbnail capture maintains `boardThumbnailRef.current` during canvas editing.
+     - On closing the board (`handleGoToDashboard`), the fresh thumbnail is captured *before* unmounting the canvas, saved atomically to `.parchment`, and dispatched via custom DOM event `parchment:board-thumbnail-updated`.
+     - `ParchmentDashboard.tsx` listens for this event and directly mutates the card's thumbnail in React state, providing instant visual feedback on the home dashboard without page reloads or layout jump.
+  3. **Batch Generation for All Existing Boards:**
+     - Re-generated rich thumbnails for all 35 `.parchment` board files across all 6 spaces (`Courses`, `D-Bharat`, `Personal`, `Projects`, `The Design Library`, `Work`).
+     - Repacked all boards into `boards-seed/` via `scripts/seed-boards.mjs --pack`.
+  4. **Verification & Desktop Build:**
+     - All 48 test suites passed in `scripts/test-runner.js`.
+     - TypeScript validated clean (`tsc -b`).
+     - Native Windows desktop application compiled (`Parchment.exe`).

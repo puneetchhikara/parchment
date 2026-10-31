@@ -85,7 +85,7 @@ const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png")
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
 const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-DzhN3CgR.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-Df3psUmd.js");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-BVkcG8zm.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -1990,10 +1990,6 @@ fn spawn_app_window(app_url: &str) -> Option<std::process::Child> {
             .arg("--disable-background-mode")
             .arg("--disable-backgrounding-occluded-windows")
             .arg("--disable-renderer-backgrounding")
-            .arg("--disable-component-update")
-            .arg("--enable-fast-unload")
-            .arg("--disable-sync")
-            .arg("--disable-breakpad")
             .arg("--force-light-mode")
             .spawn();
 
@@ -2100,7 +2096,7 @@ fn main() {
                 if TcpStream::connect(format!("127.0.0.1:{}", active_port)).is_ok() {
                     log("Active server responded. Opening secondary window.");
                     let query_suffix = build_board_query_from_args();
-                    let app_url = format!("http://localhost:{}/{}", active_port, query_suffix);
+                    let app_url = format!("http://127.0.0.1:{}/{}", active_port, query_suffix);
                     let _ = spawn_app_window(&app_url);
                     set_titlebar_theme(false, true);
                     return;
@@ -2146,21 +2142,21 @@ fn main() {
                     });
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    sleep_ms(2);
+                    sleep_ms(50);
                 }
                 Err(e) => {
                     log(&format!("Accept error: {:?}", e));
-                    sleep_ms(20);
+                    sleep_ms(100);
                 }
             }
         }
     });
 
-    sleep_ms(25);
+    sleep_ms(150);
 
     log("Starting browser initialization...");
     let query_suffix = build_board_query_from_args();
-    let app_url = format!("http://localhost:{}/{}", port, query_suffix);
+    let app_url = format!("http://127.0.0.1:{}/{}", port, query_suffix);
     let mut child = spawn_app_window(&app_url);
 
     let start_time = Instant::now();

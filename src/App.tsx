@@ -528,11 +528,16 @@ export function App() {
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current)
       }
-      saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = window.setTimeout(async () => {
         if (isBoardLoadingRef.current || isDashboardViewRef.current) return
         const curTitle = boardMetaRef.current.title
         const curSpace = boardMetaRef.current.space || 'Personal'
         flushSaveBoard(ed, curSpace, curTitle)
+        // Refresh live thumbnail in background while user edits
+        try {
+          const t = await generateBoardThumbnail(ed)
+          if (t) boardThumbnailRef.current = t
+        } catch {}
       }, 1500)
     }, { scope: 'document' })
 
@@ -2392,7 +2397,7 @@ export function App() {
   }, [editor, flushSaveBoard, pushNavState])
 
   // Go to dashboard handler with instant UI navigation and background flush save
-  const handleGoToDashboard = useCallback(() => {
+  const handleGoToDashboard = useCallback(async () => {
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
@@ -2401,16 +2406,36 @@ export function App() {
     const curSpace = boardMetaRef.current.space || 'Personal'
     const curEditor = editor
 
+    let freshThumb = boardThumbnailRef.current
+    if (curEditor && !isBoardLoadingRef.current && curTitle && curTitle !== 'Untitled Board') {
+      try {
+        if (!freshThumb) {
+          freshThumb = await generateBoardThumbnail(curEditor)
+          if (freshThumb) boardThumbnailRef.current = freshThumb
+        }
+      } catch {}
+
+      flushSaveBoard(curEditor, curSpace, curTitle, true).catch(() => {})
+
+      // Dispatch live thumbnail update event to dashboard immediately
+      if (freshThumb) {
+        window.dispatchEvent(
+          new CustomEvent('parchment:board-thumbnail-updated', {
+            detail: { space: curSpace, title: curTitle, thumbnail: freshThumb },
+          })
+        )
+      }
+
+      // Show feedback on returning to dashboard
+      window.dispatchEvent(
+        new CustomEvent('parchment:toast', {
+          detail: { text: `Saved "${curTitle}" safely`, icon: '✔' },
+        })
+      )
+    }
+
     pushNavState({ view: 'dashboard', space: curSpace })
     setIsDashboardView(true)
-
-    if (curEditor && !isBoardLoadingRef.current) {
-      flushSaveBoard(curEditor, curSpace, curTitle, true).catch(() => {})
-      // Show feedback on returning to dashboard
-      window.dispatchEvent(new CustomEvent('parchment:toast', {
-        detail: { text: `Saved "${curTitle}" safely`, icon: '✔' }
-      }))
-    }
   }, [editor, flushSaveBoard, pushNavState])
 
   // Navigation handlers for mouse Back (button 3) and Forward (button 4)

@@ -458,6 +458,22 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
     return false
   }
 
+  // Listen for real-time live thumbnail updates dispatched when returning from a board
+  useEffect(() => {
+    const handleThumbUpdate = (e: any) => {
+      const { space, title, thumbnail } = e.detail || {}
+      if (space && title && thumbnail) {
+        setBoards((prev) =>
+          prev.map((b) => (b.space === space && b.title === title ? { ...b, thumbnail } : b))
+        )
+      }
+    }
+    window.addEventListener('parchment:board-thumbnail-updated', handleThumbUpdate)
+    return () => {
+      window.removeEventListener('parchment:board-thumbnail-updated', handleThumbUpdate)
+    }
+  }, [])
+
   // Self-heal: Automatically generate thumbnails for any existing boards missing one or having an invalid/microscopic one
   useEffect(() => {
     const missing = boards.filter((b) => isThumbnailInvalid(b.thumbnail) && !processedThumbsRef.current.has(b.id))

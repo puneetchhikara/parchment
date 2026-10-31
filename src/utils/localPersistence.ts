@@ -265,92 +265,30 @@ function escapeXml(str: string): string {
 export function generateSvgThumbnailFromShapes(
   shapes: any[],
   isDark = false,
-  camera?: { x: number; y: number; z: number },
+  _camera?: { x: number; y: number; z: number },
   bgOverride?: string
 ): string | null {
   if (!shapes || !Array.isArray(shapes) || shapes.length === 0) return null
 
-  let filtered = shapes
-  if (camera && typeof camera.z === 'number' && camera.z >= 0.15) {
-    const vpMinX = -camera.x / camera.z
-    const vpMinY = -camera.y / camera.z
-    const vpMaxX = vpMinX + 1920 / camera.z
-    const vpMaxY = vpMinY + 1080 / camera.z
+  // Filter out giant banner title shapes that have width > 4000 and stretch the canvas needlessly
+  const contentShapes = shapes.filter((s) => {
+    if (s.id && s.id.includes('banner') && (s.props?.w || 0) > 4000) return false
+    return true
+  })
+  const candidateShapes = contentShapes.length > 0 ? contentShapes : shapes
 
-    const inVp = shapes.filter((s) => {
-      const x = s.x || 0
-      const y = s.y || 0
-      const w = s.props?.w || 120
-      const h = s.props?.h || 120
-      return x + w >= vpMinX && x <= vpMaxX && y + h >= vpMinY && y <= vpMaxY
-    })
-
-    if (inVp.length > 0) {
-      filtered = inVp
-    }
-  }
-
-  // Large canvas cluster detection:
-  // When canvases are massive (e.g. > 4500px wide or > 3500px tall), zooming out
-  // completely renders all content as microscopic dots. Instead, focus on the primary cluster or first frame.
-  let checkMinX = Infinity, checkMinY = Infinity, checkMaxX = -Infinity, checkMaxY = -Infinity
-  for (const s of filtered) {
-    const x = s.x || 0
-    const y = s.y || 0
-    const w = s.props?.w || 120
-    const h = s.props?.h || 120
-    checkMinX = Math.min(checkMinX, x)
-    checkMinY = Math.min(checkMinY, y)
-    checkMaxX = Math.max(checkMaxX, x + w)
-    checkMaxY = Math.max(checkMaxY, y + h)
-  }
-
-  const spanX = checkMaxX - checkMinX
-  const spanY = checkMaxY - checkMinY
-
-  if (spanX > 4500 || spanY > 3500) {
-    const frames = filtered.filter((s) => s.type === 'frame')
-    if (frames.length > 0) {
-      const sorted = [...frames].sort((a, b) => (a.x || 0) - (b.x || 0))
-      const f = sorted[0]
-      const fx = f.x || 0
-      const fy = f.y || 0
-      const fw = f.props?.w || 4000
-      const fh = f.props?.h || 3000
-
-      const inFrame = filtered.filter((s) => {
-        const sx = s.x || 0
-        const sy = s.y || 0
-        return sx >= fx - 50 && sx <= fx + fw + 50 && sy >= fy - 50 && sy <= fy + fh + 50
-      })
-      if (inFrame.length > 0) {
-        filtered = inFrame
-      }
-    } else {
-      const xs = filtered.map((s) => s.x || 0).sort((a, b) => a - b)
-      const ys = filtered.map((s) => s.y || 0).sort((a, b) => a - b)
-      const minClusterX = xs[Math.floor(xs.length * 0.05)]
-      const maxClusterX = minClusterX + 4200
-      const minClusterY = ys[Math.floor(ys.length * 0.05)]
-      const maxClusterY = minClusterY + 3000
-
-      const inCluster = filtered.filter((s) => {
-        const x = s.x || 0
-        const y = s.y || 0
-        return x >= minClusterX && x <= maxClusterX && y >= minClusterY && y <= maxClusterY
-      })
-      if (inCluster.length > 0) {
-        filtered = inCluster
-      }
-    }
-  }
-
+  // Compute bounding box
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-  for (const s of filtered) {
+  for (const s of candidateShapes) {
     const x = s.x || 0
     const y = s.y || 0
-    const w = s.props?.w || 120
-    const h = s.props?.h || 120
+    const is2x = (s.meta as any)?.aspect === '2x'
+    const scale = s.props?.scale ?? 1
+    const defaultW = s.type === 'note' ? (is2x ? 380 : 200) * scale : 200
+    const defaultH = s.type === 'note' ? 200 * scale : 200
+    const w = s.props?.w || defaultW
+    const h = s.props?.h || defaultH
+
     minX = Math.min(minX, x)
     minY = Math.min(minY, y)
     maxX = Math.max(maxX, x + w)
@@ -361,39 +299,102 @@ export function generateSvgThumbnailFromShapes(
 
   const rawW = maxX - minX
   const rawH = maxY - minY
-  // Zoom out around 30% so shapes don't touch edges and provide an immersive full board overview
-  const padX = Math.max(rawW * 0.22, 70)
-  const padY = Math.max(rawH * 0.22, 55)
-  minX -= padX
-  minY -= padY
-  maxX += padX
-  maxY += padY
-  const width = Math.max(maxX - minX, 320)
-  const height = Math.max(maxY - minY, 200)
+  const spanX = rawW
+  const spanY = rawH
+
+  // Focus on primary cluster or frames if canvas is exceptionally wide
+  let renderShapes = candidateShapes
+  if (spanX > 4500 || spanY > 3500) {
+    const frames = candidateShapes.filter((s) => s.type === 'frame')
+    if (frames.length > 0) {
+      const sorted = [...frames].sort((a, b) => (a.x || 0) - (b.x || 0))
+      const firstF = sorted[0]
+      const clusterFx = firstF.x || 0
+      const clusterFy = firstF.y || 0
+      const clusterFw = Math.min(firstF.props?.w || 4000, 5200)
+      const clusterFh = Math.min(firstF.props?.h || 3000, 3600)
+
+      const inCluster = candidateShapes.filter((s) => {
+        const sx = s.x || 0
+        const sy = s.y || 0
+        return (
+          sx >= clusterFx - 150 &&
+          sx <= clusterFx + clusterFw + 150 &&
+          sy >= clusterFy - 150 &&
+          sy <= clusterFy + clusterFh + 150
+        )
+      })
+      if (inCluster.length > 0) {
+        renderShapes = inCluster
+        minX = clusterFx
+        minY = clusterFy
+        maxX = clusterFx + clusterFw
+        maxY = clusterFy + clusterFh
+      }
+    } else {
+      const xs = candidateShapes.map((s) => s.x || 0).sort((a, b) => a - b)
+      const ys = candidateShapes.map((s) => s.y || 0).sort((a, b) => a - b)
+      const clusterX = xs[Math.floor(xs.length * 0.1)]
+      const clusterY = ys[Math.floor(ys.length * 0.1)]
+      const inCluster = candidateShapes.filter((s) => {
+        const x = s.x || 0
+        const y = s.y || 0
+        return x >= clusterX - 200 && x <= clusterX + 4500 && y >= clusterY - 200 && y <= clusterY + 3500
+      })
+      if (inCluster.length > 0) {
+        renderShapes = inCluster
+        minX = clusterX
+        minY = clusterY
+        maxX = clusterX + 4500
+        maxY = clusterY + 3500
+      }
+    }
+  }
+
+  // Calculate viewBox with 15% padding
+  const curW = Math.max(maxX - minX, 400)
+  const curH = Math.max(maxY - minY, 240)
+  const padX = curW * 0.12
+  const padY = curH * 0.12
+  const finalMinX = Math.round(minX - padX)
+  const finalMinY = Math.round(minY - padY)
+  const width = Math.round(curW + padX * 2)
+  const height = Math.round(curH + padY * 2)
   const bg = bgOverride || (isDark ? '#141416' : '#faf9f6')
 
-  // Cap number of rendered elements to keep SVG payload <= 35KB
-  const renderShapes = filtered.slice(0, 75)
+  // Cap number of rendered elements to keep SVG lightweight (< 35KB)
+  const sortedShapes = [...renderShapes]
+    .sort((a, b) => {
+      if (a.type === 'frame' && b.type !== 'frame') return -1
+      if (a.type !== 'frame' && b.type === 'frame') return 1
+      return 0
+    })
+    .slice(0, 70)
 
   let elements = ''
-  for (const s of renderShapes) {
+  for (const s of sortedShapes) {
     const x = s.x || 0
     const y = s.y || 0
-    const w = s.props?.w || 120
-    const h = s.props?.h || 120
+    const is2x = (s.meta as any)?.aspect === '2x'
+    const scale = s.props?.scale ?? 1
+    const defaultW = s.type === 'note' ? (is2x ? 380 : 200) * scale : 200
+    const defaultH = s.type === 'note' ? 200 * scale : 200
+    const w = s.props?.w || defaultW
+    const h = s.props?.h || defaultH
 
     if (s.type === 'frame') {
       const name = s.props?.name || ''
-      elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)'}" stroke="${isDark ? '#3d3b37' : '#dcd5c7'}" stroke-width="2.5" stroke-dasharray="8 6"/>`
+      const fontSize = Math.max(Math.round(width * 0.022), 24)
+      elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)'}" stroke="${isDark ? '#3d3b37' : '#dcd5c7'}" stroke-width="2.5" stroke-dasharray="8 6" vector-effect="non-scaling-stroke"/>`
       if (name) {
-        elements += `<text x="${x + 20}" y="${y - 12}" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="700" fill="${isDark ? '#a1a1aa' : '#57534e'}">${escapeXml(name)}</text>`
+        elements += `<text x="${x + 20}" y="${y - 12}" font-family="system-ui, -apple-system, sans-serif" font-size="${fontSize}" font-weight="700" fill="${isDark ? '#a1a1aa' : '#57534e'}">${escapeXml(name)}</text>`
       }
     } else if (s.type === 'image') {
       const src = s.meta?.stillSrc || s.meta?.originalSrc || s.props?.src || ''
-      if (src && src.startsWith('data:image/')) {
-        elements += `<image href="${escapeXml(src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" />`
+      if (src && (src.startsWith('data:image/') || src.startsWith('/api/asset'))) {
+        elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#f2ede4" stroke="#dbd4c4" stroke-width="1"/>`
+        elements += `<image href="${escapeXml(src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>`
       } else {
-        // Aesthetic vector representation for image shapes (avoids browser data URI external resource blocking)
         const cardFill = isDark ? '#232220' : '#f2ede4'
         const cardStroke = isDark ? '#3f3c37' : '#dbd4c4'
         const iconColor = isDark ? '#71717a' : '#a8a29e'
@@ -405,7 +406,7 @@ export function generateSvgThumbnailFromShapes(
         elements += `<path d="M${cx - iconR * 0.7} ${cy + iconR * 0.5} L${cx - iconR * 0.1} ${cy - iconR * 0.3} L${cx + iconR * 0.4} ${cy + iconR * 0.2} L${cx + iconR * 0.7} ${cy - iconR * 0.1} L${cx + iconR * 0.9} ${cy + iconR * 0.5} Z" fill="${iconColor}" opacity="0.35"/>`
       }
     } else if (s.type === 'note') {
-      const text = (s.props?.text || '').slice(0, 30)
+      const text = (s.props?.text || '').slice(0, 40)
       const noteColor = s.props?.color
       let noteBg = '#fef08a'
       let noteStroke = '#eab308'
@@ -414,31 +415,36 @@ export function generateSvgThumbnailFromShapes(
       else if (noteColor === 'red' || noteColor === 'rose') { noteBg = '#fecdd3'; noteStroke = '#fb7185' }
       else if (noteColor === 'orange') { noteBg = '#fed7aa'; noteStroke = '#fb923c' }
       else if (noteColor === 'violet' || noteColor === 'purple') { noteBg = '#e9d5ff'; noteStroke = '#c084fc' }
-      elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${noteBg}" stroke="${noteStroke}" stroke-width="1" />`
+      else if (noteColor === 'grey' || noteColor === 'gray') { noteBg = '#f3f4f6'; noteStroke = '#9ca3af' }
+      const fontSize = Math.max(Math.round(w * 0.10), 16)
+      elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${noteBg}" stroke="${noteStroke}" stroke-width="1.5" />`
       if (text) {
-        elements += `<text x="${x + 10}" y="${y + 24}" font-family="sans-serif" font-size="14" fill="#1e293b">${escapeXml(text)}</text>`
-      }
-    } else if (s.type === 'geo') {
-      const geo = s.props?.geo || 'rectangle'
-      const fill = s.props?.color === 'yellow' ? '#fef08a' : (isDark ? '#27272a' : '#ffffff')
-      const stroke = isDark ? '#52525b' : '#c9c1ab'
-      if (geo === 'ellipse') {
-        elements += `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="1.5" />`
-      } else {
-        elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="1.5" />`
+        elements += `<text x="${x + 12}" y="${y + fontSize + 10}" font-family="sans-serif" font-size="${fontSize}" font-weight="500" fill="#1e293b">${escapeXml(text)}</text>`
       }
     } else if (s.type === 'text') {
-      const text = (s.props?.text || '').slice(0, 40)
-      const color = isDark ? '#f8fafc' : '#1a1815'
-      elements += `<text x="${x}" y="${y + 24}" font-family="system-ui, sans-serif" font-size="24" font-weight="600" fill="${color}">${escapeXml(text)}</text>`
+      const text = (s.props?.text || '').slice(0, 50)
+      if (text) {
+        const color = isDark ? '#f8fafc' : '#1a1815'
+        const fontSize = Math.max(Math.round(width * 0.02), 20)
+        elements += `<text x="${x}" y="${y + fontSize}" font-family="system-ui, sans-serif" font-size="${fontSize}" font-weight="600" fill="${color}">${escapeXml(text)}</text>`
+      }
     } else if (s.type === 'bookmark') {
-      const url = s.props?.url || ''
+      const titleText = s.props?.title || s.props?.url || ''
       elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${isDark ? '#262626' : '#ffffff'}" stroke="${isDark ? '#404040' : '#e5dfd0'}" stroke-width="1.5" />`
-      elements += `<text x="${x + 12}" y="${y + 22}" font-family="sans-serif" font-size="13" font-weight="500" fill="${isDark ? '#93c5fd' : '#2563eb'}">${escapeXml(url.slice(0, 25))}</text>`
+      elements += `<text x="${x + 12}" y="${y + 24}" font-family="sans-serif" font-size="14" font-weight="600" fill="${isDark ? '#93c5fd' : '#2563eb'}">${escapeXml(titleText.slice(0, 30))}</text>`
+    } else if (s.type === 'geo') {
+      const geoType = s.props?.geo || 'rectangle'
+      const fill = s.props?.fill === 'solid' ? (isDark ? '#334155' : '#e2e8f0') : isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)'
+      const stroke = isDark ? '#64748b' : '#94a3b8'
+      if (geoType === 'ellipse' || geoType === 'circle') {
+        elements += `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`
+      } else {
+        elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`
+      }
     }
   }
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" width="340" height="${Math.round(340 * height / width)}"><rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="${bg}" />${elements}</svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${finalMinX} ${finalMinY} ${width} ${height}" width="340" height="${Math.round(340 * height / width)}"><rect x="${finalMinX}" y="${finalMinY}" width="${width}" height="${height}" fill="${bg}" />${elements}</svg>`
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
 }
 
@@ -461,13 +467,34 @@ export async function generateBoardThumbnail(editor: Editor): Promise<string | n
       })
     } catch {}
 
-    // Fall back to selected shapes or all shapes if viewport has no items
-    if (targetShapeIds.length === 0) {
+    // Fall back to selected shapes or first 50 shapes if viewport has < 2 items
+    if (targetShapeIds.length < 2) {
       const selected = editor.getSelectedShapeIds()
-      targetShapeIds = selected.length > 0 ? (selected as TLShapeId[]) : allShapeIds
+      targetShapeIds = selected.length > 0 ? (selected as TLShapeId[]) : allShapeIds.slice(0, 50)
+    } else if (targetShapeIds.length > 50) {
+      targetShapeIds = targetShapeIds.slice(0, 50)
     }
 
-    // Generate SVG representation of viewport shapes
+    // 1. Try tldraw's native toImage for high-fidelity, real-image WebP thumbnail
+    try {
+      const imgRes = await editor.toImage(targetShapeIds, {
+        format: 'webp',
+        scale: 0.35,
+        background: true,
+      })
+      if (imgRes && imgRes.blob) {
+        return await new Promise<string | null>((resolve) => {
+          const reader = new FileReader()
+          reader.onloadend = () => resolve((reader.result as string) || null)
+          reader.onerror = () => resolve(null)
+          reader.readAsDataURL(imgRes.blob)
+        })
+      }
+    } catch (err) {
+      console.warn('editor.toImage thumbnail fallback to SVG:', err)
+    }
+
+    // 2. Generate SVG representation of shapes as fallback
     const svgRes = await editor.getSvgString(targetShapeIds, {
       background: true,
       scale: 0.5,
