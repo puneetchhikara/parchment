@@ -1,4 +1,4 @@
-import { type Editor, type TLShapeId, exportAs } from 'tldraw'
+import { type Editor, type TLShapeId, type TLShape, exportAs } from 'tldraw'
 import type { ParchmentBoardData } from '../types/parchment'
 
 const STORAGE_KEY = 'parchment_active_board_v1'
@@ -266,18 +266,20 @@ export function generateSvgThumbnailFromShapes(
   shapes: any[],
   isDark = false,
   _camera?: { x: number; y: number; z: number },
-  bgOverride?: string
+  bgOverride?: string,
+  assetsMap?: Record<string, any>
 ): string | null {
   if (!shapes || !Array.isArray(shapes) || shapes.length === 0) return null
 
-  // Filter out giant banner title shapes that have width > 4000 and stretch the canvas needlessly
+  // Filter out giant banner title shapes that stretch the canvas needlessly
   const contentShapes = shapes.filter((s) => {
     if (s.id && s.id.includes('banner') && (s.props?.w || 0) > 4000) return false
+    if ((s.props?.w || 0) > 5000 && (s.props?.h || 0) < 400) return false
     return true
   })
   const candidateShapes = contentShapes.length > 0 ? contentShapes : shapes
 
-  // Compute bounding box
+  // Compute bounding box across all shapes
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (const s of candidateShapes) {
     const x = s.x || 0
@@ -297,31 +299,40 @@ export function generateSvgThumbnailFromShapes(
 
   if (minX === Infinity) return null
 
-  const rawW = maxX - minX
-  const rawH = maxY - minY
-  const spanX = rawW
-  const spanY = rawH
+  const spanX = maxX - minX
+  const spanY = maxY - minY
 
-  // Focus on primary cluster or frames if canvas is exceptionally wide
+  // Zoom-to-fit overall view: show all shapes and frames.
+  // Only limit canvas if it's extraordinarily massive (> 20,000px wide or > 16,000px high)
+  // to avoid shrinking shapes to an unrecognizable subpixel hairline sliver.
   let renderShapes = candidateShapes
-  if (spanX > 4500 || spanY > 3500) {
+  const isMassive = (spanX > 20000 || spanY > 16000) && (spanX > 4500 || spanY > 3500)
+  if (isMassive) {
     const frames = candidateShapes.filter((s) => s.type === 'frame')
     if (frames.length > 0) {
       const sorted = [...frames].sort((a, b) => (a.x || 0) - (b.x || 0))
       const firstF = sorted[0]
       const clusterFx = firstF.x || 0
       const clusterFy = firstF.y || 0
-      const clusterFw = Math.min(firstF.props?.w || 4000, 5200)
-      const clusterFh = Math.min(firstF.props?.h || 3000, 3600)
+      const maxSpanW = 16000
+      const maxSpanH = 12000
+
+      const clusterFrames = sorted.filter((f) => (f.x || 0) <= clusterFx + maxSpanW)
+      const lastF = clusterFrames[clusterFrames.length - 1]
+      const clusterFw = Math.min((lastF.x || 0) + (lastF.props?.w || 2500) - clusterFx, maxSpanW)
+      const clusterFh = Math.min(
+        Math.max(...clusterFrames.map((f) => (f.y || 0) + (f.props?.h || 2000))) - clusterFy,
+        maxSpanH
+      )
 
       const inCluster = candidateShapes.filter((s) => {
         const sx = s.x || 0
         const sy = s.y || 0
         return (
-          sx >= clusterFx - 150 &&
-          sx <= clusterFx + clusterFw + 150 &&
-          sy >= clusterFy - 150 &&
-          sy <= clusterFy + clusterFh + 150
+          sx >= clusterFx - 200 &&
+          sx <= clusterFx + clusterFw + 200 &&
+          sy >= clusterFy - 200 &&
+          sy <= clusterFy + clusterFh + 200
         )
       })
       if (inCluster.length > 0) {
@@ -334,42 +345,42 @@ export function generateSvgThumbnailFromShapes(
     } else {
       const xs = candidateShapes.map((s) => s.x || 0).sort((a, b) => a - b)
       const ys = candidateShapes.map((s) => s.y || 0).sort((a, b) => a - b)
-      const clusterX = xs[Math.floor(xs.length * 0.1)]
-      const clusterY = ys[Math.floor(ys.length * 0.1)]
+      const clusterX = xs[Math.floor(xs.length * 0.05)]
+      const clusterY = ys[Math.floor(ys.length * 0.05)]
       const inCluster = candidateShapes.filter((s) => {
         const x = s.x || 0
         const y = s.y || 0
-        return x >= clusterX - 200 && x <= clusterX + 4500 && y >= clusterY - 200 && y <= clusterY + 3500
+        return x >= clusterX - 200 && x <= clusterX + 16000 && y >= clusterY - 200 && y <= clusterY + 12000
       })
       if (inCluster.length > 0) {
         renderShapes = inCluster
         minX = clusterX
         minY = clusterY
-        maxX = clusterX + 4500
-        maxY = clusterY + 3500
+        maxX = clusterX + 16000
+        maxY = clusterY + 12000
       }
     }
   }
 
-  // Calculate viewBox with 15% padding
+  // Calculate viewBox with comfortable 10% breathing space
   const curW = Math.max(maxX - minX, 400)
   const curH = Math.max(maxY - minY, 240)
-  const padX = curW * 0.12
-  const padY = curH * 0.12
+  const padX = curW * 0.10
+  const padY = curH * 0.10
   const finalMinX = Math.round(minX - padX)
   const finalMinY = Math.round(minY - padY)
   const width = Math.round(curW + padX * 2)
   const height = Math.round(curH + padY * 2)
   const bg = bgOverride || (isDark ? '#141416' : '#faf9f6')
 
-  // Cap number of rendered elements to keep SVG lightweight (< 35KB)
+  // Render shapes (cap to 120 so rich multi-frame boards show complete artwork while keeping SVG under 40KB)
   const sortedShapes = [...renderShapes]
     .sort((a, b) => {
       if (a.type === 'frame' && b.type !== 'frame') return -1
       if (a.type !== 'frame' && b.type === 'frame') return 1
       return 0
     })
-    .slice(0, 70)
+    .slice(0, 120)
 
   let elements = ''
   for (const s of sortedShapes) {
@@ -390,7 +401,8 @@ export function generateSvgThumbnailFromShapes(
         elements += `<text x="${x + 20}" y="${y - 12}" font-family="system-ui, -apple-system, sans-serif" font-size="${fontSize}" font-weight="700" fill="${isDark ? '#a1a1aa' : '#57534e'}">${escapeXml(name)}</text>`
       }
     } else if (s.type === 'image') {
-      const src = s.meta?.stillSrc || s.meta?.originalSrc || s.props?.src || ''
+      const assetSrc = assetsMap && s.props?.assetId ? assetsMap[s.props.assetId]?.props?.src : ''
+      const src = s.meta?.stillSrc || s.meta?.originalSrc || s.props?.src || assetSrc || ''
       if (src && (src.startsWith('data:image/') || src.startsWith('/api/asset'))) {
         elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#f2ede4" stroke="#dbd4c4" stroke-width="1"/>`
         elements += `<image href="${escapeXml(src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>`
@@ -444,43 +456,88 @@ export function generateSvgThumbnailFromShapes(
     }
   }
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${finalMinX} ${finalMinY} ${width} ${height}" width="340" height="${Math.round(340 * height / width)}"><rect x="${finalMinX}" y="${finalMinY}" width="${width}" height="${height}" fill="${bg}" />${elements}</svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${finalMinX} ${finalMinY} ${width} ${height}" width="340" height="${Math.round((340 * height) / width)}"><rect x="${finalMinX}" y="${finalMinY}" width="${width}" height="${height}" fill="${bg}" />${elements}</svg>`
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
 }
 
 /**
- * Captures a lightweight base64 WebP thumbnail of the current board canvas viewport.
- * Renders an immersive, 30% zoomed-out overview so shapes float with comfortable breathing space.
+ * Captures a lightweight base64 WebP thumbnail of the current board canvas.
+ * Renders an immersive, zoomed-out overview so the full board is recognized.
  */
 export async function generateBoardThumbnail(editor: Editor): Promise<string | null> {
   try {
     const allShapeIds = Array.from(editor.getCurrentPageShapeIds()) as TLShapeId[]
     if (allShapeIds.length === 0) return null
 
-    // Viewport-aware capture: prioritize shapes inside or intersecting current viewport
-    let targetShapeIds: TLShapeId[] = []
-    try {
-      const viewport = editor.getViewportPageBounds()
-      targetShapeIds = allShapeIds.filter((id) => {
-        const bounds = editor.getShapePageBounds(id)
-        return bounds && viewport.collides(bounds)
-      })
-    } catch {}
+    // Zoom-to-fit board capture: select shapes across the entire board overview
+    // Exclude giant title banners that stretch bounds unnecessarily
+    const contentShapeIds = allShapeIds.filter((id) => {
+      const s = editor.getShape(id)
+      if (!s) return false
+      const w = (s.props as any)?.w || 0
+      const h = (s.props as any)?.h || 0
+      if (w > 5000 && h < 400) return false
+      return true
+    })
+    const candidateIds = contentShapeIds.length > 0 ? contentShapeIds : allShapeIds
 
-    // Fall back to selected shapes or first 50 shapes if viewport has < 2 items
-    if (targetShapeIds.length < 2) {
-      const selected = editor.getSelectedShapeIds()
-      targetShapeIds = selected.length > 0 ? (selected as TLShapeId[]) : allShapeIds.slice(0, 50)
-    } else if (targetShapeIds.length > 50) {
-      targetShapeIds = targetShapeIds.slice(0, 50)
+    // Compute board bounds
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (const id of candidateIds) {
+      const bounds = editor.getShapePageBounds(id)
+      if (!bounds) continue
+      minX = Math.min(minX, bounds.minX)
+      minY = Math.min(minY, bounds.minY)
+      maxX = Math.max(maxX, bounds.maxX)
+      maxY = Math.max(maxY, bounds.maxY)
     }
+
+    const spanX = maxX - minX
+    const spanY = maxY - minY
+    let targetShapeIds = candidateIds
+
+    // If board is extraordinarily massive (> 22000px wide), limit to the primary cluster
+    // so shapes remain clear and recognizable
+    if ((spanX > 22000 || spanY > 18000) && (spanX > 4500 || spanY > 3500)) {
+      const frames = candidateIds
+        .map((id) => editor.getShape(id))
+        .filter((s): s is TLShape => !!s && s.type === 'frame')
+      if (frames.length > 0) {
+        frames.sort((a, b) => a.x - b.x)
+        const firstF = frames[0]
+        const clusterFx = firstF.x
+        const clusterFy = firstF.y
+        const maxClusterW = 18000
+        const maxClusterH = 14000
+        targetShapeIds = candidateIds.filter((id) => {
+          const s = editor.getShape(id)
+          if (!s) return false
+          return (
+            s.x >= clusterFx - 200 &&
+            s.x <= clusterFx + maxClusterW + 200 &&
+            s.y >= clusterFy - 200 &&
+            s.y <= clusterFy + maxClusterH + 200
+          )
+        })
+      }
+    }
+
+    // Limit to top 160 shapes for fast export
+    if (targetShapeIds.length > 160) {
+      targetShapeIds = targetShapeIds.slice(0, 160)
+    }
+
+    // Calculate zoom-to-fit scale so the thumbnail is ~480px wide
+    const boardSpan = Math.max(spanX, spanY, 600)
+    const fitScale = Math.min(0.35, Math.max(0.04, 480 / boardSpan))
 
     // 1. Try tldraw's native toImage for high-fidelity, real-image WebP thumbnail
     try {
       const imgRes = await editor.toImage(targetShapeIds, {
         format: 'webp',
-        scale: 0.35,
+        scale: fitScale,
         background: true,
+        padding: 32,
       })
       if (imgRes && imgRes.blob) {
         return await new Promise<string | null>((resolve) => {
@@ -497,7 +554,7 @@ export async function generateBoardThumbnail(editor: Editor): Promise<string | n
     // 2. Generate SVG representation of shapes as fallback
     const svgRes = await editor.getSvgString(targetShapeIds, {
       background: true,
-      scale: 0.5,
+      scale: fitScale,
     })
 
     if (!svgRes || !svgRes.svg) return null

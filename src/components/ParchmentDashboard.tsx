@@ -448,10 +448,10 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
   const isThumbnailInvalid = (t?: string | null): boolean => {
     if (!t) return true
     if (t.length < 50) return true
-    // If viewBox spans > 5000px, it was generated with the legacy bug that shrank shapes to subpixel specks
+    // If viewBox spans > 120000px, it was generated with an extreme out-of-bounds error
     if (t.includes('viewBox%3D') || t.includes('viewBox=')) {
       const match = t.match(/viewBox(?:%3D%22|=")(?:[^%"]+)(?:%20|\s+)(?:[^%"]+)(?:%20|\s+)([^%"]+)/)
-      if (match && parseFloat(match[1]) > 5000) {
+      if (match && parseFloat(match[1]) > 120000) {
         return true
       }
     }
@@ -491,8 +491,13 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
           if (res.ok) {
             const data = await res.json()
             let shapes = data.shapes
+            let assetsMap: Record<string, any> = {}
             if (!shapes && data.snapshot?.document?.store) {
               shapes = Object.values(data.snapshot.document.store).filter((r: any) => r.typeName === 'shape')
+              const assetRecs = Object.values(data.snapshot.document.store).filter((r: any) => r.typeName === 'asset')
+              for (const a of assetRecs as any[]) {
+                if (a.id) assetsMap[a.id] = a
+              }
             }
             if (!shapes && data.snapshot?.shapes) {
               shapes = data.snapshot.shapes
@@ -511,7 +516,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                 if (instRec?.camera) camera = instRec.camera
               }
               const isDarkBg = b.boardBackground === 'pure-black' || b.boardBackground === 'blueprint' || b.boardBackground === 'warm-charcoal'
-              const thumb = generateSvgThumbnailFromShapes(shapes, isDarkBg, camera)
+              const thumb = generateSvgThumbnailFromShapes(shapes, isDarkBg, camera, undefined, assetsMap)
               if (thumb && !cancelled) {
                 setBoards((prev) =>
                   prev.map((item) => (item.id === b.id ? { ...item, thumbnail: thumb } : item))
@@ -981,6 +986,102 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
         .replace(/stroke="(#e2e8f0)"/g, 'stroke="#e5dfd0"')
     }
     return board.thumbnail
+  }
+
+  // Helper to render card thumbnails (inline SVG or raster image)
+  const renderCardThumbnail = (board: BoardSummary, isTrash = false) => {
+    const rawThumb = isTrash ? board.thumbnail : (getSanitizedThumbnail(board) || board.thumbnail)
+    if (!rawThumb) return null
+
+    if (rawThumb.startsWith('data:image/svg+xml')) {
+      let svgHtml = ''
+      try {
+        svgHtml = decodeURIComponent(rawThumb.replace(/^data:image\/svg\+xml(?:;utf8)?,/, ''))
+      } catch {
+        svgHtml = ''
+      }
+      return (
+        <div className="board-card-thumb-live-wrap board-card-thumb-svg-wrap">
+          <div
+            className="board-card-thumb-svg-inner"
+            dangerouslySetInnerHTML={{ __html: svgHtml }}
+          />
+          <img
+            src={rawThumb}
+            alt={board.title}
+            className={`board-card-thumb-img ${isTrash ? 'trashed-thumb-img' : ''}`}
+            style={{ display: 'none' }}
+            loading="lazy"
+            draggable={false}
+          />
+          {isTrash && (
+            <div className="thumb-trash-watermark trash-thumb-watermark">
+              <Trash2 size={40} />
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    return (
+      <div className="board-card-thumb-live-wrap">
+        <img
+          src={rawThumb}
+          alt={board.title}
+          className={`board-card-thumb-img ${isTrash ? 'trashed-thumb-img' : ''}`}
+          loading="lazy"
+          draggable={false}
+        />
+        {isTrash && (
+          <div className="thumb-trash-watermark trash-thumb-watermark">
+            <Trash2 size={40} />
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // Helper to render line view thumbnails
+  const renderLineThumbnail = (board: BoardSummary, isTrash = false) => {
+    const rawThumb = isTrash ? board.thumbnail : (getSanitizedThumbnail(board) || board.thumbnail)
+    if (!rawThumb) return null
+
+    if (rawThumb.startsWith('data:image/svg+xml')) {
+      let svgHtml = ''
+      try {
+        svgHtml = decodeURIComponent(rawThumb.replace(/^data:image\/svg\+xml(?:;utf8)?,/, ''))
+      } catch {
+        svgHtml = ''
+      }
+      return (
+        <div className="line-board-thumb-preview line-board-thumb-svg-preview">
+          <div
+            className="line-board-thumb-svg-inner"
+            dangerouslySetInnerHTML={{ __html: svgHtml }}
+          />
+          <img
+            src={rawThumb}
+            alt=""
+            className={`line-board-thumb-img ${isTrash ? 'trashed-thumb-img' : ''}`}
+            style={{ display: 'none' }}
+            loading="lazy"
+            draggable={false}
+          />
+        </div>
+      )
+    }
+
+    return (
+      <div className="line-board-thumb-preview">
+        <img
+          src={rawThumb}
+          alt=""
+          className={`line-board-thumb-img ${isTrash ? 'trashed-thumb-img' : ''}`}
+          loading="lazy"
+          draggable={false}
+        />
+      </div>
+    )
   }
 
   // Icon badge for list row
@@ -1981,17 +2082,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                     {/* Card Thumbnail Art with Trash Accent */}
                     <div className={`board-card-thumb trash-card-thumb ${board.thumbnail ? 'has-live-thumb' : ''}`}>
                       {board.thumbnail ? (
-                        <div className="board-card-thumb-live-wrap">
-                          <img
-                            src={board.thumbnail}
-                            alt={board.title}
-                            className="board-card-thumb-img trashed-thumb-img"
-                            loading="lazy"
-                          />
-                          <div className="thumb-trash-watermark trash-thumb-watermark">
-                            <Trash2 size={40} />
-                          </div>
-                        </div>
+                        renderCardThumbnail(board, true)
                       ) : (
                         <div className="thumb-art-canvas">
                           <div className="thumb-art-grid" />
@@ -2065,9 +2156,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                     <div key={board.id} className="line-table-row trash-table-row">
                       <div className="line-col col-name">
                         {board.thumbnail ? (
-                          <div className="line-board-thumb-preview trash-preview">
-                            <img src={board.thumbnail} alt="" className="line-board-thumb-img trashed-thumb-img" />
-                          </div>
+                          renderLineThumbnail(board, true)
                         ) : (
                           <div className="line-board-badge trash-badge">
                             <Trash2 size={15} />
@@ -2156,15 +2245,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                       style={{ backgroundColor: board.thumbnail ? undefined : getCardThemeColor(idx) }}
                     >
                       {board.thumbnail ? (
-                        <div className="board-card-thumb-live-wrap">
-                          <img
-                            src={getSanitizedThumbnail(board) || board.thumbnail}
-                            alt={board.title}
-                            className="board-card-thumb-img"
-                            loading="lazy"
-                            draggable={false}
-                          />
-                        </div>
+                        renderCardThumbnail(board, false)
                       ) : (
                         <div className="thumb-art-canvas">
                           <div className="thumb-art-grid" />
@@ -2299,9 +2380,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                         {/* Name Column */}
                         <div className="line-col col-name">
                           {board.thumbnail ? (
-                            <div className="line-board-thumb-preview">
-                              <img src={getSanitizedThumbnail(board) || board.thumbnail} alt="" className="line-board-thumb-img" loading="lazy" draggable={false} />
-                            </div>
+                            renderLineThumbnail(board, false)
                           ) : (
                             <div
                               className="line-board-badge"

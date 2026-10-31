@@ -4388,6 +4388,57 @@ body.dark-theme .tl-frame__body {
   transform: scale(1.03);
 }
 
+.board-card-thumb-svg-wrap {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+  border-top-left-radius: 15px;
+  border-top-right-radius: 15px;
+}
+
+.board-card-thumb-svg-inner {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.board-card-thumb-svg-inner svg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover !important;
+  display: block;
+  border-top-left-radius: 15px;
+  border-top-right-radius: 15px;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.board-card:hover .board-card-thumb-svg-inner svg {
+  transform: scale(1.03);
+}
+
+.line-board-thumb-svg-preview,
+.line-board-thumb-svg-inner {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.line-board-thumb-svg-inner svg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover !important;
+  display: block;
+  border-radius: 6px;
+}
+
 .trash-thumb-watermark {
   position: absolute;
   inset: 0;

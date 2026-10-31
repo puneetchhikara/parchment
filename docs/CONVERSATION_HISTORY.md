@@ -9154,3 +9154,40 @@ Check the most recent video I took in the screenshot and see how it loads when I
   4. **Verification & Build:**
      - Compiled native Windows executable `Parchment.exe` with Bookmark "P" icon.
      - All 48 test suites passed in `scripts/test-runner.js`.
+
+---
+
+## 👤 User (Request #12)
+<USER_REQUEST>
+Images are still not showing in any of the thumbnails. Please correct. Also, the thumbnail should have a zoomed-out view of the entire board, but if the board is extremely big, then it can limit it to a certain extent and then take a screenshot and then put it. The whole idea is to be able to recognize the board through the thumbnails, so see if that can be done. thumbnails shd be at zoom to fit level to give overall view
+</USER_REQUEST>
+
+## 🤖 Assistant
+- **Root Cause Analysis:**
+  1. **Chromium SVG Subresource Blocking in `<img>` Tags:**
+     - On the dashboard, thumbnails were rendered using `<img src={board.thumbnail} />`. When `board.thumbnail` is an SVG data URI (`data:image/svg+xml,...`) containing `<image href="/api/asset?path=..." />`, modern browsers (Edge/Chromium) treat `<img>` tags loading SVG data URIs as an isolated, sandboxed subdocument. The browser strictly blocks subresource network requests (`/api/asset`), rendering the broken image icon (broken mountain placeholder).
+  2. **Image Shape Asset Id Lookup:**
+     - In tldraw v2 boards, `image` shapes often store their file reference in `props.assetId` rather than `props.src` or `meta.originalSrc`. When generating SVG thumbnails, shapes failed to resolve the actual image source unless the asset table was queried.
+  3. **Premature Clamping Discarding 90%+ of Board Contents (`spanX > 4500`):**
+     - In `generateSvgThumbnailFromShapes`, any canvas wider than 4500px was clamped down to `firstF` (only the very first frame). For multi-frame boards like `Food` (7 frames), `Me 2025` (16 frames), `Personal Website` (24 frames), `Indian Mythology` (27 frames), etc., nearly all frames and images were discarded, showing only 1 frame or empty whitespace.
+  4. **Camera Viewport Clipping on Board Exit (`generateBoardThumbnail`):**
+     - When leaving a board, `generateBoardThumbnail` filtered only shapes colliding with the current camera viewport rather than capturing the entire board layout at zoom-to-fit.
+
+- **Key Implementations:**
+  1. **Inline SVG Thumbnail Rendering (`ParchmentDashboard.tsx`):**
+     - Created `renderCardThumbnail` and `renderLineThumbnail` helpers that detect SVG thumbnails and render them inline into the DOM via `dangerouslySetInnerHTML`.
+     - In the live DOM, `<image href="/api/asset?path=...">` is a first-class document element, so Chromium fetches the local asset without sandbox restrictions.
+     - Raster WebP thumbnails (`editor.toImage`) continue rendering crisply via `<img src={thumb} className="board-card-thumb-img" />`.
+  2. **Full Zoom-to-Fit Overall View with Graceful Clustering (`src/utils/localPersistence.ts`):**
+     - Normal boards (under 20,000px wide) now compute the bounding box across ALL shapes and frames, giving a complete, comprehensive zoom-to-fit overview.
+     - Extraordinarily massive boards (e.g. > 20,000px, such as 105,000px sequential workflow boards) cluster up to 16,000px across the primary multi-frame layout so cards remain recognizable without collapsing into microscopic hairline slivers.
+     - `generateBoardThumbnail` computes the full board bounds, determines dynamic fit scale, and captures high-fidelity WebP thumbnails via `editor.toImage`.
+  3. **Asset Resolution for All 5,600+ Images:**
+     - Added `assetsMap` extraction and resolution across all shapes so `s.props?.assetId` resolves directly to its `/api/asset` URL.
+  4. **Batch Regeneration & Library Repacking:**
+     - Re-generated zoom-to-fit thumbnails with active image links for all 35 boards across all 6 spaces.
+     - Repacked all boards into `boards-seed/` via `scripts/seed-boards.mjs --pack`.
+  5. **Verification & Desktop Build:**
+     - `node scripts/test-runner.js`: all 48 test suites passed.
+     - `tsc -b`: 0 errors.
+     - `node scripts/build-desktop.mjs`: successfully built `Parchment.exe`.
