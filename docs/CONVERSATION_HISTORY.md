@@ -9191,3 +9191,29 @@ Images are still not showing in any of the thumbnails. Please correct. Also, the
      - `node scripts/test-runner.js`: all 48 test suites passed.
      - `tsc -b`: 0 errors.
      - `node scripts/build-desktop.mjs`: successfully built `Parchment.exe`.
+
+---
+
+## 👤 User (Request #13)
+<USER_REQUEST>
+On these thumbnails, the text that is the title of the section is looking very large. Also, the outline dotted is very loud. Please appropriately adjust. In some of the other thumbnails, the side-by-side board text thumbnails are clashing. Keep the size as is, and no need to show the visuals. No need to show the dotted line, just show a small thin outline if at all you are rendering it like that, otherwise the way it actually looks when we zoom out is the way to show in a thumbnail.
+</USER_REQUEST>
+
+## 🤖 Assistant
+- **Root Cause Analysis:**
+  1. **Loud Dotted Lines:** Frame outlines were rendered with `stroke-width="2.5" stroke-dasharray="8 6" vector-effect="non-scaling-stroke"`. In small 340px card thumbnails, this created loud, thick dashed borders that overwhelmed the artwork.
+  2. **Oversized & Clashing Section Titles:** Frame title font size was scaled at `width * 0.022` (220px to 450px on 10,000–20,000px canvases) without width-aware truncation. On adjacent side-by-side frames (e.g. *Snakes & Ladders*), long titles ("Historical Game Boards & Reference Artwork..." and "Workshop Board 1 - ...") collided directly over each other across thousands of pixels.
+- **Key Implementations:**
+  1. **Clean, Thin, Unobtrusive Frame Outline:**
+     - Completely removed the dashed border (`stroke-dasharray="8 6"`).
+     - Rendered a subtle, thin hairline outline (`stroke="rgba(0,0,0,0.09)" stroke-width="1" vector-effect="non-scaling-stroke" rx="8"` / dark mode `rgba(255,255,255,0.14)`), exactly matching the clean aesthetic of Miro / tldraw when zoomed out.
+  2. **Restrained, Non-Clashing Section Titles:**
+     - Reduced frame title font size by > 60% (`Math.min(Math.max(Math.round(width * 0.008), 14), Math.round(w * 0.022))`).
+     - Added width-aware character truncation (`name.length > maxChars ? name.slice(...) + '…' : name`) ensuring title text never extends beyond the frame header or collides with neighboring frames.
+     - Muted font weight to `500` with subtle opacity (`0.40`).
+     - Omitted titles on small sub-frames (`w < 450`) to eliminate visual noise.
+  3. **Batch Regeneration & Desktop Build:**
+     - Regenerated thumbnails for all 35 boards across all 6 spaces.
+     - Repacked `boards-seed/` with updated thumbnails.
+     - All 48 test suites passed in `scripts/test-runner.js`.
+     - Recompiled native `Parchment.exe`.

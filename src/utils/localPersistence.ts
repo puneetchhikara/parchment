@@ -395,10 +395,14 @@ export function generateSvgThumbnailFromShapes(
 
     if (s.type === 'frame') {
       const name = s.props?.name || ''
-      const fontSize = Math.max(Math.round(width * 0.022), 24)
-      elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)'}" stroke="${isDark ? '#3d3b37' : '#dcd5c7'}" stroke-width="2.5" stroke-dasharray="8 6" vector-effect="non-scaling-stroke"/>`
-      if (name) {
-        elements += `<text x="${x + 20}" y="${y - 12}" font-family="system-ui, -apple-system, sans-serif" font-size="${fontSize}" font-weight="700" fill="${isDark ? '#a1a1aa' : '#57534e'}">${escapeXml(name)}</text>`
+      // Small, thin, unobtrusive frame outline matching true zoomed-out canvas look (no loud dotted line)
+      elements += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${isDark ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.015)'}" stroke="${isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.09)'}" stroke-width="1" vector-effect="non-scaling-stroke"/>`
+      if (name && w >= 450) {
+        // Restrained font size proportional to both frame and canvas so titles never overpower or clash
+        const fontSize = Math.min(Math.max(Math.round(width * 0.008), 14), Math.round(w * 0.022))
+        const maxChars = Math.max(Math.floor((w - 30) / Math.max(fontSize * 0.58, 1)), 6)
+        const truncatedName = name.length > maxChars ? name.slice(0, Math.max(maxChars - 1, 1)) + '…' : name
+        elements += `<text x="${x + 12}" y="${y - Math.max(Math.round(fontSize * 0.35), 5)}" font-family="system-ui, -apple-system, sans-serif" font-size="${fontSize}" font-weight="500" fill="${isDark ? 'rgba(255,255,255,0.42)' : 'rgba(0,0,0,0.38)'}">${escapeXml(truncatedName)}</text>`
       }
     } else if (s.type === 'image') {
       const assetSrc = assetsMap && s.props?.assetId ? assetsMap[s.props.assetId]?.props?.src : ''
@@ -434,11 +438,11 @@ export function generateSvgThumbnailFromShapes(
         elements += `<text x="${x + 12}" y="${y + fontSize + 10}" font-family="sans-serif" font-size="${fontSize}" font-weight="500" fill="#1e293b">${escapeXml(text)}</text>`
       }
     } else if (s.type === 'text') {
-      const text = (s.props?.text || '').slice(0, 50)
+      const text = (s.props?.text || '').slice(0, 36)
       if (text) {
-        const color = isDark ? '#f8fafc' : '#1a1815'
-        const fontSize = Math.max(Math.round(width * 0.02), 20)
-        elements += `<text x="${x}" y="${y + fontSize}" font-family="system-ui, sans-serif" font-size="${fontSize}" font-weight="600" fill="${color}">${escapeXml(text)}</text>`
+        const color = isDark ? 'rgba(255,255,255,0.70)' : 'rgba(26,24,21,0.70)'
+        const fontSize = Math.max(Math.round(width * 0.010), 14)
+        elements += `<text x="${x}" y="${y + fontSize}" font-family="system-ui, sans-serif" font-size="${fontSize}" font-weight="500" fill="${color}">${escapeXml(text)}</text>`
       }
     } else if (s.type === 'bookmark') {
       const titleText = s.props?.title || s.props?.url || ''
