@@ -50,8 +50,9 @@ export class ParchmentNoteShapeUtil extends NoteShapeUtil {
     const baseW = is2x ? 380 : 200
     const nw = baseW * scale
 
-    const defaultGeom = super.getGeometry(shape) as any
-    const nh = defaultGeom?.bounds?.height || ((200 + (shape.props.growY || 0)) * scale)
+    // Clamp growY to avoid runaway note heights (max 400px above base 200px)
+    const clampedGrowY = Math.min(Math.max(shape.props.growY || 0, 0), 400)
+    const nh = (200 + clampedGrowY) * scale
     return new Group2d({
       children: [
         new Rectangle2d({
@@ -68,7 +69,8 @@ export class ParchmentNoteShapeUtil extends NoteShapeUtil {
     const scale = shape.props.scale ?? 1
     const baseW = is2x ? 380 : 200
     const nw = baseW * scale
-    const nh = (200 + (shape.props.growY || 0)) * scale
+    const clampedGrowY = Math.min(Math.max(shape.props.growY || 0, 0), 400)
+    const nh = (200 + clampedGrowY) * scale
 
     return React.createElement('rect', {
       rx: scale,
@@ -82,9 +84,10 @@ export class ParchmentNoteShapeUtil extends NoteShapeUtil {
     const scale = shape.props.scale ?? 1
     const element = super.component(shape)
 
-    if (!is2x) return element
-
-    const nw = 380 * scale
+    const baseW = is2x ? 380 : 200
+    const nw = baseW * scale
+    const clampedGrowY = Math.min(Math.max(shape.props.growY || 0, 0), 400)
+    const nh = (200 + clampedGrowY) * scale
 
     if (React.isValidElement(element)) {
       const children = React.Children.map((element.props as any)?.children, (child) => {
@@ -93,6 +96,9 @@ export class ParchmentNoteShapeUtil extends NoteShapeUtil {
             style: {
               ...(child.props as any)?.style,
               width: nw,
+              height: nh,
+              maxHeight: nh,
+              overflow: 'hidden',
             },
           } as any)
         }

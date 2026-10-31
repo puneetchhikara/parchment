@@ -164,13 +164,15 @@ export const MiroDotGridBackground: React.FC = () => {
             <pattern
               key={step}
               id={`miro_grid_${baseId}_${step}`}
+              x={gxo - s / 2}
+              y={gyo - s / 2}
               width={s}
               height={s}
               patternUnits="userSpaceOnUse"
             >
               {gridMode === 'line' ? (
                 <path
-                  d={`M ${s} 0 L 0 0 0 ${s}`}
+                  d={`M ${s} ${s / 2} L ${s / 2} ${s / 2} ${s / 2} ${s}`}
                   fill="none"
                   stroke={effectiveLineStroke}
                   strokeWidth="0.75"
@@ -178,8 +180,8 @@ export const MiroDotGridBackground: React.FC = () => {
                 />
               ) : (
                 <circle
-                  cx={gxo}
-                  cy={gyo}
+                  cx={s / 2}
+                  cy={s / 2}
                   r={isCanvasDark ? 0.95 : 1.0}
                   fill={effectiveDotFill}
                   opacity={opacity * 0.85}

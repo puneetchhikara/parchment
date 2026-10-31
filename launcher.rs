@@ -84,8 +84,8 @@ const EMBEDDED_FAVICON_SVG: &[u8] = include_bytes!("dist/favicon.svg");
 const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png");
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-CXpMUH0A.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-DsCMhI47.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-DzhN3CgR.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-Df3psUmd.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -1990,6 +1990,10 @@ fn spawn_app_window(app_url: &str) -> Option<std::process::Child> {
             .arg("--disable-background-mode")
             .arg("--disable-backgrounding-occluded-windows")
             .arg("--disable-renderer-backgrounding")
+            .arg("--disable-component-update")
+            .arg("--enable-fast-unload")
+            .arg("--disable-sync")
+            .arg("--disable-breakpad")
             .arg("--force-light-mode")
             .spawn();
 
@@ -2142,17 +2146,17 @@ fn main() {
                     });
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    sleep_ms(50);
+                    sleep_ms(2);
                 }
                 Err(e) => {
                     log(&format!("Accept error: {:?}", e));
-                    sleep_ms(100);
+                    sleep_ms(20);
                 }
             }
         }
     });
 
-    sleep_ms(150);
+    sleep_ms(25);
 
     log("Starting browser initialization...");
     let query_suffix = build_board_query_from_args();

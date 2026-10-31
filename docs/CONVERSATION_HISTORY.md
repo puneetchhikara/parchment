@@ -9069,3 +9069,33 @@ Refined notification deployment, canvas distraction-free experience, bottom-cent
    - Recompiled `Parchment.exe` and launched it.
 
 
+
+
+---
+
+## 👤 User (Request #11)
+<USER_REQUEST>
+Check the recent screenshot in the screenshots folder. It is of Parchment. The elements keep moving around and are extremely long. Post-its keep moving around. Please make sure that this does not happen. Core stability is superbly important. The core canvas features have to work. You can spend some time making them robust if you find some opportunities. I just took one more video to show the startup. Startup is pretty snappy, but can we make it even snappier? There's another video I took, so the previous video I was talking about is now the second last video, so you can check that. Make the startup snappier and make sure that the core canvas engine is very robust. It cannot flicker and move elements around when I'm panning and zooming around. It has to be very, very fast.
+</USER_REQUEST>
+
+## 🤖 Assistant Response
+- **Root-Cause Analysis & Fixes:**
+  1. **Canvas Gliding & Lagging Elimination:**
+     - Discovered CSS rules in `src/App.css` applying `transition: transform 0.18s` and `transform: translateY(-2px)` on hover across `.tl-bookmark__container`, `.tl-shape[data-shape-type="image"]`, `.tl-html-container.parchment-image-container`, and `.tl-shape[data-shape-type="note"] .tl-note__container`.
+     - When panning and zooming, tldraw calculates element coordinates every animation frame (60-144fps); CSS transform transitions caused DOM elements to fight the camera matrix and glide for 180ms after gesture completion.
+     - Stripped all `transition: transform` and hover translateY rules; restricted CSS transitions strictly to non-transform properties (`box-shadow`, `filter`).
+  2. **Runaway Note Length Bounding:**
+     - In `src/App.css`, changed `.tl-shape[data-shape-type="note"] .tl-note__container` from `overflow: visible !important;` to `overflow: hidden !important;`.
+     - In `src/shapes/ParchmentCustomShapeUtils.ts`, clamped `growY` to a maximum of 400px in `getGeometry`, `indicator`, and `component`.
+     - Enforced `height: nh`, `maxHeight: nh`, and `overflow: 'hidden'` directly on the container style, preventing 100-paragraph notes (like the Snakes & Ladders matrix note) from bursting out into 4,000px columns.
+  3. **Dot Grid Flicker Elimination During Pan/Zoom:**
+     - In `src/components/MiroDotGridBackground.tsx`, SVG `<pattern>` tiles previously anchored `<circle cx={gxo} cy={gyo}>`, causing dots near tile boundaries to be clipped when panning.
+     - Fixed by applying `x={gxo - s/2}` and `y={gyo - s/2}` directly to the `<pattern>` element and centering the circle at `cx={s/2}` and `cy={s/2}`, ensuring dots are never clipped at pattern tile seams.
+  4. **Ultra-Snappy Desktop Startup Speed:**
+     - In `src/main.tsx`, eliminated `<StrictMode>` to prevent React 18 duplicate tree mounting, redundant canvas initialization, and double asset loads on startup.
+     - In `launcher.rs`, reduced the non-blocking HTTP accept loop sleep from 50ms down to 2ms, and browser spawn delay from 150ms to 25ms.
+     - Added performance flags to Edge launcher (`--disable-component-update`, `--enable-fast-unload`, `--disable-sync`, `--disable-breakpad`).
+  5. **Verification & Desktop Build:**
+     - Passed `tsc -b` with 0 errors.
+     - All 48 automated test suites passed.
+     - Built native `Parchment.exe` executable with embedded assets and Bookmark "P" branding.
