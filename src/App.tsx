@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { Tldraw, type Editor, createShapeId, AssetRecordType, react } from 'tldraw'
 import { toRichText } from '@tldraw/tlschema'
+import { ArrowRight, X } from 'lucide-react'
 import './App.css'
 import { MiroTopBar } from './components/MiroTopBar'
 import { MiroToolbar } from './components/MiroToolbar'
@@ -43,8 +44,18 @@ export function App() {
   const [editor, setEditor] = useState<Editor | null>(null)
   const [title, setTitle] = useState('Untitled Board')
 
-  // Canvas Toast feedback for copy actions and quick events
-  const [canvasToast, setCanvasToast] = useState<{ id: number; text: string; icon?: string } | null>(null)
+  // Bottom-Center Toast feedback for copy, canvas, save and sync events
+  interface CanvasToastState {
+    id: number
+    text: string
+    icon?: string
+    type?: 'info' | 'success' | 'warning' | 'error' | 'sync'
+    actionLabel?: string
+    actionType?: 'notifications' | 'settings' | 'custom'
+    duration?: number
+    onAction?: () => void
+  }
+  const [canvasToast, setCanvasToast] = useState<CanvasToastState | null>(null)
   const canvasToastTimerRef = useRef<any>(null)
 
   useEffect(() => {
@@ -52,10 +63,20 @@ export function App() {
       const detail = (e as CustomEvent).detail
       if (detail && detail.text) {
         if (canvasToastTimerRef.current) clearTimeout(canvasToastTimerRef.current)
-        setCanvasToast({ id: Date.now(), text: detail.text, icon: detail.icon })
+        const duration = detail.duration || (detail.actionLabel || detail.actionType ? 5500 : 2500)
+        setCanvasToast({
+          id: Date.now(),
+          text: detail.text,
+          icon: detail.icon,
+          type: detail.type || 'info',
+          actionLabel: detail.actionLabel,
+          actionType: detail.actionType,
+          duration,
+          onAction: detail.onAction,
+        })
         canvasToastTimerRef.current = setTimeout(() => {
           setCanvasToast(null)
-        }, 2400)
+        }, duration)
       }
     }
     window.addEventListener('parchment:toast', handleToast)
@@ -106,8 +127,6 @@ export function App() {
   const [isTimerRunning, setIsTimerRunning] = useState(false)
   const [timerRemainingSeconds, setTimerRemainingSeconds] = useState(300)
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
-  const saveStatusTimerRef = useRef<any>(null)
 
   // Save debounce timer ref
   const saveTimerRef = useRef<number | null>(null)
@@ -209,9 +228,6 @@ export function App() {
       } catch {}
     }
 
-    setSaveStatus('saving')
-    if (saveStatusTimerRef.current) clearTimeout(saveStatusTimerRef.current)
-
     await saveBoardToSpace(
       space,
       boardTitle,
@@ -226,11 +242,6 @@ export function App() {
       },
       thumb || null
     )
-
-    setSaveStatus('saved')
-    saveStatusTimerRef.current = setTimeout(() => {
-      setSaveStatus('idle')
-    }, 1400)
   }, [])
 
   // Parchment Custom Stitched Dot Grid Background
@@ -2564,8 +2575,6 @@ export function App() {
             onToggleTimer={() => setIsTimerOpen(!isTimerOpen)}
             isTimerRunning={isTimerRunning}
             timerRemainingSeconds={timerRemainingSeconds}
-            saveStatus={saveStatus}
-            onOpenNotifications={() => setIsNotificationsOpen(true)}
           />
 
           {/* Miro Timer & Music Widget */}
@@ -2682,11 +2691,56 @@ export function App() {
         onClose={() => setIsNotificationsOpen(false)}
       />
 
-      {/* Toast Feedback for Copy and Canvas Actions */}
+      {/* Bottom Center Toast Feedback for Copy, Canvas, Save and Sync Actions */}
       {canvasToast && (
-        <div className="dashboard-toast-pill" key={canvasToast.id}>
+        <div
+          className={`dashboard-toast-pill ${canvasToast.type ? `toast-${canvasToast.type}` : ''} ${
+            canvasToast.actionLabel || canvasToast.actionType ? 'has-action' : ''
+          }`}
+          key={canvasToast.id}
+          role="status"
+          aria-live="polite"
+        >
           {canvasToast.icon && <span className="toast-pill-icon">{canvasToast.icon}</span>}
           <span className="toast-pill-text">{canvasToast.text}</span>
+          {(canvasToast.actionLabel || canvasToast.actionType) && (
+            <button
+              type="button"
+              className="toast-action-btn"
+              onClick={() => {
+                if (canvasToast.actionType === 'notifications') {
+                  if (!isDashboardView) {
+                    handleGoToDashboard()
+                  }
+                  setTimeout(() => {
+                    window.dispatchEvent(
+                      new CustomEvent('parchment:navigate-tab', {
+                        detail: { tab: 'notifications' },
+                      })
+                    )
+                  }, 50)
+                } else if (canvasToast.actionType === 'settings') {
+                  setIsSettingsOpen(true)
+                } else if (canvasToast.onAction) {
+                  canvasToast.onAction()
+                }
+                setCanvasToast(null)
+              }}
+            >
+              <span>{canvasToast.actionLabel || 'View details'}</span>
+              <ArrowRight size={13} className="toast-action-arrow" />
+            </button>
+          )}
+          {(canvasToast.actionLabel || canvasToast.actionType) && (
+            <button
+              type="button"
+              className="toast-dismiss-btn"
+              onClick={() => setCanvasToast(null)}
+              aria-label="Dismiss toast"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
       )}
     </div>

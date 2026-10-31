@@ -9041,3 +9041,31 @@ Implemented **Step 1: Unified Notification Center, Persistent Bell & Ambient Sav
    - Added Test 48 in `scripts/test-runner.js`. All 48 tests pass cleanly.
    - Recompiled native `Parchment.exe`.
 
+---
+
+## 👤 User (Request #183)
+<USER_REQUEST>
+We can add a notification to the bottom part of the main screen as well. When clicked, keep the left panel same, on the right side you can show different notifications. Inside the board, you can remove the notification icon, I do not want that distraction there. But whenever a notification toast appears, maybe a link could be added to that toast, clicking on which they can go to notifications. Think about the notification deployment, but I want them to be able to reach this notification center at any time. Inside the board, I don't want that bell to be there, but the toast would come in and if they want they can come here. Do not show the saving icon beside the website name, let it be clear of any notification. And do not show saving at all times, we know that you are saving. But when they close the board and go back to the homepage, you can show that the changes are saved, some toast like that. Implement toasts, this kind of constant notifications, they are not very useful. You can use the bottom center of the page to show toasts. Use a light kind of a theme like we have and implement that and add a button to the toasts. For example, when changes are saved, one would not want to go to the notification center to see details. Where they go to see details on notifications, have a little icon to take them to the notification center. Maybe some of the serious ones like 'Syncing is not working' or 'Syncing is failed' or 'Some error has come' or 'The changes will not be synced'. We can have a link where they can correct now or they can view more and they want to take action on it. So for those, these two kind of toasts could be implemented.
+</USER_REQUEST>
+
+## 🤖 Assistant Response
+Refined notification deployment, canvas distraction-free experience, bottom-center toasts, and dedicated dashboard notifications view:
+1. **Distraction-Free Canvas Top Bar (`src/components/MiroTopBar.tsx`)**:
+   - Removed the ambient saving status pill beside the board title.
+   - Removed the notification bell button from the canvas top bar.
+2. **Bottom-Center Toast Engine (`src/App.tsx` & `src/App.css`)**:
+   - Repositioned toasts to bottom-center of the screen (`bottom: 24px; left: 50%; transform: translateX(-50%)`).
+   - Styled with a light parchment theme (soft borders, rounded capsule, delicate shadows).
+   - Supported two kinds of toasts:
+     - Passive/informational toasts: Calm, auto-dismissing feedback on board close/exit (e.g., `Saved "Untitled Board" safely`).
+     - Actionable toasts: High-priority notifications (sync warnings, errors, inbox items) featuring an action button/link (`View details →`) and a dismiss button (`✕`).
+   - Clicking `View details →` switches the dashboard directly to the Notifications view.
+3. **Bottom Sidebar Navigation & Full Notifications View (`src/components/ParchmentDashboard.tsx`)**:
+   - Added a `Notifications` item at the bottom of the left sidebar, right above `Settings`, with active orange badge counter.
+   - When clicked, preserves the left panel and renders the full Notifications View in the main area on the right.
+   - Provided category filter tabs (`All`, `Unread`, `Sync`, `System`), "Mark all read", "Clear all", individual card actions, and empty state.
+4. **Automated Verification & Build**:
+   - Updated Test 48 in `scripts/test-runner.js` (all 48 tests passed).
+   - Recompiled `Parchment.exe` and launched it.
+
+

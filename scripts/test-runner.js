@@ -1413,9 +1413,9 @@ runTest('Google Drive Backup, Multi-Device Sync, Version History & Home Notifica
 })
 
 // ---------------------------------------------------------------------
-// TEST 48: Unified Notification Center, Persistent Bell & Save Feedback
+// TEST 48: Unified Notification Center, Bottom Sidebar & Bottom-Center Toasts
 // ---------------------------------------------------------------------
-runTest('Unified Notification Center, Persistent Bell & Ambient Save Feedback', () => {
+runTest('Unified Notification Center, Bottom Sidebar & Bottom-Center Toasts', () => {
   // 1. Verify notificationStore.ts exists and exports core management methods
   const storePath = path.join(rootDir, 'src', 'utils', 'notificationStore.ts')
   assert(fs.existsSync(storePath), 'src/utils/notificationStore.ts must exist')
@@ -1429,45 +1429,45 @@ runTest('Unified Notification Center, Persistent Bell & Ambient Save Feedback', 
     'notificationStore must export getNotifications, addNotification, markNotificationAsRead, getUnreadCount'
   )
 
-  // 2. Verify NotificationCenterModal.tsx renders flyout panel with bell, unread count, and empty state
-  const modalPath = path.join(rootDir, 'src', 'components', 'NotificationCenterModal.tsx')
-  assert(fs.existsSync(modalPath), 'src/components/NotificationCenterModal.tsx must exist')
-  const modalContent = fs.readFileSync(modalPath, 'utf-8')
-  assert(
-    modalContent.includes('notif-flyout-panel') &&
-    modalContent.includes('notif-unread-count-badge') &&
-    modalContent.includes('notif-card-item'),
-    'NotificationCenterModal must render flyout panel with unread badge and card items'
-  )
-
-  // 3. Verify MiroTopBar.tsx has persistent Bell button and ambient Save Status Pill
+  // 2. Verify MiroTopBar.tsx is distraction-free: no saving icon and no bell inside the board
   const topbarPath = path.join(rootDir, 'src', 'components', 'MiroTopBar.tsx')
   const topbarContent = fs.readFileSync(topbarPath, 'utf-8')
   assert(
-    topbarContent.includes('notif-bell-btn') &&
-    topbarContent.includes('topbar-save-status-pill') &&
-    topbarContent.includes('save-status-dot pulse'),
-    'MiroTopBar must render notification bell button and ambient save status pill'
+    !topbarContent.includes('topbar-save-status-pill') &&
+    !topbarContent.includes('notif-bell-btn'),
+    'MiroTopBar must be clear of saving pill and notification bell inside the board'
   )
 
-  // 4. Verify ParchmentDashboard.tsx has notification bell in header and home hero
+  // 3. Verify ParchmentDashboard.tsx integrates bottom sidebar notifications button and dedicated right-side view
   const dashPath = path.join(rootDir, 'src', 'components', 'ParchmentDashboard.tsx')
   const dashContent = fs.readFileSync(dashPath, 'utf-8')
   assert(
-    dashContent.includes('home-hero-notif-btn') &&
-    dashContent.includes('topbar-notif-btn') &&
-    dashContent.includes('NotificationCenterModal'),
-    'ParchmentDashboard must integrate notification bell button and NotificationCenterModal'
+    dashContent.includes('sidebar-notifications-btn') &&
+    dashContent.includes('sidebar-notif-badge') &&
+    dashContent.includes('dashboard-notifications-view') &&
+    dashContent.includes('notif-filter-tab') &&
+    dashContent.includes('home-hero-notif-btn'),
+    'ParchmentDashboard must integrate bottom sidebar notifications button and right-side notifications view'
   )
 
-  // 5. Verify App.css styles notification flyout, badges, and save pills
+  // 4. Verify App.tsx dispatches save confirmation toast on board close/exit and renders bottom-center toast with action support
+  const appPath = path.join(rootDir, 'src', 'App.tsx')
+  const appContent = fs.readFileSync(appPath, 'utf-8')
+  assert(
+    appContent.includes('dashboard-toast-pill') &&
+    appContent.includes('Saved "${curTitle}" safely') &&
+    appContent.includes('toast-action-btn'),
+    'App.tsx must dispatch save toast on exit and render actionable toast pill'
+  )
+
+  // 5. Verify App.css styles bottom-center toast, sidebar notification button, and notifications view
   const cssPath = path.join(rootDir, 'src', 'App.css')
   const cssContent = fs.readFileSync(cssPath, 'utf-8')
   assert(
-    cssContent.includes('.notif-flyout-panel') &&
-    cssContent.includes('.topbar-save-status-pill') &&
-    cssContent.includes('.home-hero-notif-btn'),
-    'App.css must style notif-flyout-panel, topbar-save-status-pill, and home-hero-notif-btn'
+    cssContent.includes('.dashboard-toast-pill') &&
+    cssContent.includes('.sidebar-notifications-btn') &&
+    cssContent.includes('.dashboard-notifications-view'),
+    'App.css must style dashboard-toast-pill, sidebar-notifications-btn, and dashboard-notifications-view'
   )
 })
 

@@ -10,8 +10,6 @@ import {
   Settings,
   FileText,
   FileCode,
-  Bell,
-  Check,
 } from 'lucide-react'
 import {
   exportBoardAsFile,
@@ -22,7 +20,6 @@ import {
 } from '../utils/localPersistence'
 import { MiroTimerIcon } from './MiroTimer'
 import { isMacPlatform } from '../utils/platform'
-import { getUnreadCount } from '../utils/notificationStore'
 
 interface MiroTopBarProps {
   editor: Editor | null
@@ -37,8 +34,6 @@ interface MiroTopBarProps {
   onToggleTimer?: () => void
   isTimerRunning?: boolean
   timerRemainingSeconds?: number
-  saveStatus?: 'idle' | 'saving' | 'saved'
-  onOpenNotifications?: () => void
 }
 
 export const MiroTopBar: React.FC<MiroTopBarProps> = ({
@@ -54,20 +49,10 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
   onToggleTimer,
   isTimerRunning = false,
   timerRemainingSeconds = 0,
-  saveStatus = 'idle',
-  onOpenNotifications,
 }) => {
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [tempTitle, setTempTitle] = useState(title)
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
-  const [unreadNotifications, setUnreadNotifications] = useState(0)
-
-  useEffect(() => {
-    setUnreadNotifications(getUnreadCount())
-    const handleNotifChanged = () => setUnreadNotifications(getUnreadCount())
-    window.addEventListener('parchment:notifications-changed', handleNotifChanged)
-    return () => window.removeEventListener('parchment:notifications-changed', handleNotifChanged)
-  }, [])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const exportMenuRef = useRef<HTMLDivElement>(null)
 
@@ -174,21 +159,6 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
               >
                 {title}
               </span>
-            )}
-            {/* Ambient Disk Save Status Indicator */}
-            {saveStatus !== 'idle' && (
-              <div
-                className={`topbar-save-status-pill ${saveStatus}`}
-                title={saveStatus === 'saving' ? 'Saving changes to disk...' : 'All changes saved to disk'}
-                aria-label={saveStatus === 'saving' ? 'Saving' : 'All changes saved'}
-              >
-                {saveStatus === 'saving' ? (
-                  <span className="save-status-dot pulse" />
-                ) : (
-                  <Check size={12} className="save-status-check" />
-                )}
-                <span className="save-status-label">{saveStatus === 'saving' ? 'Saving...' : 'Saved'}</span>
-              </div>
             )}
           </div>
         </div>
@@ -318,19 +288,6 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
               </div>
             )}
           </div>
-
-          {/* Notifications Bell button */}
-          {onOpenNotifications && (
-            <button
-              className="miro-icon-btn notif-bell-btn"
-              onClick={onOpenNotifications}
-              title={unreadNotifications > 0 ? `${unreadNotifications} unread notifications` : 'Notifications'}
-              aria-label="Notifications"
-            >
-              <Bell size={16} />
-              {unreadNotifications > 0 && <span className="topbar-notif-dot" />}
-            </button>
-          )}
 
           {/* Settings icon button */}
           {onOpenSettings && (

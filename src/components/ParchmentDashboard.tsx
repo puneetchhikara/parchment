@@ -37,9 +37,20 @@ import {
   History,
   Loader2,
   Bell,
+  CheckCheck,
+  AlertCircle,
+  AlertTriangle,
+  Inbox,
+  ArrowRight,
 } from 'lucide-react'
 import {
+  getNotifications,
+  saveNotifications,
   getUnreadCount,
+  markNotificationAsRead,
+  markAllNotificationsAsRead,
+  clearAllNotifications,
+  type ParchmentNotification,
 } from '../utils/notificationStore'
 import { NotificationCenterModal } from './NotificationCenterModal'
 import {
@@ -117,7 +128,9 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
   const [activeFolder, setActiveFolder] = useState<string>(initialFolder || 'Personal')
   const [boards, setBoards] = useState<BoardSummary[]>([])
   const [trashBoards, setTrashBoards] = useState<TrashedBoardSummary[]>([])
-  const [navTab, setNavTab] = useState<'home' | 'templates' | 'folder' | 'recent' | 'starred' | 'trash'>('home')
+  const [navTab, setNavTab] = useState<'home' | 'templates' | 'folder' | 'recent' | 'starred' | 'trash' | 'notifications'>('home')
+  const [notifFilter, setNotifFilter] = useState<'all' | 'unread' | 'sync' | 'system'>('all')
+  const [notificationsList, setNotificationsList] = useState<ParchmentNotification[]>([])
   const [templateCategory, setTemplateCategory] = useState<TemplateCategory>('All')
   const [dashboardGuideTemplate, setDashboardGuideTemplate] = useState<DesignerTemplate | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -169,9 +182,24 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
 
   useEffect(() => {
     setUnreadNotifCount(getUnreadCount())
-    const handleNotifs = () => setUnreadNotifCount(getUnreadCount())
+    setNotificationsList(getNotifications())
+    const handleNotifs = () => {
+      setUnreadNotifCount(getUnreadCount())
+      setNotificationsList(getNotifications())
+    }
     window.addEventListener('parchment:notifications-changed', handleNotifs)
     return () => window.removeEventListener('parchment:notifications-changed', handleNotifs)
+  }, [])
+
+  useEffect(() => {
+    const handleNavTab = (e: Event) => {
+      const detail = (e as CustomEvent).detail
+      if (detail && detail.tab) {
+        setNavTab(detail.tab)
+      }
+    }
+    window.addEventListener('parchment:navigate-tab', handleNavTab)
+    return () => window.removeEventListener('parchment:navigate-tab', handleNavTab)
   }, [])
 
   // Drag and drop boards state
@@ -295,6 +323,56 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
       setIsInternalSettingsOpen(true)
     }
   }
+
+  const handleMarkAllRead = () => {
+    markAllNotificationsAsRead()
+    setNotificationsList(getNotifications())
+    setUnreadNotifCount(0)
+    showToast('All notifications marked as read', <Check size={14} />)
+  }
+
+  const handleClearAllNotifs = () => {
+    clearAllNotifications()
+    setNotificationsList([])
+    setUnreadNotifCount(0)
+    showToast('Notifications cleared')
+  }
+
+  const handleMarkSingleRead = (id: string) => {
+    markNotificationAsRead(id)
+    setNotificationsList(getNotifications())
+    setUnreadNotifCount(getUnreadCount())
+  }
+
+  const handleDeleteSingleNotif = (id: string) => {
+    const next = getNotifications().filter((n) => n.id !== id)
+    saveNotifications(next)
+    setNotificationsList(next)
+    setUnreadNotifCount(next.filter((n) => !n.read).length)
+  }
+
+  const formatNotifTime = (ts: number): string => {
+    const diffSec = Math.floor((Date.now() - ts) / 1000)
+    if (diffSec < 60) return 'Just now'
+    const diffMin = Math.floor(diffSec / 60)
+    if (diffMin < 60) return `${diffMin}m ago`
+    const diffHours = Math.floor(diffMin / 60)
+    if (diffHours < 24) return `${diffHours}h ago`
+    const date = new Date(ts)
+    return date.toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+
+  const filteredNotifications = notificationsList.filter((n) => {
+    if (notifFilter === 'unread') return !n.read
+    if (notifFilter === 'sync') return n.type === 'sync'
+    if (notifFilter === 'system') return n.type === 'info' || n.type === 'warning' || n.type === 'error'
+    return true
+  })
 
   const sortMenuRef = useRef<HTMLDivElement>(null)
   const contextMenuRef = useRef<HTMLDivElement>(null)
@@ -1246,8 +1324,23 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
           )}
         </div>
 
-        {/* Pinned Bottom Settings */}
+        {/* Pinned Bottom Navigation: Notifications & Settings */}
         <div className="sidebar-footer">
+          <button
+            type="button"
+            className={`nav-item sidebar-notifications-btn ${navTab === 'notifications' ? 'active' : ''}`}
+            onClick={() => setNavTab('notifications')}
+            title="Notifications"
+            aria-label="Notifications"
+          >
+            <div className="sidebar-nav-icon-wrapper">
+              <Bell size={18} />
+              {unreadNotifCount > 0 && (
+                <span className="sidebar-notif-badge">{unreadNotifCount}</span>
+              )}
+            </div>
+            <span>Notifications</span>
+          </button>
           <button
             type="button"
             className="nav-item btn-dashboard-settings sidebar-settings-btn"
@@ -1277,6 +1370,8 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                     ? 'Starred Boards'
                     : navTab === 'trash'
                     ? 'Trash'
+                    : navTab === 'notifications'
+                    ? 'Notifications'
                     : `Boards in ${activeFolder}`}
                 </h1>
                 {navTab === 'trash' && (
@@ -1289,28 +1384,62 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                     Pre-built frameworks for ideation, user research, wireframing, and sprints.
                   </p>
                 )}
+                {navTab === 'notifications' && (
+                  <p className="topbar-sub-notice">
+                    Activity history, cloud sync updates, and system feedback.
+                  </p>
+                )}
               </div>
               <div className="topbar-actions">
-                <div className="topbar-search-wrap" style={{ display: 'none' }} />
-                <button
-                  type="button"
-                  className="topbar-notif-btn"
-                  onClick={() => setIsNotificationsOpen(true)}
-                  title={unreadNotifCount > 0 ? `${unreadNotifCount} unread notifications` : 'Notifications'}
-                  aria-label="Notifications"
-                >
-                  <Bell size={16} />
-                  {unreadNotifCount > 0 && <span className="topbar-notif-dot" />}
-                </button>
-                {navTab === 'trash' && trashBoards.length > 0 && (
-                  <button
-                    className="btn-empty-trash"
-                    onClick={handleEmptyTrash}
-                    title="Permanently remove all boards from Trash"
-                  >
-                    <Trash2 size={15} />
-                    <span>Empty Trash</span>
-                  </button>
+                {navTab === 'notifications' ? (
+                  <div className="notif-view-top-actions">
+                    {unreadNotifCount > 0 && (
+                      <button
+                        type="button"
+                        className="btn-notif-action"
+                        onClick={handleMarkAllRead}
+                        title="Mark all notifications as read"
+                      >
+                        <CheckCheck size={15} />
+                        <span>Mark all read</span>
+                      </button>
+                    )}
+                    {notificationsList.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn-notif-action btn-notif-clear"
+                        onClick={handleClearAllNotifs}
+                        title="Clear all notifications"
+                      >
+                        <Trash2 size={15} />
+                        <span>Clear all</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="topbar-search-wrap" style={{ display: 'none' }} />
+                    <button
+                      type="button"
+                      className="topbar-notif-btn"
+                      onClick={() => setNavTab('notifications')}
+                      title={unreadNotifCount > 0 ? `${unreadNotifCount} unread notifications` : 'Notifications'}
+                      aria-label="Notifications"
+                    >
+                      <Bell size={16} />
+                      {unreadNotifCount > 0 && <span className="topbar-notif-dot" />}
+                    </button>
+                    {navTab === 'trash' && trashBoards.length > 0 && (
+                      <button
+                        className="btn-empty-trash"
+                        onClick={handleEmptyTrash}
+                        title="Permanently remove all boards from Trash"
+                      >
+                        <Trash2 size={15} />
+                        <span>Empty Trash</span>
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -1352,7 +1481,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                   <button
                     type="button"
                     className="home-hero-notif-btn"
-                    onClick={() => setIsNotificationsOpen(true)}
+                    onClick={() => setNavTab('notifications')}
                     title={unreadNotifCount > 0 ? `${unreadNotifCount} unread notifications` : 'Notifications'}
                     aria-label="Notifications"
                   >
@@ -1596,6 +1725,108 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        ) : navTab === 'notifications' ? (
+          <div className="dashboard-notifications-view">
+            {/* Filter toolbar */}
+            <div className="notif-view-toolbar">
+              <div className="notif-filter-tabs">
+                {(['all', 'unread', 'sync', 'system'] as const).map((filter) => (
+                  <button
+                    key={filter}
+                    type="button"
+                    className={`notif-filter-tab ${notifFilter === filter ? 'active' : ''}`}
+                    onClick={() => setNotifFilter(filter)}
+                  >
+                    <span>{filter.charAt(0).toUpperCase() + filter.slice(1)}</span>
+                    {filter === 'unread' && unreadNotifCount > 0 && (
+                      <span className="filter-badge">{unreadNotifCount}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Notifications List */}
+            <div className="notif-view-list">
+              {filteredNotifications.length === 0 ? (
+                <div className="notif-view-empty">
+                  <div className="notif-empty-icon-wrap">
+                    <Bell size={32} />
+                  </div>
+                  <h3>No notifications</h3>
+                  <p>
+                    {notifFilter === 'unread'
+                      ? "You're all caught up! No unread notifications."
+                      : 'Activity log and sync updates will appear here.'}
+                  </p>
+                </div>
+              ) : (
+                filteredNotifications.map((notif) => (
+                  <div
+                    key={notif.id}
+                    className={`notif-view-card notif-${notif.type} ${notif.read ? 'is-read' : 'is-unread'}`}
+                  >
+                    <div className="notif-card-icon-col">
+                      <div className={`notif-icon-circle type-${notif.type}`}>
+                        {notif.type === 'sync' && <RefreshCw size={15} />}
+                        {notif.type === 'success' && <Check size={15} />}
+                        {notif.type === 'warning' && <AlertCircle size={15} />}
+                        {notif.type === 'error' && <AlertTriangle size={15} />}
+                        {notif.type === 'inbox' && <Inbox size={15} />}
+                        {notif.type === 'info' && <Info size={15} />}
+                      </div>
+                    </div>
+                    <div className="notif-card-main-col">
+                      <div className="notif-card-header">
+                        <h4 className="notif-card-title">{notif.title}</h4>
+                        {!notif.read && <span className="notif-unread-dot" />}
+                        <span className="notif-card-timestamp">{formatNotifTime(notif.timestamp)}</span>
+                      </div>
+                      {notif.message && (
+                        <p className="notif-card-message">{notif.message}</p>
+                      )}
+                      {notif.actionLabel && (
+                        <div className="notif-card-action-row">
+                          <button
+                            type="button"
+                            className="notif-card-action-btn"
+                            onClick={() => {
+                              if (notif.actionUrl === 'settings' || notif.type === 'sync') {
+                                handleOpenSettings()
+                              }
+                            }}
+                          >
+                            <span>{notif.actionLabel}</span>
+                            <ArrowRight size={13} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="notif-card-actions-col">
+                      {!notif.read && (
+                        <button
+                          type="button"
+                          className="btn-card-mark-read"
+                          onClick={() => handleMarkSingleRead(notif.id)}
+                          title="Mark as read"
+                        >
+                          <Check size={14} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-card-delete"
+                        onClick={() => handleDeleteSingleNotif(notif.id)}
+                        title="Remove notification"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         ) : (

@@ -7,14 +7,31 @@ export interface CopyResult {
   icon?: string
 }
 
+export interface ToastOptions {
+  text: string
+  icon?: string
+  type?: 'info' | 'success' | 'warning' | 'error' | 'sync'
+  actionLabel?: string
+  actionType?: 'notifications' | 'settings' | 'custom'
+  duration?: number
+  onAction?: () => void
+}
+
 /**
  * Dispatches a toast notification event that App.tsx listens to
  */
-export function triggerParchmentToast(text: string, icon?: string) {
+export function triggerParchmentToast(
+  textOrOptions: string | ToastOptions,
+  icon?: string
+) {
   if (typeof window !== 'undefined') {
+    const detail =
+      typeof textOrOptions === 'string'
+        ? { text: textOrOptions, icon }
+        : textOrOptions
     window.dispatchEvent(
       new CustomEvent('parchment:toast', {
-        detail: { text, icon },
+        detail,
       })
     )
   }
