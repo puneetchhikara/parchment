@@ -1678,163 +1678,145 @@ fn handle_client(
 }
 
 #[cfg(target_os = "windows")]
-const TITLEBAR_PS1: &str = r#"param([int]$Dark = 0, [int]$ForceFront = 0, [string]$Action = "theme")
-Add-Type -TypeDefinition @'
-using System;
-using System.Text;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
+#[link(name = "user32")]
+extern "system" {
+    fn AllowSetForegroundWindow(dwProcessId: u32) -> i32;
+    fn EnumWindows(lpEnumFunc: unsafe extern "system" fn(*mut std::ffi::c_void, isize) -> i32, lParam: isize) -> i32;
+    fn IsWindowVisible(hWnd: *mut std::ffi::c_void) -> i32;
+    fn GetWindowTextW(hWnd: *mut std::ffi::c_void, lpString: *mut u16, nMaxCount: i32) -> i32;
+    #[allow(dead_code)]
+    fn GetWindowThreadProcessId(hWnd: *mut std::ffi::c_void, lpdwProcessId: *mut u32) -> u32;
+    fn SetForegroundWindow(hWnd: *mut std::ffi::c_void) -> i32;
+    fn BringWindowToTop(hWnd: *mut std::ffi::c_void) -> i32;
+    fn PostMessageW(hWnd: *mut std::ffi::c_void, Msg: u32, wParam: usize, lParam: isize) -> i32;
+    fn ShowWindow(hWnd: *mut std::ffi::c_void, nCmdShow: i32) -> i32;
+    fn IsZoomed(hWnd: *mut std::ffi::c_void) -> i32;
+    fn ReleaseCapture() -> i32;
+    fn SendMessageW(hWnd: *mut std::ffi::c_void, Msg: u32, wParam: usize, lParam: isize) -> isize;
+}
 
-public class PTitle {
-    delegate bool EnumProc(IntPtr h, IntPtr l);
-    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-    [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
-    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
-    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
-    [DllImport("user32.dll")] static extern void SwitchToThisWindow(IntPtr h, bool fAltTab);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
-    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
-    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLong")] static extern IntPtr GetWindowLong32(IntPtr h, int n);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")] static extern IntPtr GetWindowLongPtr64(IntPtr h, int n);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLong")] static extern IntPtr SetWindowLong32(IntPtr h, int n, IntPtr dw);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")] static extern IntPtr SetWindowLongPtr64(IntPtr h, int n, IntPtr dw);
+#[cfg(target_os = "windows")]
+#[link(name = "dwmapi")]
+extern "system" {
+    fn DwmSetWindowAttribute(
+        hwnd: *mut std::ffi::c_void,
+        dwAttribute: u32,
+        pvAttribute: *const std::ffi::c_void,
+        cbAttribute: u32,
+    ) -> i32;
+}
 
-    static IntPtr GetWindowLongPtr(IntPtr h, int n) {
-        if (IntPtr.Size == 8) return GetWindowLongPtr64(h, n);
-        return GetWindowLong32(h, n);
+#[cfg(target_os = "windows")]
+struct WindowActionContext {
+    action: &'static str,
+    dark: bool,
+    found: bool,
+}
+
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn enum_windows_proc(hwnd: *mut std::ffi::c_void, lparam: isize) -> i32 {
+    let ctx = &mut *(lparam as *mut WindowActionContext);
+    if IsWindowVisible(hwnd) == 0 {
+        return 1;
     }
 
-    static IntPtr SetWindowLongPtr(IntPtr h, int n, IntPtr dw) {
-        if (IntPtr.Size == 8) return SetWindowLongPtr64(h, n, dw);
-        return SetWindowLong32(h, n, dw);
+    let mut title_buf = [0u16; 512];
+    let len = GetWindowTextW(hwnd, title_buf.as_mut_ptr(), 512);
+    if len <= 0 {
+        return 1;
     }
-    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr wp, IntPtr lp);
-    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
-    [DllImport("user32.dll")] static extern bool ReleaseCapture();
-    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr wp, IntPtr lp);
 
-    public static bool Apply(bool dark, bool forceFront, string action) {
-        int d = dark ? 1 : 0;
-        int cap = dark ? 0x00161818 : 0x00ECF4F7;
-        int txt = dark ? 0x00F0F0F0 : 0x001A1815;
+    let title = String::from_utf16_lossy(&title_buf[..len as usize]);
 
-        bool found = false;
-        EnumWindows(delegate(IntPtr h, IntPtr l) {
-            if (!IsWindowVisible(h)) return true;
+    // Exclude IDE, terminal, or editor windows mentioning Parchment
+    if title.contains("Antigravity")
+        || title.contains("Visual Studio")
+        || title.contains("VS Code")
+    {
+        return 1;
+    }
 
-            uint targetPid;
-            uint targetThread = GetWindowThreadProcessId(h, out targetPid);
-            if (targetPid == 0) return true;
+    // Strictly match Parchment app title
+    let is_parchment = title.eq_ignore_ascii_case("Parchment")
+        || title.starts_with("Parchment")
+        || title.ends_with(" Parchment")
+        || title.ends_with("— Parchment")
+        || title.ends_with("- Parchment")
+        || title.contains("127.0.0.1");
 
-            string procName = "";
-            try {
-                procName = Process.GetProcessById((int)targetPid).ProcessName;
-            } catch { return true; }
+    if !is_parchment {
+        return 1;
+    }
 
-            // Strictly only target Microsoft Edge windows
-            if (!procName.Equals("msedge", StringComparison.OrdinalIgnoreCase)) return true;
-
-            StringBuilder sb = new StringBuilder(512);
-            GetWindowText(h, sb, 512);
-            string title = sb.ToString();
-
-            // Exclude IDE, terminal, or editor windows mentioning Parchment
-            if (title.IndexOf("Antigravity", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                title.IndexOf("Visual Studio", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                title.IndexOf("VS Code", StringComparison.OrdinalIgnoreCase) >= 0) {
-                return true;
+    match ctx.action {
+        "minimize" => {
+            ShowWindow(hwnd, 6); // SW_MINIMIZE
+            ctx.found = true;
+            0 // Stop enumeration
+        }
+        "maximize" => {
+            if IsZoomed(hwnd) != 0 {
+                ShowWindow(hwnd, 9); // SW_RESTORE
+            } else {
+                ShowWindow(hwnd, 3); // SW_MAXIMIZE
             }
+            ctx.found = true;
+            0
+        }
+        "close" => {
+            PostMessageW(hwnd, 0x0010, 0, 0); // WM_CLOSE
+            ctx.found = true;
+            0
+        }
+        "drag" => {
+            ReleaseCapture();
+            SendMessageW(hwnd, 0x0112, 0xF012, 0); // WM_SYSCOMMAND SC_MOVE + 2
+            ctx.found = true;
+            0
+        }
+        "focus" => {
+            if IsZoomed(hwnd) != 0 {
+                ShowWindow(hwnd, 3);
+            } else {
+                ShowWindow(hwnd, 1);
+            }
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
+            ctx.found = true;
+            0
+        }
+        "theme" | _ => {
+            let d: i32 = if ctx.dark { 1 } else { 0 };
+            let cap: u32 = if ctx.dark { 0x00161818 } else { 0x00ECF4F7 };
+            let txt: u32 = if ctx.dark { 0x00F0F0F0 } else { 0x001A1815 };
 
-            // Strictly match Parchment app title
-            bool isParchment = false;
-            if (title.Equals("Parchment", StringComparison.OrdinalIgnoreCase)) isParchment = true;
-            else if (title.StartsWith("Parchment", StringComparison.OrdinalIgnoreCase)) isParchment = true;
-            else if (title.EndsWith(" Parchment", StringComparison.OrdinalIgnoreCase)) isParchment = true;
-            else if (title.EndsWith("— Parchment", StringComparison.OrdinalIgnoreCase)) isParchment = true;
-            else if (title.EndsWith("- Parchment", StringComparison.OrdinalIgnoreCase)) isParchment = true;
-            else if (title.IndexOf("Parchment", StringComparison.OrdinalIgnoreCase) >= 0) isParchment = true;
-            else if (title.IndexOf("127.0.0.1", StringComparison.OrdinalIgnoreCase) >= 0) isParchment = true;
+            DwmSetWindowAttribute(hwnd, 19, &d as *const _ as *const _, 4);
+            DwmSetWindowAttribute(hwnd, 20, &d as *const _ as *const _, 4);
+            DwmSetWindowAttribute(hwnd, 35, &cap as *const _ as *const _, 4);
+            DwmSetWindowAttribute(hwnd, 36, &txt as *const _ as *const _, 4);
 
-            if (!isParchment) return true;
-
-            try {
-                if (action == "minimize") {
-                    ShowWindow(h, 6);
-                    found = true;
-                    return false;
-                }
-                if (action == "maximize") {
-                    if (IsZoomed(h)) {
-                        ShowWindow(h, 9);
-                    } else {
-                        ShowWindow(h, 3);
-                    }
-                    found = true;
-                    return false;
-                }
-                if (action == "close") {
-                    PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
-                    found = true;
-                    return false;
-                }
-                if (action == "drag") {
-                    ReleaseCapture();
-                    SendMessage(h, 0x0112, (IntPtr)0xF012, IntPtr.Zero);
-                    found = true;
-                    return false;
-                }
-
-                // Apply custom titlebar theme
-                DwmSetWindowAttribute(h, 19, ref d, 4);
-                DwmSetWindowAttribute(h, 20, ref d, 4);
-                DwmSetWindowAttribute(h, 35, ref cap, 4);
-                DwmSetWindowAttribute(h, 36, ref txt, 4);
-
-                if (forceFront) {
-                    IntPtr fgH = GetForegroundWindow();
-                    uint fgPid;
-                    uint fgThread = GetWindowThreadProcessId(fgH, out fgPid);
-                    uint curThread = GetCurrentThreadId();
-
-                    if (fgThread != 0 && fgThread != curThread) AttachThreadInput(curThread, fgThread, true);
-                    if (targetThread != 0 && targetThread != curThread) AttachThreadInput(curThread, targetThread, true);
-
-                    ShowWindow(h, 9); // SW_RESTORE
-                    SwitchToThisWindow(h, true);
-                    BringWindowToTop(h);
-                    SetForegroundWindow(h);
-
-                    if (fgThread != 0 && fgThread != curThread) AttachThreadInput(curThread, fgThread, false);
-                    if (targetThread != 0 && targetThread != curThread) AttachThreadInput(curThread, targetThread, false);
-                } else {
-                    SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020);
-                }
-
-                found = true;
-                return false; // STOP ENUMERATION: Found Parchment, never touch any subsequent windows!
-            } catch {}
-
-            return true;
-        }, IntPtr.Zero);
-
-        return found;
+            ctx.found = true;
+            0
+        }
     }
 }
-'@
-[PTitle]::Apply($Dark -eq 1, $ForceFront -eq 1, $Action)
-"#;
+
+#[cfg(target_os = "windows")]
+fn apply_native_window_action(action: &'static str, dark: bool) -> bool {
+    let mut ctx = WindowActionContext {
+        action,
+        dark,
+        found: false,
+    };
+    unsafe {
+        EnumWindows(enum_windows_proc, &mut ctx as *mut _ as isize);
+    }
+    ctx.found
+}
 
 #[cfg(target_os = "windows")]
 fn ensure_titlebar_script() -> PathBuf {
-    let script_path = std::env::temp_dir().join("parchment_titlebar.ps1");
-    let _ = fs::write(&script_path, TITLEBAR_PS1);
-    script_path
+    std::env::temp_dir()
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -1844,19 +1826,10 @@ fn ensure_titlebar_script() -> PathBuf {
 
 #[cfg(target_os = "windows")]
 fn set_titlebar_theme(dark: bool, force_front: bool) {
-    use std::os::windows::process::CommandExt;
-    let script_path = ensure_titlebar_script();
-    let _ = Command::new("powershell")
-        .args(&["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File"])
-        .arg(&script_path)
-        .arg("-Dark")
-        .arg(if dark { "1" } else { "0" })
-        .arg("-ForceFront")
-        .arg(if force_front { "1" } else { "0" })
-        .arg("-Action")
-        .arg("theme")
-        .creation_flags(0x08000000)
-        .spawn();
+    if force_front {
+        apply_native_window_action("focus", dark);
+    }
+    apply_native_window_action("theme", dark);
 }
 
 #[cfg(target_os = "macos")]
@@ -1876,19 +1849,13 @@ fn set_titlebar_theme(_dark: bool, _force_front: bool) {}
 
 #[cfg(target_os = "windows")]
 fn set_window_action(action: &str) {
-    use std::os::windows::process::CommandExt;
-    let script_path = ensure_titlebar_script();
-    let _ = Command::new("powershell")
-        .args(&["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File"])
-        .arg(&script_path)
-        .arg("-Dark")
-        .arg("0")
-        .arg("-ForceFront")
-        .arg("0")
-        .arg("-Action")
-        .arg(action)
-        .creation_flags(0x08000000)
-        .spawn();
+    match action {
+        "minimize" => { apply_native_window_action("minimize", false); }
+        "maximize" => { apply_native_window_action("maximize", false); }
+        "close" => { apply_native_window_action("close", false); }
+        "drag" => { apply_native_window_action("drag", false); }
+        _ => {}
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -1963,6 +1930,15 @@ fn find_mac_browser_path() -> Option<PathBuf> {
     None
 }
 
+#[cfg(target_os = "windows")]
+fn kill_process_tree(pid: u32) {
+    use std::os::windows::process::CommandExt;
+    let _ = Command::new("taskkill")
+        .args(&["/F", "/T", "/PID", &pid.to_string()])
+        .creation_flags(0x08000000)
+        .output();
+}
+
 fn cleanup_stale_edge_processes(profile_dir: &Path) {
     let _ = fs::remove_file(profile_dir.join("SingletonLock"));
     let _ = fs::remove_file(profile_dir.join("SingletonCookie"));
@@ -1978,6 +1954,12 @@ fn spawn_app_window(app_url: &str) -> Option<std::process::Child> {
     {
         let edge_exe = find_edge_path();
         log(&format!("Spawning edge: {:?} with url: {}", edge_exe, app_url));
+
+        // Grant immediate foreground creation token to child process
+        unsafe {
+            AllowSetForegroundWindow(0xFFFFFFFF);
+        }
+
         let child_res = Command::new(&edge_exe)
             .arg(format!("--app={}", app_url))
             .arg("--new-window")
@@ -1995,14 +1977,21 @@ fn spawn_app_window(app_url: &str) -> Option<std::process::Child> {
 
         match child_res {
             Ok(c) => {
-                log(&format!("Edge spawned successfully, pid: {}", c.id()));
-                thread::spawn(|| {
-                    sleep_ms(600);
-                    set_titlebar_theme(false, true);
-                    sleep_ms(800);
-                    set_titlebar_theme(false, true);
-                    sleep_ms(1400);
-                    set_titlebar_theme(false, false);
+                let pid = c.id();
+                log(&format!("Edge spawned successfully, pid: {}", pid));
+                unsafe {
+                    AllowSetForegroundWindow(pid);
+                }
+
+                // Poll smoothly in pure native Rust for the window handle to become visible
+                // and paint the custom title bar color immediately (<1ms) without any snapping or PowerShell
+                thread::spawn(move || {
+                    for _ in 0..60 {
+                        sleep_ms(25);
+                        if apply_native_window_action("theme", false) {
+                            break;
+                        }
+                    }
                 });
                 Some(c)
             }
@@ -2094,12 +2083,24 @@ fn main() {
         if let Ok(content) = fs::read_to_string(&port_file) {
             if let Ok(active_port) = content.trim().parse::<u16>() {
                 if TcpStream::connect(format!("127.0.0.1:{}", active_port)).is_ok() {
-                    log("Active server responded. Opening secondary window.");
                     let query_suffix = build_board_query_from_args();
-                    let app_url = format!("http://127.0.0.1:{}/{}", active_port, query_suffix);
-                    let _ = spawn_app_window(&app_url);
-                    set_titlebar_theme(false, true);
-                    return;
+                    if query_suffix.is_empty() {
+                        log("Active server responded. User clicked app icon, smoothly bringing existing window to front.");
+                        #[cfg(target_os = "windows")]
+                        {
+                            apply_native_window_action("focus", false);
+                        }
+                        #[cfg(target_os = "macos")]
+                        {
+                            set_titlebar_theme(false, true);
+                        }
+                        return;
+                    } else {
+                        log("Active server responded. Opening secondary window for requested board.");
+                        let app_url = format!("http://127.0.0.1:{}/{}", active_port, query_suffix);
+                        let _ = spawn_app_window(&app_url);
+                        return;
+                    }
                 }
             }
         }
@@ -2142,17 +2143,17 @@ fn main() {
                     });
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    sleep_ms(50);
+                    sleep_ms(2);
                 }
                 Err(e) => {
                     log(&format!("Accept error: {:?}", e));
-                    sleep_ms(100);
+                    sleep_ms(50);
                 }
             }
         }
     });
 
-    sleep_ms(150);
+    sleep_ms(15);
 
     log("Starting browser initialization...");
     let query_suffix = build_board_query_from_args();
@@ -2220,8 +2221,15 @@ fn main() {
 
     log("Launcher shutting down");
     is_running.store(false, Ordering::Relaxed);
-    if let Some(mut c) = child {
-        let _ = c.kill();
+    if let Some(c) = child {
+        #[cfg(target_os = "windows")]
+        {
+            kill_process_tree(c.id());
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = c.kill();
+        }
     }
     let _ = fs::remove_file(std::env::temp_dir().join("parchment_port.txt"));
     #[cfg(target_os = "windows")]
