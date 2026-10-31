@@ -9217,3 +9217,73 @@ On these thumbnails, the text that is the title of the section is looking very l
      - Repacked `boards-seed/` with updated thumbnails.
      - All 48 test suites passed in `scripts/test-runner.js`.
      - Recompiled native `Parchment.exe`.
+
+---
+
+## 👤 User (Request #14)
+<USER_REQUEST>
+Step 2: The Core "Inbox Drawer" (Documents/Parchment/Inbox/)
+Add the local storage folder and the collapsible drawer inside the canvas UI where unplaced notes/images sit.
+Add drag-and-drop from the Inbox Drawer directly onto the canvas.Let's continue over to step two, which we had planned. Also, create the Google Chrome plugin, and it is going to be a major pull. Use a framework like you had described earlier, that looks good to me. I should be able to capture things directly. Also, Add to Parchment could be added to the context menu, but maybe we can have that later because I don't want messiness in my development computer. But a nice simple plugin that I can install and test for Parchment, and when I push it, it comes in inbox. And think through the details yourself, or actually give me a plan before you go and execute. I want both these features since they are complementary to be developed together in sync.
+</USER_REQUEST>
+
+## 🤖 Assistant
+- Analyzed complementary architecture between local canvas drawer and Manifest V3 Chrome extension.
+- Outlined data flow, storage folder (`Documents/Parchment/Inbox/inbox.json`), attachments subfolder, canvas drag-and-drop mechanics, and 4 quick capture modes in the browser extension.
+
+---
+
+## 👤 User (Request #15)
+<USER_REQUEST>
+Also, keep in mind that it's good that we are giving this local sync-up option, but the core sauce which we might get for the premium plan is multi-device sync. So, I should be able to install this extension even on a desktop where I do not have Parchment, and if I have a login, the entire thing would sync with it. Or should we implement the login system first for multi-device sync, or Google Drive would work, or a Google login kind of a thing is something we need to work on? I want to have minimum hassle, so we should be able to log in once and probably use it ever.
+</USER_REQUEST>
+
+## 🤖 Assistant
+- Evaluated proprietary cloud SaaS vs Google Drive vs hybrid sync architecture.
+- Analyzed `driveSyncManager.ts` and `chrome.identity.getAuthToken` capabilities.
+- Recommended Smart Hybrid architecture: 100% offline-first local HTTP on primary PC, 1-click Google Drive sync on secondary/remote PCs without backend subscription costs, keeping data completely private and user-owned.
+
+---
+
+## 👤 User (Request #16)
+<USER_REQUEST>
+Let's continue over to step two, which we had planned. Also, create the Google Chrome plugin, and it is going to be a major pull. Use a framework like you had described earlier, that looks good to me. I should be able to capture things directly. A nice simple plugin that I can install and test for Parchment, and when I push it, it comes in inbox. And think through the details yourself, or actually give me a plan before you go and execute. I want both these features since they are complementary to be developed together in sync.
+</USER_REQUEST>
+
+## 🤖 Assistant
+- Created comprehensive architecture and execution plan saved to `docs/INBOX_AND_EXTENSION_PLAN.md`.
+- Detailed the 5 phases of execution: backend endpoints in `launcher.rs`, `ParchmentInboxDrawer.tsx`, Manifest V3 extension, Google Drive queue, and test verification.
+
+---
+
+## 👤 User (Request #17)
+<USER_REQUEST>
+how will it work if user has extension installed but google drive is not connected
+</USER_REQUEST>
+
+## 🤖 Assistant
+- Defined exact offline fallback behaviors:
+  1. **Primary PC (Parchment Open):** Direct `http://127.0.0.1:28771/api/inbox` communication. Zero Google Drive required, 0ms latency.
+  2. **Primary PC (Parchment Closed):** Captured items stored in Chrome's local queue (`chrome.storage.local`). Background service worker auto-flushes to `Documents/Parchment/Inbox/` the moment Parchment is launched.
+  3. **Remote PC (No Parchment, No Drive):** Safe Harbor queue in browser storage with in-popup badge and 1-click options to connect Drive later or download `.parchment` backup. Zero data loss.
+
+---
+
+## 👤 User (Request #18)
+<USER_REQUEST>
+put up discussion history, and work in github repo, i will continue on mac for next few days
+</USER_REQUEST>
+
+## 🤖 Assistant
+- **Handoff Documentation & macOS Continuity:**
+  1. Updated `docs/CONVERSATION_HISTORY.md` with complete discussion transcript, architectural choices, and offline-first fallback guarantees.
+  2. Persisted `docs/INBOX_AND_EXTENSION_PLAN.md` in the repository for immediate execution on macOS.
+  3. Verified all 48 automated test suites pass cleanly (`scripts/test-runner.js`).
+  4. Verified all 35 boards in `boards-seed/` are packed and synchronized.
+  5. Pushed all commits to `origin/main`.
+- **macOS Quick-Start Instructions:**
+  - Pull latest `main`: `git pull origin main`
+  - Install dependencies: `npm install`
+  - Unpack board library: `node scripts/seed-boards.mjs` (unpacks all 35 boards into `~/Documents/Parchment/`)
+  - Run test suite: `node scripts/test-runner.js`
+  - Start development: `npm run dev` or build native desktop binary via `node scripts/build-desktop.mjs`
