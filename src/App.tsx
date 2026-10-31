@@ -18,6 +18,7 @@ import { ParchmentDashboard } from './components/ParchmentDashboard'
 import { AppSettingsModal } from './components/AppSettingsModal'
 import { MiroTimer } from './components/MiroTimer'
 import { TemplatePickerModal } from './components/TemplatePickerModal'
+import { NotificationCenterModal } from './components/NotificationCenterModal'
 import { DESIGNER_TEMPLATES } from './utils/designerTemplates'
 import {
   saveBoardToLocalStorage,
@@ -104,6 +105,9 @@ export function App() {
   const [isTimerOpen, setIsTimerOpen] = useState(false)
   const [isTimerRunning, setIsTimerRunning] = useState(false)
   const [timerRemainingSeconds, setTimerRemainingSeconds] = useState(300)
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
+  const saveStatusTimerRef = useRef<any>(null)
 
   // Save debounce timer ref
   const saveTimerRef = useRef<number | null>(null)
@@ -205,6 +209,9 @@ export function App() {
       } catch {}
     }
 
+    setSaveStatus('saving')
+    if (saveStatusTimerRef.current) clearTimeout(saveStatusTimerRef.current)
+
     await saveBoardToSpace(
       space,
       boardTitle,
@@ -219,6 +226,11 @@ export function App() {
       },
       thumb || null
     )
+
+    setSaveStatus('saved')
+    saveStatusTimerRef.current = setTimeout(() => {
+      setSaveStatus('idle')
+    }, 1400)
   }, [])
 
   // Parchment Custom Stitched Dot Grid Background
@@ -2383,6 +2395,10 @@ export function App() {
 
     if (curEditor && !isBoardLoadingRef.current) {
       flushSaveBoard(curEditor, curSpace, curTitle, true).catch(() => {})
+      // Show feedback on returning to dashboard
+      window.dispatchEvent(new CustomEvent('parchment:toast', {
+        detail: { text: `Saved "${curTitle}" safely`, icon: '✔' }
+      }))
     }
   }, [editor, flushSaveBoard, pushNavState])
 
@@ -2548,6 +2564,8 @@ export function App() {
             onToggleTimer={() => setIsTimerOpen(!isTimerOpen)}
             isTimerRunning={isTimerRunning}
             timerRemainingSeconds={timerRemainingSeconds}
+            saveStatus={saveStatus}
+            onOpenNotifications={() => setIsNotificationsOpen(true)}
           />
 
           {/* Miro Timer & Music Widget */}
@@ -2656,6 +2674,12 @@ export function App() {
         isOpen={isTemplatePickerOpen}
         onClose={() => setIsTemplatePickerOpen(false)}
         mode="insert"
+      />
+
+      {/* Unified Notification Center Modal */}
+      <NotificationCenterModal
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
       />
 
       {/* Toast Feedback for Copy and Canvas Actions */}

@@ -187,11 +187,13 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   }, [])
 
 
-  const handleConnectGoogleDrive = () => {
+  const handleConnectGoogleDrive = async (mode: 'default_browser' | 'popup' = 'default_browser') => {
     setIsSyncingDrive(true)
-    setDriveSyncStatus('Opening official Google Sign-In window...')
+    setDriveSyncStatus(mode === 'default_browser'
+      ? 'Opening in your default browser (Chrome)... Select your existing account with 1 click.'
+      : 'Opening Google Sign-In pop-up...')
     try {
-      const res = initiateGoogleOAuth()
+      const res = await initiateGoogleOAuth({ mode })
       if (!res.success && res.error) {
         setDriveSyncStatus(res.error)
       }
@@ -803,16 +805,25 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
                             <button
                               type="button"
                               className="settings-action-btn primary"
-                              onClick={handleConnectGoogleDrive}
+                              onClick={() => handleConnectGoogleDrive('default_browser')}
                               disabled={isSyncingDrive}
                               style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '9px 18px', fontSize: '13px' }}
                             >
                               {isSyncingDrive ? <Loader2 size={14} className="btn-spinner" /> : <Cloud size={14} />}
                               <span>Connect Google Drive</span>
                             </button>
+                            <button
+                              type="button"
+                              className="settings-action-btn secondary"
+                              onClick={() => handleConnectGoogleDrive('popup')}
+                              disabled={isSyncingDrive}
+                              style={{ fontSize: '12px', padding: '8px 12px' }}
+                            >
+                              Sign in via pop-up
+                            </button>
                           </div>
-                          <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-                            Opens official Google Sign-In pop-up. Uses safe, restricted <code>drive.file</code> scope for <code>/Parchment</code> only.
+                          <div style={{ fontSize: '11.5px', color: '#64748b', lineHeight: 1.4 }}>
+                            Opens in your default browser (Chrome) where you are already signed in. Select your account in 1 click without re-typing passwords. Uses restricted <code>drive.file</code> scope for <code>/Parchment</code> only.
                           </div>
                         </div>
                       )}

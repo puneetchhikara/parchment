@@ -1412,6 +1412,65 @@ runTest('Google Drive Backup, Multi-Device Sync, Version History & Home Notifica
   )
 })
 
+// ---------------------------------------------------------------------
+// TEST 48: Unified Notification Center, Persistent Bell & Save Feedback
+// ---------------------------------------------------------------------
+runTest('Unified Notification Center, Persistent Bell & Ambient Save Feedback', () => {
+  // 1. Verify notificationStore.ts exists and exports core management methods
+  const storePath = path.join(rootDir, 'src', 'utils', 'notificationStore.ts')
+  assert(fs.existsSync(storePath), 'src/utils/notificationStore.ts must exist')
+  const storeContent = fs.readFileSync(storePath, 'utf-8')
+  assert(
+    storeContent.includes('getNotifications') &&
+    storeContent.includes('addNotification') &&
+    storeContent.includes('markNotificationAsRead') &&
+    storeContent.includes('markAllNotificationsAsRead') &&
+    storeContent.includes('getUnreadCount'),
+    'notificationStore must export getNotifications, addNotification, markNotificationAsRead, getUnreadCount'
+  )
+
+  // 2. Verify NotificationCenterModal.tsx renders flyout panel with bell, unread count, and empty state
+  const modalPath = path.join(rootDir, 'src', 'components', 'NotificationCenterModal.tsx')
+  assert(fs.existsSync(modalPath), 'src/components/NotificationCenterModal.tsx must exist')
+  const modalContent = fs.readFileSync(modalPath, 'utf-8')
+  assert(
+    modalContent.includes('notif-flyout-panel') &&
+    modalContent.includes('notif-unread-count-badge') &&
+    modalContent.includes('notif-card-item'),
+    'NotificationCenterModal must render flyout panel with unread badge and card items'
+  )
+
+  // 3. Verify MiroTopBar.tsx has persistent Bell button and ambient Save Status Pill
+  const topbarPath = path.join(rootDir, 'src', 'components', 'MiroTopBar.tsx')
+  const topbarContent = fs.readFileSync(topbarPath, 'utf-8')
+  assert(
+    topbarContent.includes('notif-bell-btn') &&
+    topbarContent.includes('topbar-save-status-pill') &&
+    topbarContent.includes('save-status-dot pulse'),
+    'MiroTopBar must render notification bell button and ambient save status pill'
+  )
+
+  // 4. Verify ParchmentDashboard.tsx has notification bell in header and home hero
+  const dashPath = path.join(rootDir, 'src', 'components', 'ParchmentDashboard.tsx')
+  const dashContent = fs.readFileSync(dashPath, 'utf-8')
+  assert(
+    dashContent.includes('home-hero-notif-btn') &&
+    dashContent.includes('topbar-notif-btn') &&
+    dashContent.includes('NotificationCenterModal'),
+    'ParchmentDashboard must integrate notification bell button and NotificationCenterModal'
+  )
+
+  // 5. Verify App.css styles notification flyout, badges, and save pills
+  const cssPath = path.join(rootDir, 'src', 'App.css')
+  const cssContent = fs.readFileSync(cssPath, 'utf-8')
+  assert(
+    cssContent.includes('.notif-flyout-panel') &&
+    cssContent.includes('.topbar-save-status-pill') &&
+    cssContent.includes('.home-hero-notif-btn'),
+    'App.css must style notif-flyout-panel, topbar-save-status-pill, and home-hero-notif-btn'
+  )
+})
+
 console.log('\n------------------------------------------------------')
 console.log(`Results: ${passedCount} Passed, ${failedCount} Failed`)
 console.log('------------------------------------------------------\n')

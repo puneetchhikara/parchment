@@ -36,7 +36,12 @@ import {
   RefreshCw,
   History,
   Loader2,
+  Bell,
 } from 'lucide-react'
+import {
+  getUnreadCount,
+} from '../utils/notificationStore'
+import { NotificationCenterModal } from './NotificationCenterModal'
 import {
   DESIGNER_TEMPLATES,
   TEMPLATE_CATEGORIES,
@@ -159,6 +164,15 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
   const [syncAlert, setSyncAlert] = useState<SyncDetectionResult | null>(null)
   const [isSyncingNow, setIsSyncingNow] = useState(false)
   const [versionHistoryTarget, setVersionHistoryTarget] = useState<{ space: string; title: string } | null>(null)
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0)
+
+  useEffect(() => {
+    setUnreadNotifCount(getUnreadCount())
+    const handleNotifs = () => setUnreadNotifCount(getUnreadCount())
+    window.addEventListener('parchment:notifications-changed', handleNotifs)
+    return () => window.removeEventListener('parchment:notifications-changed', handleNotifs)
+  }, [])
 
   // Drag and drop boards state
   const [draggedBoard, setDraggedBoard] = useState<BoardSummary | null>(null)
@@ -1278,6 +1292,16 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
               </div>
               <div className="topbar-actions">
                 <div className="topbar-search-wrap" style={{ display: 'none' }} />
+                <button
+                  type="button"
+                  className="topbar-notif-btn"
+                  onClick={() => setIsNotificationsOpen(true)}
+                  title={unreadNotifCount > 0 ? `${unreadNotifCount} unread notifications` : 'Notifications'}
+                  aria-label="Notifications"
+                >
+                  <Bell size={16} />
+                  {unreadNotifCount > 0 && <span className="topbar-notif-dot" />}
+                </button>
                 {navTab === 'trash' && trashBoards.length > 0 && (
                   <button
                     className="btn-empty-trash"
@@ -1324,6 +1348,17 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                     <span className="home-stat-num">{boards.filter((b) => b.isStarred).length}</span>
                     <span className="home-stat-label">Starred</span>
                   </div>
+                  <div className="home-stat-divider" />
+                  <button
+                    type="button"
+                    className="home-hero-notif-btn"
+                    onClick={() => setIsNotificationsOpen(true)}
+                    title={unreadNotifCount > 0 ? `${unreadNotifCount} unread notifications` : 'Notifications'}
+                    aria-label="Notifications"
+                  >
+                    <Bell size={16} />
+                    {unreadNotifCount > 0 && <span className="home-notif-badge">{unreadNotifCount}</span>}
+                  </button>
                 </div>
               </div>
 
@@ -2684,6 +2719,12 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
           onReverted={loadData}
         />
       )}
+
+      {/* Unified Notification Center Modal */}
+      <NotificationCenterModal
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
+      />
 
       {/* Toast Feedback for Drag-and-Drop and Board Actions */}
       {toastMessage && (

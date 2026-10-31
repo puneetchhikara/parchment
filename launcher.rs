@@ -20,6 +20,7 @@ struct BoardMetaCacheItem {
 }
 
 static BOARD_META_CACHE: Mutex<Option<HashMap<PathBuf, BoardMetaCacheItem>>> = Mutex::new(None);
+static PENDING_AUTH_TOKEN: Mutex<Option<String>> = Mutex::new(None);
 
 #[cfg(target_os = "windows")]
 #[link(name = "kernel32")]
@@ -83,8 +84,8 @@ const EMBEDDED_FAVICON_SVG: &[u8] = include_bytes!("dist/favicon.svg");
 const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png");
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-Cqhv4m7v.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-BxpqV8DG.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-BBzahbGP.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-TegIftKb.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -1451,10 +1452,24 @@ fn handle_client(
     const hash = window.location.hash.substring(1);
     const params = new URLSearchParams(hash || window.location.search);
     const token = params.get('access_token');
-    if (window.opener) {
-      window.opener.postMessage({ type: 'parchment_oauth_token', token, hash }, '*');
+    if (token) {
+      try {
+        fetch('/api/auth/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: token })
+        }).catch(function() {});
+      } catch (e) {}
+
+      if (window.opener) {
+        try {
+          window.opener.postMessage({ type: 'parchment_oauth_token', token: token, hash: hash }, '*');
+        } catch (e) {}
+      }
       document.getElementById('msg').innerText = 'Authorization successful! Returning to Parchment...';
-      setTimeout(() => window.close(), 1000);
+      setTimeout(function() {
+        window.close();
+      }, 1200);
     } else {
       localStorage.setItem('parchment_pending_oauth', hash);
     }
@@ -1467,6 +1482,87 @@ fn handle_client(
         );
         let _ = stream.write_all(header.as_bytes());
         let _ = stream.write_all(html.as_bytes());
+        let _ = stream.flush();
+        return;
+    }
+
+    // 4h. Store received OAuth token from external browser POST /api/auth/token
+    if request_path == "/api/auth/token" && request_method == "POST" {
+        let body_str = String::from_utf8_lossy(body_bytes);
+        if let Some(token) = extract_json_str_field(&body_str, "token") {
+            if let Ok(mut lock) = PENDING_AUTH_TOKEN.lock() {
+                *lock = Some(token);
+            }
+        }
+        let resp_body = r#"{"success":true}"#;
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            resp_body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(resp_body.as_bytes());
+        let _ = stream.flush();
+        return;
+    }
+
+    // 4i. Retrieve pending OAuth token GET /api/auth/token
+    if (request_path == "/api/auth/token" || request_path.starts_with("/api/auth/token?")) && request_method == "GET" {
+        let token_opt = if let Ok(mut lock) = PENDING_AUTH_TOKEN.lock() {
+            lock.take()
+        } else {
+            None
+        };
+        let resp_body = match token_opt {
+            Some(t) => format!("{{\"token\":{}}}", serde_json_string(&t)),
+            None => r#"{"token":null}"#.to_string(),
+        };
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            resp_body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(resp_body.as_bytes());
+        let _ = stream.flush();
+        return;
+    }
+
+    // 4j. Launch system default browser for OAuth POST/GET /api/auth/open-browser
+    if request_path.starts_with("/api/auth/open-browser") {
+        let mut target_url = String::new();
+        if request_method == "POST" {
+            let body_str = String::from_utf8_lossy(body_bytes);
+            target_url = extract_json_str_field(&body_str, "url").unwrap_or_default();
+        } else if let Some(query) = request_path.split('?').nth(1) {
+            for pair in query.split('&') {
+                let mut kv = pair.split('=');
+                if let (Some("url"), Some(v)) = (kv.next(), kv.next()) {
+                    target_url = decode_url_param(v);
+                }
+            }
+        }
+
+        if !target_url.is_empty() {
+            #[cfg(target_os = "windows")]
+            {
+                let _ = Command::new("cmd").args(&["/C", "start", "", &target_url]).spawn();
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let _ = Command::new("open").arg(&target_url).spawn();
+            }
+            #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+            {
+                let _ = Command::new("xdg-open").arg(&target_url).spawn();
+            }
+        }
+
+        let resp_body = r#"{"success":true}"#;
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            resp_body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(resp_body.as_bytes());
         let _ = stream.flush();
         return;
     }
@@ -1993,11 +2089,12 @@ fn main() {
     };
 
     if already_running {
-        log("Another instance of Parchment is already running. Detecting active server to launch new window.");
+        log("Another instance of Parchment mutex detected. Checking if server is actually responding...");
         let port_file = std::env::temp_dir().join("parchment_port.txt");
         if let Ok(content) = fs::read_to_string(&port_file) {
             if let Ok(active_port) = content.trim().parse::<u16>() {
                 if TcpStream::connect(format!("127.0.0.1:{}", active_port)).is_ok() {
+                    log("Active server responded. Opening secondary window.");
                     let query_suffix = build_board_query_from_args();
                     let app_url = format!("http://localhost:{}/{}", active_port, query_suffix);
                     let _ = spawn_app_window(&app_url);
@@ -2006,8 +2103,7 @@ fn main() {
                 }
             }
         }
-        set_titlebar_theme(false, true);
-        return;
+        log("No active server responded. Taking over as primary instance.");
     }
 
     ensure_titlebar_script();

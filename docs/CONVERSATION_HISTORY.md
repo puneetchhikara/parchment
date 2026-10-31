@@ -9013,3 +9013,31 @@ Removed iCloud Drive entirely from Parchment to streamline cloud backup exclusiv
 2. Focused the Cloud Sync settings pane purely on Google Drive Account integration (one-click connect/disconnect, auto-sync, home sync alert banner).
 3. Verified all 47 tests pass in `scripts/test-runner.js`.
 4. Recompiled `Parchment.exe` with the official Bookmark "P" Windows icon and launched the desktop app.
+
+---
+
+## 👤 User (Request #182)
+<USER_REQUEST>
+ok lets do step 1
+</USER_REQUEST>
+
+## 🤖 Assistant Response
+Implemented **Step 1: Unified Notification Center, Persistent Bell & Ambient Save Feedback**:
+1. **Notification Store (`src/utils/notificationStore.ts`)**:
+   - Built a lightweight, durable local storage notification engine (`parchment_notifications_v1`) supporting types: `info`, `success`, `warning`, `error`, `sync`, and `inbox`.
+   - Included unread tracking, persistence across reloads, custom event dispatching (`parchment:notifications-changed`), and auto-pruning.
+2. **Notification Center Flyout Modal (`src/components/NotificationCenterModal.tsx`)**:
+   - Designed a polished slide-over flyout panel with unread badges, timestamp formatting, action links, and quick actions ("Mark all as read", "Clear all").
+3. **Ambient Canvas Save Status & Bell (`src/components/MiroTopBar.tsx`)**:
+   - Added subtle `topbar-save-status-pill` (`saving` with pulsing indicator, `saved` with green checkmark) in the canvas top bar.
+   - Added persistent notification bell button (`notif-bell-btn`) with orange unread dot indicator in top bar right actions.
+4. **Dashboard Notification Integration (`src/components/ParchmentDashboard.tsx`)**:
+   - Added persistent notification bell with badge counter in Dashboard Welcome hero stats and header bars.
+   - Integrated `NotificationCenterModal` flyout.
+5. **System Feedback Events (`src/App.tsx` & `src/utils/driveSyncManager.ts`)**:
+   - Canvas save feedback ("Saved '<Board Title>' safely") dispatched on board exits.
+   - Google Drive sync events and backup notifications routed into the notification store.
+6. **Automated Verification**:
+   - Added Test 48 in `scripts/test-runner.js`. All 48 tests pass cleanly.
+   - Recompiled native `Parchment.exe`.
+

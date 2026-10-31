@@ -164,6 +164,15 @@ export async function handleGoogleOAuthToken(token: string): Promise<DriveSyncSe
       window.dispatchEvent(new CustomEvent('parchment:toast', {
         detail: { text: `Signed in as ${info.email}`, icon: '☁' }
       }))
+      // Log persistent notification
+      try {
+        const notifModule = await import('./notificationStore')
+        notifModule.addNotification({
+          title: 'Google Drive Connected',
+          message: `Linked account ${info.email}. Multi-device cloud sync is now active.`,
+          type: 'success',
+        })
+      } catch {}
       return updated
     }
   } catch (err) {
@@ -198,7 +207,7 @@ export async function authenticateGoogleDrive(simulatedUser?: { email: string; n
 
   const settings = getDriveSyncSettings()
   if (settings.clientId) {
-    initiateGoogleOAuth(settings.clientId)
+    await initiateGoogleOAuth({ customClientId: settings.clientId })
     return settings
   }
 
@@ -439,12 +448,51 @@ export async function syncWithICloud(): Promise<{ success: boolean; syncedCount:
   return { success: false, syncedCount: 0, error: 'iCloud sync response not ok' }
 }
 
+let tokenPollTimer: any = null
+
+/**
+ * Start background polling for OAuth token delivered via system default browser
+ */
+export function startAuthTokenPolling(onSuccess?: (settings: DriveSyncSettings) => void) {
+  if (tokenPollTimer) {
+    clearInterval(tokenPollTimer)
+    tokenPollTimer = null
+  }
+  const startTime = Date.now()
+  tokenPollTimer = setInterval(async () => {
+    // 3 minute timeout
+    if (Date.now() - startTime > 180000) {
+      clearInterval(tokenPollTimer)
+      tokenPollTimer = null
+      return
+    }
+    try {
+      const res = await fetch('/api/auth/token')
+      if (res.ok) {
+        const data = await res.json()
+        if (data && data.token) {
+          clearInterval(tokenPollTimer)
+          tokenPollTimer = null
+          const updated = await handleGoogleOAuthToken(data.token)
+          if (updated && onSuccess) {
+            onSuccess(updated)
+          }
+        }
+      }
+    } catch {}
+  }, 1000)
+}
+
 /**
  * Direct Google OAuth consent flow
+ * Opens in system default browser (Chrome/Edge) where user is already signed in for 1-click account selection
  */
-export function initiateGoogleOAuth(customClientId?: string): { success: boolean; error?: string } {
+export async function initiateGoogleOAuth(options?: {
+  customClientId?: string
+  mode?: 'default_browser' | 'popup'
+}): Promise<{ success: boolean; error?: string }> {
   const settings = getDriveSyncSettings()
-  const clientId = (customClientId || settings.clientId || OFFICIAL_PARCHMENT_CLIENT_ID).trim()
+  const clientId = (options?.customClientId || settings.clientId || OFFICIAL_PARCHMENT_CLIENT_ID).trim()
   if (!clientId) {
     return {
       success: false,
@@ -456,8 +504,25 @@ export function initiateGoogleOAuth(customClientId?: string): { success: boolean
   const port = window.location.port || '41732'
   const redirectUri = `http://localhost:${port}/auth/callback`
   const scope = encodeURIComponent('https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile')
-  const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=token&scope=${scope}&prompt=consent`
+  // prompt=select_account forces Google to show existing signed-in accounts for 1-click selection
+  const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=token&scope=${scope}&prompt=select_account%20consent`
   
+  startAuthTokenPolling()
+
+  const mode = options?.mode || 'default_browser'
+  if (mode === 'default_browser') {
+    try {
+      const res = await fetch('/api/auth/open-browser', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: authUrl }),
+      })
+      if (res.ok) {
+        return { success: true }
+      }
+    } catch {}
+  }
+
   const popup = window.open(authUrl, 'parchment_google_oauth', 'width=540,height=680,menubar=no,toolbar=no')
   if (!popup || popup.closed) {
     window.location.href = authUrl
@@ -557,12 +622,30 @@ export async function executeDriveSync(options?: {
       detail: { text: `Google Drive sync complete (${pulled} in, ${pushed} out)`, icon: '☁' }
     }))
 
+    // Add persistent sync record
+    try {
+      const notifModule = await import('./notificationStore')
+      notifModule.addNotification({
+        title: 'Google Drive Synced',
+        message: `Successfully synchronized ${pulled} inbound and ${pushed} outbound boards.`,
+        type: 'sync',
+      })
+    } catch {}
+
     return { success: true, pulled, pushed }
   } catch (err: any) {
     const errorMsg = err?.message || 'Sync failed'
     window.dispatchEvent(new CustomEvent('parchment:toast', {
       detail: { text: `Sync error: ${errorMsg}`, icon: '⚠️' }
     }))
+    try {
+      const notifModule = await import('./notificationStore')
+      notifModule.addNotification({
+        title: 'Sync Warning',
+        message: `Could not sync with Google Drive: ${errorMsg}`,
+        type: 'warning',
+      })
+    } catch {}
     return { success: false, pulled, pushed, error: errorMsg }
   }
 }
