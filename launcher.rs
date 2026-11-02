@@ -2221,7 +2221,7 @@ fn main() {
 
     log("Launcher shutting down");
     is_running.store(false, Ordering::Relaxed);
-    if let Some(c) = child {
+    if let Some(mut c) = child {
         #[cfg(target_os = "windows")]
         {
             kill_process_tree(c.id());
