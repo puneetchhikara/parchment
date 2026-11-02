@@ -17,6 +17,8 @@ dist-ssr
 *.exe
 /Parchment
 /Parchment.app/
+*.iconset/
+scripts/temp_ico/
 *.o
 *.obj
 *.pdb

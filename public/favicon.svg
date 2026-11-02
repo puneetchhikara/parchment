@@ -1,13 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="p_bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fdfbf7" />
-      <stop offset="100%" stop-color="#f1ecdf" />
+    <!-- Card Drop Shadow -->
+    <filter id="card_shadow" x="-15%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#2a2216" flood-opacity="0.18" />
+      <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#2a2216" flood-opacity="0.10" />
+    </filter>
+
+    <!-- Folded Corner Flap Shadow -->
+    <filter id="fold_shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="-3" dy="-3" stdDeviation="6" flood-color="#2a2216" flood-opacity="0.22" />
+    </filter>
+
+    <!-- Parchment Paper Gradients -->
+    <linearGradient id="parchment_sheet_bg" x1="0%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#fffefc" />
+      <stop offset="55%" stop-color="#fdfbf7" />
+      <stop offset="100%" stop-color="#f3ede0" />
+    </linearGradient>
+
+    <linearGradient id="parchment_fold_bg" x1="100%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#eae2d2" />
+      <stop offset="50%" stop-color="#dfd5bf" />
+      <stop offset="100%" stop-color="#cdbe9f" />
+    </linearGradient>
+
+    <!-- Bookmark "P" Logo Gradients (Parchment Red #d22600 & Orange #f25b2a) -->
+    <linearGradient id="bookmark_ribbon_grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f25b2a" />
+      <stop offset="100%" stop-color="#d22600" />
+    </linearGradient>
+
+    <linearGradient id="bookmark_bowl_grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f25b2a" />
+      <stop offset="100%" stop-color="#d22600" />
     </linearGradient>
   </defs>
-  <rect width="100" height="100" rx="20" fill="url(#p_bg)" stroke="#ded7c4" stroke-width="2" />
-  <!-- Folded Bookmark Ribbon Stem (Left of P) -->
-  <path d="M22 18 L44 18 L44 82 L33 73 L22 82 Z" fill="#d22600" />
+
+  <!-- Parchment Paper Card with Folded Bottom-Right Corner -->
+  <path d="M 104,38 H 408 Q 454,38 454,84 V 386 L 382,458 H 104 Q 58,458 58,412 V 84 Q 58,38 104,38 Z"
+        fill="url(#parchment_sheet_bg)"
+        stroke="#ded6c2"
+        stroke-width="2.5"
+        filter="url(#card_shadow)" />
+
+  <!-- Subtle Top/Left Paper Edge Highlight -->
+  <path d="M 104,40 H 408 Q 452,40 452,84 V 384 L 380,456 H 104 Q 60,456 60,412 V 84 Q 60,40 104,40 Z"
+        fill="none"
+        stroke="#ffffff"
+        stroke-width="1.8"
+        opacity="0.85" />
+
+  <!-- Bottom-Right Folded Corner Flap -->
+  <path d="M 382,458 L 382,396 Q 382,386 392,386 L 454,386 Z"
+        fill="url(#parchment_fold_bg)"
+        stroke="#cdbe9f"
+        stroke-width="1.5"
+        filter="url(#fold_shadow)" />
+
+  <!-- Fold Under-Shadow Line -->
+  <path d="M 382,458 L 454,386"
+        stroke="#b8aa8e"
+        stroke-width="1.5"
+        opacity="0.45" />
+
+  <!-- Bookmark Ribbon Stem (Left leg of P with iconic swallowtail cutout) -->
+  <path d="M 166,128 L 236,128 L 236,378 L 201,344 L 166,378 Z"
+        fill="url(#bookmark_ribbon_grad)" />
+
   <!-- Rounded Bowl of P -->
-  <path d="M44 18 L64 18 C77 18 86 26 86 38 C86 50 77 58 64 58 L44 58 Z" fill="#f25b2a" />
+  <path d="M 236,128 L 288,128 C 344,128 378,160 378,210 C 378,260 344,292 288,292 L 236,292 Z
+           M 236,176 L 280,176 C 306,176 326,190 326,210 C 326,230 306,244 280,244 L 236,244 Z"
+        fill="url(#bookmark_bowl_grad)"
+        fill-rule="evenodd" />
 </svg>

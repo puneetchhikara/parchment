@@ -140,8 +140,12 @@ function buildMacAppBundle() {
   fs.copyFileSync(binSrc, binDest)
   fs.chmodSync(binDest, 0o755)
 
-  // Copy icon into Resources
-  const iconSrc = path.join(rootDir, 'dist', 'parchment_icon.png')
+  // Copy icon into Resources (both .icns and .png)
+  const icnsSrc = path.join(rootDir, 'Parchment.icns')
+  const iconSrc = path.join(rootDir, 'public', 'parchment_icon.png')
+  if (fs.existsSync(icnsSrc)) {
+    fs.copyFileSync(icnsSrc, path.join(resourcesDir, 'Parchment.icns'))
+  }
   if (fs.existsSync(iconSrc)) {
     fs.copyFileSync(iconSrc, path.join(resourcesDir, 'Parchment.png'))
   }
@@ -166,7 +170,7 @@ function buildMacAppBundle() {
   <key>CFBundleExecutable</key>
   <string>Parchment</string>
   <key>CFBundleIconFile</key>
-  <string>Parchment.png</string>
+  <string>Parchment.icns</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>LSMinimumSystemVersion</key>
