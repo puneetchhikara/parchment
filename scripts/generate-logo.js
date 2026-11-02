@@ -101,6 +101,23 @@ console.log('✔ Generated new Parchment Card favicon.svg')
 const tempSvgPath = path.join(rootDir, 'temp_icon.svg')
 fs.writeFileSync(tempSvgPath, svgContent, 'utf-8')
 
+const tempHtmlPath = path.join(rootDir, 'temp_icon.html')
+const htmlWrapper = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1024px; height: 1024px; overflow: hidden; background: transparent; }
+  svg { width: 1024px; height: 1024px; display: block; }
+</style>
+</head>
+<body>
+${svgContent.replace(/width="512"\s+height="512"/, 'width="1024" height="1024"')}
+</body>
+</html>`
+fs.writeFileSync(tempHtmlPath, htmlWrapper, 'utf-8')
+
 const chromePaths = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   'google-chrome',
@@ -116,7 +133,7 @@ if (chromeBin) {
   try {
     console.log('Rendering 1024x1024 master icon from SVG...')
     execSync(
-      `"${chromeBin}" --headless=new --disable-gpu --screenshot="${master1024}" --window-size=1024,1024 --default-background-color=00000000 "file://${tempSvgPath}"`,
+      `"${chromeBin}" --headless=new --disable-gpu --screenshot="${master1024}" --window-size=1024,1024 --default-background-color=00000000 "file://${tempHtmlPath}"`,
       { stdio: 'ignore' }
     )
   } catch (e) {
@@ -204,5 +221,8 @@ if (chromeBin) {
 
 if (fs.existsSync(tempSvgPath)) {
   fs.unlinkSync(tempSvgPath)
+}
+if (fs.existsSync(tempHtmlPath)) {
+  fs.unlinkSync(tempHtmlPath)
 }
 console.log('✔ Icon generation complete!')
