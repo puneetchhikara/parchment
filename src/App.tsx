@@ -252,7 +252,7 @@ export function App() {
 
   // Camera options supporting 8x-16x deeper zoom out for massive boards
   const cameraOptions = useMemo(() => ({
-    wheelBehavior: 'zoom' as const,
+    wheelBehavior: (isMacPlatform() ? 'pan' : 'zoom') as any,
     zoomSpeed: 1,
     zoomSteps: [0.003125, 0.00625, 0.0125, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 20],
   }), [])
@@ -454,7 +454,7 @@ export function App() {
       colorScheme: resolvedTheme === 'dark' ? 'dark' : 'light',
     })
     ed.setCameraOptions({
-      wheelBehavior: 'zoom',
+      wheelBehavior: isMacPlatform() ? 'pan' : 'zoom',
       zoomSpeed: 1,
       zoomSteps: [0.003125, 0.00625, 0.0125, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 20],
     })
@@ -1305,9 +1305,32 @@ export function App() {
         return
       }
 
-      // 2. macOS Trackpad two-finger 2D pan when horizontal delta is present
-      if (isMac && Math.abs(e.deltaX) > 0 && !e.metaKey && !e.shiftKey) {
+      // 2. Cmd + Scroll or Alt + Scroll (Zoom around cursor on macOS)
+      if (e.metaKey || e.altKey) {
         e.preventDefault()
+        if (!editor.getInstanceState().isFocused) {
+          editor.focus()
+        }
+        const isMacInverted = localStorage.getItem('parchment_invert_zoom') === 'true'
+        const isZoomIn = isMacInverted ? e.deltaY < 0 : e.deltaY < 0
+        const zoomDelta = isZoomIn ? 1.15 : 0.87
+        const currentZoom = editor.getZoomLevel()
+        const newZoom = Math.min(Math.max(currentZoom * zoomDelta, 0.003125), 20.0)
+        const screenPt = { x: e.clientX, y: e.clientY }
+        const { x: cx, y: cy, z: cz } = editor.getCamera()
+        const newCameraX = cx + screenPt.x / newZoom - screenPt.x / cz
+        const newCameraY = cy + screenPt.y / newZoom - screenPt.y / cz
+        editor.setCamera({ x: newCameraX, y: newCameraY, z: newZoom })
+        return
+      }
+
+      // 3. Two-finger scroll around canvas in 2D (pan smoothly in all directions)
+      // On macOS trackpad (or any pixel-mode touchpad), two fingers pan the canvas in 2D
+      if (isMac || e.deltaMode === 0 || Math.abs(e.deltaX) > 0) {
+        e.preventDefault()
+        if (!editor.getInstanceState().isFocused) {
+          editor.focus()
+        }
         const { x: cx, y: cy, z: cz } = editor.getCamera()
         editor.setCamera({
           x: cx - e.deltaX / cz,
@@ -1317,7 +1340,7 @@ export function App() {
         return
       }
 
-      // 3. Standard mouse wheel zoom around cursor
+      // 4. Standard mouse wheel zoom around cursor (for discrete notched external mice on Windows)
       if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault()
 

@@ -2324,20 +2324,28 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
 
                 {/* Lightened New Board Action Card on the right */}
                 {navTab !== 'starred' && !searchQuery.trim() && (
-                  <button
-                    type="button"
-                    className="new-board-action-card"
-                    onClick={() => onCreateBlankBoard(navTab === 'folder' ? activeFolder : (folders[0] || 'Personal'))}
-                    title={navTab === 'folder' ? `Create blank board in ${activeFolder}` : `Create blank board`}
-                    aria-label="Create blank board"
-                  >
-                    <div className="new-board-action-inner">
-                      <div className="new-board-action-icon-wrap">
-                        <Plus size={26} strokeWidth={2} className="new-board-action-plus" />
+                  <>
+                    <button
+                      type="button"
+                      className="new-board-action-card"
+                      onClick={() => onCreateBlankBoard(navTab === 'folder' ? activeFolder : (folders[0] || 'Personal'))}
+                      title={navTab === 'folder' ? `Create blank board in ${activeFolder}` : `Create blank board`}
+                      aria-label="Create blank board"
+                    >
+                      <div className="new-board-action-inner">
+                        <div className="new-board-action-icon-wrap">
+                          <Plus size={26} strokeWidth={2} className="new-board-action-plus" />
+                        </div>
+                        <span className="new-board-action-text">Blank board</span>
                       </div>
-                      <span className="new-board-action-text">Blank board</span>
-                    </div>
-                  </button>
+                    </button>
+                    {displayBoards.length === 0 && (
+                      <div className="clean-install-welcome-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '16px 20px', color: 'var(--ink-mute, #71717a)', fontSize: '13px', lineHeight: '1.5' }}>
+                        <span style={{ fontWeight: 600, color: 'var(--ink-primary, #18181b)', marginBottom: '4px' }}>Clean workspace ready</span>
+                        <span>Click &ldquo;Blank board&rdquo; to start creating, or connect Google Drive in Settings (⌘,) to sync your boards from other devices.</span>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             ) : (

@@ -22,6 +22,7 @@ import {
   Trash2,
   Cloud,
   RefreshCw,
+  FolderUp,
 } from 'lucide-react'
 import {
   getThemeMode,
@@ -43,6 +44,7 @@ import {
   executeDriveSync,
   simulateOtherDeviceUpdate,
   initiateGoogleOAuth,
+  unpackSeedBoardsLocally,
   type DriveSyncSettings,
 } from '../utils/driveSyncManager'
 
@@ -231,6 +233,30 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
     simulateOtherDeviceUpdate('MacBook Pro')
     setDriveSyncStatus('Simulated remote update from MacBook Pro! Notice the banner on the Home screen.')
     setTimeout(() => setDriveSyncStatus(null), 5000)
+  }
+
+  const handleImportSeedBoards = async () => {
+    setIsSyncingDrive(true)
+    setDriveSyncStatus('Unpacking desktop boards from seed...')
+    try {
+      await unpackSeedBoardsLocally()
+      setDriveSyncStatus('Syncing boards to Google Drive...')
+      const res = await executeDriveSync({
+        direction: 'both',
+        onProgress: (msg) => setDriveSyncStatus(msg),
+      })
+      if (res.success) {
+        setDriveSyncStatus(`Desktop boards loaded and synced (${res.pulled} in, ${res.pushed} out)!`)
+        window.dispatchEvent(new CustomEvent('parchment_sync_completed'))
+      } else {
+        setDriveSyncStatus(`Loaded locally. Sync note: ${res.error}`)
+      }
+      setTimeout(() => setDriveSyncStatus(null), 5000)
+    } catch (err: any) {
+      setDriveSyncStatus(`Import error: ${err?.message || err}`)
+    } finally {
+      setIsSyncingDrive(false)
+    }
   }
 
   // Load preferences from localStorage
@@ -916,6 +942,18 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
                         >
                           {isSyncingDrive ? <Loader2 size={14} className="btn-spinner" /> : <RefreshCw size={14} />}
                           <span>Sync Now</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="settings-action-btn secondary"
+                          onClick={handleImportSeedBoards}
+                          disabled={isSyncingDrive}
+                          title="Load the 35 desktop boards from repository seed and sync them to Google Drive"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                        >
+                          <FolderUp size={14} />
+                          <span>Import Desktop Boards & Sync</span>
                         </button>
 
                         <button

@@ -173,6 +173,16 @@ export async function handleGoogleOAuthToken(token: string): Promise<DriveSyncSe
           type: 'success',
         })
       } catch {}
+
+      // Automatically load and sync boards from Google Drive upon connection
+      try {
+        executeDriveSync({ direction: 'both' }).then(() => {
+          window.dispatchEvent(new CustomEvent('parchment_sync_completed'))
+        })
+      } catch (e) {
+        console.warn('Auto-sync upon connecting Google Drive:', e)
+      }
+
       return updated
     }
   } catch (err) {
@@ -531,6 +541,109 @@ export async function initiateGoogleOAuth(options?: {
 }
 
 /**
+ * Unpack repository seed boards to local Documents/Parchment folder
+ */
+export async function unpackSeedBoardsLocally(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/sync/unpack-seed', { method: 'POST' })
+    if (res.ok) {
+      window.dispatchEvent(new CustomEvent('parchment_sync_completed'))
+      return true
+    }
+  } catch {}
+  return false
+}
+
+// Google Drive API REST helpers
+async function getOrCreateGoogleDriveFolder(token: string, folderName = 'Parchment'): Promise<string | null> {
+  try {
+    const q = `name = '${folderName}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+    const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id, name)`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    if (searchRes.ok) {
+      const data = await searchRes.json()
+      if (data.files && data.files.length > 0) {
+        return data.files[0].id
+      }
+    }
+    // Create folder if not found
+    const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        name: folderName,
+        mimeType: 'application/vnd.google-apps.folder'
+      })
+    })
+    if (createRes.ok) {
+      const created = await createRes.json()
+      return created.id
+    }
+  } catch (err) {
+    console.warn('Could not get or create Google Drive folder:', err)
+  }
+  return null
+}
+
+async function listGoogleDriveFiles(token: string, folderId: string): Promise<Array<{ id: string; name: string; modifiedTime: string }>> {
+  try {
+    const q = `'${folderId}' in parents and trashed = false`
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&pageSize=500&fields=files(id, name, modifiedTime)`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    if (res.ok) {
+      const data = await res.json()
+      return data.files || []
+    }
+  } catch (err) {
+    console.warn('Could not list Google Drive files:', err)
+  }
+  return []
+}
+
+async function uploadFileToGoogleDrive(token: string, folderId: string, name: string, content: string, existingId?: string): Promise<string | null> {
+  try {
+    const boundary = '-------314159265358979323846'
+    const metadata = {
+      name,
+      parents: existingId ? undefined : [folderId]
+    }
+    const multipart =
+      `--${boundary}\r\n` +
+      `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+      JSON.stringify(metadata) +
+      `\r\n--${boundary}\r\n` +
+      `Content-Type: application/json\r\n\r\n` +
+      content +
+      `\r\n--${boundary}--`
+
+    const url = existingId
+      ? `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=multipart`
+      : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`
+
+    const res = await fetch(url, {
+      method: existingId ? 'PATCH' : 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`
+      },
+      body: multipart
+    })
+    if (res.ok) {
+      const data = await res.json()
+      return data.id
+    }
+  } catch (err) {
+    console.warn(`Failed to upload ${name} to Google Drive:`, err)
+  }
+  return null
+}
+
+/**
  * Execute Safe Bidirectional or Inbound Sync
  */
 export async function executeDriveSync(options?: {
@@ -567,48 +680,98 @@ export async function executeDriveSync(options?: {
 
   try {
     const { boards } = await fetchSpacesAndBoards()
-    const manifest = getCachedRemoteManifest() || {
-      version: 1,
-      lastUpdated: new Date().toISOString(),
-      updatedByDeviceId: settings.deviceId,
-      updatedByDeviceName: settings.deviceName,
-      boards: {},
-    }
+    const isRealToken = Boolean(settings.accessToken && !settings.accessToken.startsWith('token_'))
 
-    // 1. Inbound Pull (with mandatory pre-sync safety snapshot)
-    if (direction === 'both' || direction === 'pull') {
-      for (const remoteEntry of Object.values(manifest.boards)) {
-        if (manifest.updatedByDeviceId === settings.deviceId) continue // Skip our own pushes
+    if (isRealToken) {
+      options?.onProgress?.('Connecting to Google Drive /Parchment folder...')
+      const folderId = await getOrCreateGoogleDriveFolder(settings.accessToken!, settings.targetFolderName || 'Parchment')
+      if (folderId) {
+        saveDriveSyncSettings({ targetFolderId: folderId })
+        const driveFiles = await listGoogleDriveFiles(settings.accessToken!, folderId)
 
-        // Take pre-sync snapshot
-        options?.onProgress?.(`Archiving safety snapshot for ${remoteEntry.title}...`)
-        await createPreSyncBackup(remoteEntry.space, remoteEntry.title)
-
-        pulled++
-      }
-    }
-
-    // 2. Outbound Push: Index local boards into manifest
-    if (direction === 'both' || direction === 'push') {
-      options?.onProgress?.('Uploading board state...')
-      for (const b of boards) {
-        const key = `${b.space}:${b.title}`
-        manifest.boards[key] = {
-          space: b.space,
-          title: b.title,
-          updatedAt: b.updatedAt,
-          hash: 'hash_' + Date.now().toString(36),
-          size: 50000,
+        // 1. Inbound Pull from Google Drive
+        if (direction === 'both' || direction === 'pull') {
+          for (const df of driveFiles) {
+            if (df.name.endsWith('.parchment')) {
+              options?.onProgress?.(`Downloading ${df.name}...`)
+              try {
+                const dlRes = await fetch(`https://www.googleapis.com/drive/v3/files/${df.id}?alt=media`, {
+                  headers: { Authorization: `Bearer ${settings.accessToken}` }
+                })
+                if (dlRes.ok) {
+                  const contentText = await dlRes.text()
+                  await fetch('/api/boards/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: contentText,
+                  })
+                  pulled++
+                }
+              } catch (e) {
+                console.warn(`Error pulling ${df.name}:`, e)
+              }
+            }
+          }
         }
-        pushed++
-      }
-    }
 
-    // 3. Finalize manifest
-    manifest.lastUpdated = new Date().toISOString()
-    manifest.updatedByDeviceId = settings.deviceId
-    manifest.updatedByDeviceName = settings.deviceName
-    saveCachedRemoteManifest(manifest)
+        // 2. Outbound Push to Google Drive
+        if (direction === 'both' || direction === 'push') {
+          for (const b of boards) {
+            const fileName = `${b.title}.parchment`
+            const existingDf = driveFiles.find(f => f.name === fileName)
+            options?.onProgress?.(`Uploading ${b.title}...`)
+            try {
+              const bRes = await fetch(`/api/boards/load?space=${encodeURIComponent(b.space)}&title=${encodeURIComponent(b.title)}`)
+              if (bRes.ok) {
+                const bContent = await bRes.text()
+                await uploadFileToGoogleDrive(settings.accessToken!, folderId, fileName, bContent, existingDf?.id)
+                pushed++
+              }
+            } catch (e) {
+              console.warn(`Error pushing ${b.title}:`, e)
+            }
+          }
+        }
+      }
+    } else {
+      // Offline / Simulated Test Sync
+      const manifest = getCachedRemoteManifest() || {
+        version: 1,
+        lastUpdated: new Date().toISOString(),
+        updatedByDeviceId: settings.deviceId,
+        updatedByDeviceName: settings.deviceName,
+        boards: {},
+      }
+
+      if (direction === 'both' || direction === 'pull') {
+        for (const remoteEntry of Object.values(manifest.boards)) {
+          if (manifest.updatedByDeviceId === settings.deviceId) continue
+          options?.onProgress?.(`Archiving safety snapshot for ${remoteEntry.title}...`)
+          await createPreSyncBackup(remoteEntry.space, remoteEntry.title)
+          pulled++
+        }
+      }
+
+      if (direction === 'both' || direction === 'push') {
+        options?.onProgress?.('Uploading board state...')
+        for (const b of boards) {
+          const key = `${b.space}:${b.title}`
+          manifest.boards[key] = {
+            space: b.space,
+            title: b.title,
+            updatedAt: b.updatedAt,
+            hash: 'hash_' + Date.now().toString(36),
+            size: 50000,
+          }
+          pushed++
+        }
+      }
+
+      manifest.lastUpdated = new Date().toISOString()
+      manifest.updatedByDeviceId = settings.deviceId
+      manifest.updatedByDeviceName = settings.deviceName
+      saveCachedRemoteManifest(manifest)
+    }
 
     const nowIso = new Date().toISOString()
     saveDriveSyncSettings({ lastSyncedAt: nowIso })
@@ -622,7 +785,6 @@ export async function executeDriveSync(options?: {
       detail: { text: `Google Drive sync complete (${pulled} in, ${pushed} out)`, icon: '☁' }
     }))
 
-    // Add persistent sync record
     try {
       const notifModule = await import('./notificationStore')
       notifModule.addNotification({

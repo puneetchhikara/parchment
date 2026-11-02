@@ -26,11 +26,13 @@ console.log('======================================================')
 console.log(`  PARCHMENT DESKTOP BUILDER (${process.platform})`)
 console.log('======================================================')
 
-// 1. Ensure local boards directory is seeded from boards-seed/
-try {
-  unpackSeedToBoards()
-} catch (err) {
-  console.warn('Note: Could not unpack seed boards:', err.message)
+// 1. Only unpack seed boards if explicitly requested via --seed
+if (process.argv.includes('--seed')) {
+  try {
+    unpackSeedToBoards()
+  } catch (err) {
+    console.warn('Note: Could not unpack seed boards:', err.message)
+  }
 }
 
 // 2. Build frontend bundle with Vite

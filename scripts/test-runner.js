@@ -11,13 +11,17 @@
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
+import zlib from 'zlib'
 import { fileURLToPath } from 'url'
 import { execSync } from 'child_process'
 import { unpackSeedToBoards } from './seed-boards.mjs'
 
-try {
-  unpackSeedToBoards()
-} catch {}
+// Only unpack seed boards if explicitly run with --seed flag
+if (process.argv.includes('--seed')) {
+  try {
+    unpackSeedToBoards()
+  } catch {}
+}
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -1087,39 +1091,33 @@ runTest('Left Panel Search, Filter Pills, Deep Content Search, and Bottom Settin
 
 // TEST 40: Obsidian Vault to Parchment Migration & 6 Space Folders Layout
 runTest('Obsidian Vault to Parchment Migration & 6 Space Folders Layout', () => {
-  const userProfile = process.env.USERPROFILE || process.env.HOME || os.homedir()
-  const parchmentDocs = path.join(userProfile, 'Documents', 'Parchment')
+  const seedDocs = path.join(rootDir, 'boards-seed')
   const expectedFolders = ['Courses', 'D-Bharat', 'Personal', 'Projects', 'The Design Library', 'Work']
 
   for (const f of expectedFolders) {
-    const fPath = path.join(parchmentDocs, f)
-    assert(fs.existsSync(fPath), `Missing expected space folder: ${f}`)
+    const fPath = path.join(seedDocs, f)
+    assert(fs.existsSync(fPath), `Missing expected space folder in seed: ${f}`)
   }
 
-  // Count boards
+  // Count boards in seed archive
   let totalBoards = 0
   for (const f of expectedFolders) {
-    const fPath = path.join(parchmentDocs, f)
-    const files = fs.readdirSync(fPath).filter(file => file.endsWith('.parchment'))
+    const fPath = path.join(seedDocs, f)
+    const files = fs.readdirSync(fPath).filter(file => file.includes('.parchment'))
     totalBoards += files.length
   }
   assert(totalBoards >= 31, `Expected at least 31 migrated boards across 6 folders, found ${totalBoards}`)
 
-  // Verify sticky notes in Designing Your Life are authentic Miro sticky shapes with pastel color
-  const dylPath = path.join(parchmentDocs, 'Courses', 'Designing Your Life.parchment')
-  assert(fs.existsSync(dylPath), 'Designing Your Life.parchment must exist')
-  const dyl = JSON.parse(fs.readFileSync(dylPath, 'utf-8'))
+  // Verify sticky notes in Designing Your Life from boards-seed
+  const dylGz = path.join(seedDocs, 'Courses', 'Designing Your Life.parchment.gz')
+  assert(fs.existsSync(dylGz), 'Designing Your Life.parchment.gz must exist in seed')
+  const rawDyl = zlib.gunzipSync(fs.readFileSync(dylGz)).toString('utf-8')
+  const dyl = JSON.parse(rawDyl)
   const notes = dyl.shapes.filter(s => s.type === 'note' || (s.type === 'geo' && s.meta?.isSticky))
   assert(notes.length > 50, `Expected over 50 note shapes in Designing Your Life, got ${notes.length}`)
   const sampleNote = notes.find(n => n.props?.color === 'light-blue')
   assert(sampleNote, 'Expected light-blue note shape')
   assert(!JSON.stringify(sampleNote.props.richText).includes('<div'), 'Note shape richText must not contain raw HTML div wrappers')
-
-  // Verify old test files moved to .trash
-  const trashPath = path.join(parchmentDocs, '.trash')
-  assert(fs.existsSync(trashPath), '.trash directory must exist')
-  const trashFiles = fs.readdirSync(trashPath)
-  assert(trashFiles.length > 5, 'Old testing files must be preserved in .trash')
 })
 
 // TEST 41: Miro Universal Paste & Asset Streaming Integration

@@ -85,7 +85,7 @@ const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png")
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
 const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-BqdCK7R0.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-DaqaVOVc.js");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-Cl1OZncp.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -1419,6 +1419,37 @@ fn handle_client(
             synced_count,
             serde_json_string(&icloud_root.to_string_lossy())
         );
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            resp_body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(resp_body.as_bytes());
+        let _ = stream.flush();
+        return;
+    }
+
+    // 4h. API: Unpack Seed Boards (POST /api/sync/unpack-seed)
+    if request_path.starts_with("/api/sync/unpack-seed") && request_method == "POST" {
+        let node_cmds = ["node", "/opt/homebrew/bin/node", "/usr/local/bin/node"];
+        let mut executed = false;
+        let script_candidates = [
+            PathBuf::from("scripts").join("seed-boards.mjs"),
+            get_user_home_dir().join("Projects").join("parchment").join("scripts").join("seed-boards.mjs"),
+        ];
+        for script in &script_candidates {
+            if script.exists() {
+                for node_cmd in &node_cmds {
+                    if let Ok(mut child) = Command::new(node_cmd).arg(script).spawn() {
+                        let _ = child.wait();
+                        executed = true;
+                        break;
+                    }
+                }
+                if executed { break; }
+            }
+        }
+        let resp_body = format!(r#"{{"success":{}}}"#, executed);
         let header = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
             resp_body.len()
