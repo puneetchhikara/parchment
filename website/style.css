@@ -3014,3 +3014,40 @@ body::before {
   }
 }
 
+/* UI Screenshot Embeds for Real Product Showcase */
+.mockup-canvas-img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 0 0 16px 16px;
+}
+
+.pillar-screenshot {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 14px rgba(26, 24, 21, 0.06);
+  margin-top: 18px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pillar-card:hover .pillar-screenshot {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(26, 24, 21, 0.1);
+}
+
+.sync-screenshot-box {
+  margin-top: 28px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+.sync-screenshot-box img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+

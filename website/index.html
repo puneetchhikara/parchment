@@ -105,71 +105,27 @@
           </div>
           <div class="mockup-board-title">
             <img src="./assets/parchment_icon.png" width="20" height="20" style="object-fit: contain;" alt="icon" />
-            <span>Distributed System Topology v4</span>
-            <span class="mockup-board-tag">PERSONAL</span>
+            <span>Customer Journey Map — End-to-End Experience</span>
+            <span class="mockup-board-tag">LIVE CANVAS</span>
           </div>
           <div class="mockup-actions">
             <button class="mockup-btn mockup-zoom-out" title="Zoom Out">−</button>
             <button class="mockup-btn mockup-zoom-in" title="Zoom In">+</button>
-            <span class="pill-badge" style="padding: 2px 8px; font-size: 0.65rem;">SAVED 0ms</span>
+            <span class="pill-badge" style="padding: 2px 8px; font-size: 0.65rem; background: #ecfdf5; color: #047857;">LOCAL 0ms</span>
           </div>
         </div>
 
-        <!-- Canvas Area with Draggable Cards -->
-        <div class="mockup-canvas-area">
-          <!-- Floating Mockup Toolbar -->
-          <div class="mockup-toolbar">
-            <div class="toolbar-mock-tool active" title="Select Tool">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 3 7 18 3-7 7-3L3 3z"/></svg>
-            </div>
-            <div class="toolbar-mock-tool" title="Sticky Note">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-            </div>
-            <div class="toolbar-mock-tool" title="Shapes">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>
-            </div>
-            <div class="toolbar-mock-tool" title="Connector">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><line x1="8" y1="5" x2="16" y2="19"/></svg>
-            </div>
-          </div>
+        <!-- Canvas Area with Real Product Screenshot & Interactive Controls -->
+        <div class="mockup-canvas-area" style="position: relative;">
+          <img src="./assets/screenshot-canvas.png" alt="Parchment Real Canvas with Customer Journey Map" class="mockup-canvas-img" />
 
-          <!-- Interactive Node 1: Card -->
-          <div class="canvas-node node-card" style="left: 100px; top: 60px;">
-            <div class="node-card-title">Local-First Storage Engine</div>
-            <div class="node-card-body">
-              All boards are human-readable JSON files saved locally in <code>~/Documents/Parchment</code>. Version with Git or backup with Time Machine.
-            </div>
-            <div style="margin-top: 12px; display: flex; gap: 6px;">
-              <span class="pill-badge" style="font-size: 0.65rem; background: #f1f5f9;">LOCAL JSON</span>
-              <span class="pill-badge" style="font-size: 0.65rem; background: #ecfdf5; color: #047857;">ZERO LOCK-IN</span>
-            </div>
-          </div>
-
-          <!-- Interactive Node 2: Sticky Note Yellow -->
-          <div class="canvas-node node-sticky" style="left: 440px; top: 90px;">
-            <div style="font-family: var(--font-serif); font-size: 0.95rem; font-weight: 600; margin-bottom: 4px;">Parchment Principle</div>
-            Never put a network call between your hand and pixel render. Software for thinking must feel as direct as ink on paper.
-          </div>
-
-          <!-- Interactive Node 3: Sticky Note Blue -->
-          <div class="canvas-node node-sticky blue" style="left: 710px; top: 50px;">
-            <div style="font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600; margin-bottom: 4px;">GOOGLE DRIVE SYNC</div>
-            Multi-device sync directly between laptop and desktop via your personal Google Drive. We never operate intermediary servers.
-          </div>
-
-          <!-- Floating Mockup Zoom Bar -->
-          <div class="mockup-zoombar">
-            <span>ZOOM</span>
-            <button class="zoom-pill-interactive" title="Click to cycle zoom">100%</button>
-          </div>
-
-          <!-- Deep Lakhani Quick Capture Floating Pill (Image 1) -->
+          <!-- Deep Lakhani Quick Capture Floating Pill (Interactive ⌘J) -->
           <div class="dl-quick-capture-pill" id="dlQuickCaptureTrigger" title="Click to quick capture (⌘J)">
-            <span>Capture</span>
+            <span>Quick Capture</span>
             <span class="dl-kbd">⌘ J</span>
           </div>
 
-          <!-- Deep Lakhani Quick Capture Modal (Image 3) -->
+          <!-- Deep Lakhani Quick Capture Modal -->
           <div class="dl-quick-capture-modal" id="dlQuickCaptureModal">
             <div class="dl-modal-header">
               <div class="dl-select-label" id="dlLabelSelect">
@@ -410,6 +366,7 @@
               <span class="pillar-visual-tag">0% (Pure Solo Flow)</span>
             </div>
           </div>
+          <img src="./assets/screenshot-dashboard.png" alt="Parchment Clean Personal Dashboard" class="pillar-screenshot" />
         </div>
 
         <!-- Pillar 2: Offline-First Data Sovereignty -->
@@ -432,6 +389,13 @@
               <span>TELEMETRY / TRACKING</span>
               <span class="pillar-visual-tag">100% Air-Gapped</span>
             </div>
+          </div>
+          <div style="margin-top: 18px; padding: 14px 16px; background: #faf8f5; border: 1px solid var(--line); border-radius: 10px; font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-soft); line-height: 1.6;">
+            <div style="color: var(--terracotta); font-weight: 700; margin-bottom: 4px;">// Standard Unix Directory Structure</div>
+            <div>~/Documents/Parchment/</div>
+            <div>├── Customer Journey Map.parchment</div>
+            <div>├── System Topology v4.parchment</div>
+            <div>└── .backups/ (Automated 30-Day Snapshots)</div>
           </div>
         </div>
 
@@ -456,6 +420,7 @@
               <span class="pillar-visual-tag">Zero (Direct Peer Sync)</span>
             </div>
           </div>
+          <img src="./assets/screenshot-sync.png" alt="Parchment Google Drive and iCloud Sync" class="pillar-screenshot" />
         </div>
       </div>
     </section>
@@ -720,6 +685,9 @@
               <span class="device-status">Synced</span>
             </div>
           </div>
+          <div class="sync-screenshot-box">
+            <img src="./assets/screenshot-sync.png" alt="Google Drive and iCloud Sync in Parchment" />
+          </div>
         </div>
 
         <div class="sync-bento-card">
@@ -764,6 +732,11 @@
         <p class="section-desc">
           Jump straight into synthesis, strategy, and rapid ideation. 28 production-grade frameworks designed by senior product thinkers, completely offline.
         </p>
+      </div>
+
+      <!-- Real App Template Modal Showcase -->
+      <div style="max-width: 980px; margin: 0 auto 44px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(26,24,21,0.08);">
+        <img src="./assets/screenshot-templates.png" alt="Parchment Template Library for Designers and Thinkers" style="width: 100%; height: auto; display: block;" />
       </div>
 
       <!-- Category Filter Pills with Deep Lakhani Sliding Capsule -->
