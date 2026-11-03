@@ -179,6 +179,16 @@ function buildMacAppBundle() {
 </plist>
 `
   fs.writeFileSync(path.join(contentsDir, 'Info.plist'), infoPlist, 'utf-8')
+
+  // Code-sign the entire app bundle (ad-hoc) and seal all resources & Info.plist
+  try {
+    execSync('xattr -cr "Parchment.app"', { cwd: rootDir, stdio: 'ignore' })
+    execSync('codesign --force --deep --sign - "Parchment.app"', { cwd: rootDir, stdio: 'inherit' })
+    console.log('  ✔ Code-signed bundle and sealed resources: Parchment.app')
+  } catch (err) {
+    console.warn('  (Note: codesign warning:', err?.message || err, ')')
+  }
+
   console.log('  ✔ Built macOS Application Bundle: ./Parchment.app')
   console.log('  → Run `open Parchment.app` or drag `Parchment.app` to /Applications!')
 }

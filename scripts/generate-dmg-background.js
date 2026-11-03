@@ -8,7 +8,7 @@ const __dirname = path.dirname(__filename)
 const rootDir = path.resolve(__dirname, '..')
 
 const width = 680
-const height = 450
+const height = 480
 
 const htmlContent = `<!DOCTYPE html>
 <html>
@@ -33,9 +33,9 @@ const htmlContent = `<!DOCTYPE html>
 
   .border-frame {
     position: absolute;
-    inset: 14px;
+    inset: 16px;
     border: 1.5px solid #dfd8c8;
-    border-radius: 16px;
+    border-radius: 18px;
     pointer-events: none;
   }
 
@@ -43,7 +43,7 @@ const htmlContent = `<!DOCTYPE html>
   .arrow-container {
     position: absolute;
     left: 260px;
-    top: 155px;
+    top: 170px;
     width: 160px;
     display: flex;
     flex-direction: column;
@@ -69,10 +69,10 @@ const htmlContent = `<!DOCTYPE html>
     white-space: nowrap;
   }
 
-  /* Footer branding - high enough from bottom to avoid any OS window clipping */
+  /* Footer branding - comfortably positioned with 48px bottom clearance to prevent any window clipping */
   .footer {
     position: absolute;
-    bottom: 34px;
+    bottom: 48px;
     left: 0;
     right: 0;
     text-align: center;
@@ -112,9 +112,10 @@ fs.writeFileSync(tempHtml, htmlContent, 'utf-8')
 
 const chromeBin = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 execSync(
-  `"${chromeBin}" --headless --disable-gpu --window-size=${width},${height} --screenshot="${outPng}" "file://${tempHtml}"`,
+  `"${chromeBin}" --headless --disable-gpu --force-device-scale-factor=1 --window-size=${width},${height} --screenshot="${outPng}" "file://${tempHtml}"`,
   { stdio: 'inherit' }
 )
 
 fs.unlinkSync(tempHtml)
-console.log('✔ Generated updated themed DMG background (680x450):', outPng)
+console.log(`✔ Generated updated themed DMG background (${width}x${height}):`, outPng)
+

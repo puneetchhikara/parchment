@@ -48,31 +48,37 @@ const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512
     </linearGradient>
   </defs>
 
-  <!-- Parchment Paper Card matching Apple macOS Squircle Grid (50..462, radius ~92px) -->
-  <path d="M 140,50 
-           H 372 
-           C 424,50 462,88 462,140 
+  <!-- Parchment Paper Card matching Apple macOS Squircle Grid (continuous curvature superellipse) -->
+  <path d="M 142.5,50 
+           H 369.5 
+           C 401.5,50 423.5,54 440,70.5 
+           C 458,88.5 462,110.5 462,142.5 
            V 360 
            L 360,462 
-           H 140 
-           C 88,462 50,424 50,372 
-           V 140 
-           C 50,88 88,50 140,50 Z"
+           H 142.5 
+           C 110.5,462 88.5,458 70.5,440 
+           C 54,423.5 50,401.5 50,369.5 
+           V 142.5 
+           C 50,110.5 54,88.5 70.5,70.5 
+           C 88.5,54 110.5,50 142.5,50 Z"
         fill="url(#parchment_sheet_bg)"
         stroke="#ded6c2"
         stroke-width="2.5"
         filter="url(#card_shadow)" />
 
   <!-- Subtle Top/Left Paper Edge Highlight -->
-  <path d="M 140,52 
-           H 372 
-           C 422,52 460,90 460,140 
+  <path d="M 142.5,52 
+           H 368.5 
+           C 400.5,52 422,56 438,72 
+           C 456,90 460,111.5 460,142.5 
            V 358 
            L 358,460 
-           H 140 
-           C 90,460 52,422 52,372 
-           V 140 
-           C 52,90 90,52 140,52 Z"
+           H 142.5 
+           C 111.5,460 90,456 72,438 
+           C 56,422 52,400.5 52,368.5 
+           V 142.5 
+           C 52,111.5 56,90 72,72 
+           C 90,56 111.5,52 142.5,52 Z"
         fill="none"
         stroke="#ffffff"
         stroke-width="1.8"
@@ -149,7 +155,7 @@ if (chromeBin) {
   try {
     console.log('Rendering 1024x1024 master icon from SVG...')
     execSync(
-      `"${chromeBin}" --headless=new --disable-gpu --screenshot="${master1024}" --window-size=1024,1024 --default-background-color=00000000 "file://${tempHtmlPath}"`,
+      `"${chromeBin}" --headless=new --disable-gpu --force-device-scale-factor=1 --screenshot="${master1024}" --window-size=1024,1024 --default-background-color=00000000 "file://${tempHtmlPath}"`,
       { stdio: 'ignore' }
     )
   } catch (e) {
