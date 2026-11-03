@@ -23,6 +23,11 @@
         window.addEventListener('gesturestart', function(e) { e.preventDefault(); }, { passive: false, capture: true });
         window.addEventListener('gesturechange', function(e) { e.preventDefault(); }, { passive: false, capture: true });
         window.addEventListener('gestureend', function(e) { e.preventDefault(); }, { passive: false, capture: true });
+        window.addEventListener('keydown', function(e) {
+          if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+' || e.key === '-' || e.key === '_' || e.key === '0')) {
+            e.preventDefault();
+          }
+        }, { capture: true });
 
         try {
           var freshKey = 'parchment_v2_fresh_reset';

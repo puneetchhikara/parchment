@@ -84,8 +84,8 @@ const EMBEDDED_FAVICON_SVG: &[u8] = include_bytes!("dist/favicon.svg");
 const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png");
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-Bf4XwdV_.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-C50bXYrE.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-BJ8IbaDN.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-CsHAbHI1.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -287,6 +287,7 @@ fn handle_client(
     mut stream: TcpStream,
     dist_dir: &Path,
     last_active: &Arc<Mutex<Instant>>,
+    last_page_load: &Arc<Mutex<Instant>>,
     shutdown_requested: &Arc<AtomicBool>,
 ) {
     stream.set_nonblocking(false).ok();
@@ -379,6 +380,12 @@ fn handle_client(
     }
     let request_method = parts[0];
     let request_path = parts[1];
+
+    if request_method == "GET" && (request_path == "/" || request_path.starts_with("/?") || request_path == "/index.html") {
+        if let Ok(mut lock) = last_page_load.lock() {
+            *lock = Instant::now();
+        }
+    }
 
     if request_path != "/health" {
         log(&format!("Request: {} {}", request_method, request_path));
@@ -2211,23 +2218,18 @@ fn main() {
             if let Ok(active_port) = content.trim().parse::<u16>() {
                 if TcpStream::connect(format!("127.0.0.1:{}", active_port)).is_ok() {
                     let query_suffix = build_board_query_from_args();
-                    if query_suffix.is_empty() {
-                        log("Active server responded. User clicked app icon, smoothly bringing existing window to front.");
-                        #[cfg(target_os = "windows")]
-                        {
-                            apply_native_window_action("focus", false);
-                        }
-                        #[cfg(target_os = "macos")]
-                        {
-                            set_titlebar_theme(false, true);
-                        }
-                        return;
-                    } else {
-                        log("Active server responded. Opening secondary window for requested board.");
-                        let app_url = format!("http://127.0.0.1:{}/{}", active_port, query_suffix);
-                        let _ = spawn_app_window(&app_url);
-                        return;
+                    log("Active server responded. Opening or bringing window to front.");
+                    let app_url = format!("http://127.0.0.1:{}/{}", active_port, query_suffix);
+                    let _ = spawn_app_window(&app_url);
+                    #[cfg(target_os = "windows")]
+                    {
+                        apply_native_window_action("focus", false);
                     }
+                    #[cfg(target_os = "macos")]
+                    {
+                        set_titlebar_theme(false, true);
+                    }
+                    return;
                 }
             }
         }
@@ -2250,10 +2252,12 @@ fn main() {
     let is_running = Arc::new(AtomicBool::new(true));
     let shutdown_requested = Arc::new(AtomicBool::new(false));
     let last_active = Arc::new(Mutex::new(Instant::now()));
+    let last_page_load = Arc::new(Mutex::new(Instant::now()));
 
     let server_dist = Arc::clone(&dist_dir);
     let server_running = Arc::clone(&is_running);
     let server_active = Arc::clone(&last_active);
+    let server_page_load = Arc::clone(&last_page_load);
     let server_shutdown = Arc::clone(&shutdown_requested);
 
     let thread_running = Arc::clone(&server_running);
@@ -2264,9 +2268,10 @@ fn main() {
                 Ok((stream, _)) => {
                     let dist = Arc::clone(&server_dist);
                     let active = Arc::clone(&server_active);
+                    let page_load = Arc::clone(&server_page_load);
                     let shutdown_req = Arc::clone(&server_shutdown);
                     thread::spawn(move || {
-                        handle_client(stream, &dist, &active, &shutdown_req);
+                        handle_client(stream, &dist, &active, &page_load, &shutdown_req);
                     });
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -2314,19 +2319,19 @@ fn main() {
             }
         }
 
-        // 3. If shutdown is pending, give 3.5 seconds to see if client reloaded or sent another request
-        if let Some(t) = pending_shutdown {
-            let active_elapsed = if let Ok(lock) = last_active.lock() {
-                lock.elapsed()
+        // 3. If shutdown is pending, give 1.5 seconds to see if an actual page load (reload) occurred
+        if let Some(shutdown_time) = pending_shutdown {
+            let page_load_time = if let Ok(lock) = last_page_load.lock() {
+                *lock
             } else {
-                Duration::from_secs(999)
+                start_time
             };
 
-            if active_elapsed < Duration::from_millis(2000) {
-                log("Client request received, cancelling pending shutdown (reload detected)");
+            if page_load_time > shutdown_time {
+                log("HTML page load detected after shutdown beacon, cancelling pending shutdown (reload detected)");
                 shutdown_requested.store(false, Ordering::Relaxed);
                 pending_shutdown = None;
-            } else if t.elapsed() > Duration::from_millis(3500) {
+            } else if shutdown_time.elapsed() > Duration::from_millis(1500) {
                 log("Window closed: confirmed shutdown after grace period");
                 break;
             }

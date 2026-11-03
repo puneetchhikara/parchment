@@ -1611,9 +1611,16 @@
         <div class="download-meta">
           MACOS 11.0+ & WINDOWS 10/11 64-BIT · SHA256 VERIFIED · PORTABLE NATIVE BINARIES
         </div>
-        <p style="margin-top: 14px; font-size: 12px; color: rgba(255, 255, 255, 0.65); max-width: 580px; margin-left: auto; margin-right: auto; line-height: 1.5;">
-          Note for macOS: Because Parchment is distributed as an independent developer app without Apple notarization, Gatekeeper may flag it on first launch. If prompted, right-click the app in Applications &rarr; Open, or run <code style="background: rgba(0,0,0,0.25); padding: 2px 6px; border-radius: 4px; font-family: monospace; color: #fff;">xattr -cr /Applications/Parchment.app</code>.
-        </p>
+        <div style="margin-top: 18px; max-width: 620px; margin-left: auto; margin-right: auto; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 12px; padding: 14px 18px; text-align: left; font-size: 13px; color: rgba(255, 255, 255, 0.85); line-height: 1.55;">
+          <div style="font-weight: 600; color: #fff; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+            First time opening on macOS?
+          </div>
+          <div style="font-size: 12px; color: rgba(255, 255, 255, 0.75);">
+            If macOS shows <em>"Apple could not verify Parchment"</em>: click <strong>Done</strong>, then open <strong>System Settings → Privacy & Security</strong> and click <strong>"Open Anyway"</strong> (under Security).<br/>
+            Or simply run in Terminal: <code style="background: rgba(0,0,0,0.35); padding: 2px 7px; border-radius: 4px; font-family: monospace; color: #7dd3fc; user-select: all;">xattr -cr /Applications/Parchment.app</code>
+          </div>
+        </div>
       </div>
     </section>
 

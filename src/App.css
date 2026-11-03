@@ -3,9 +3,24 @@
    ========================================================= */
 
 html, body {
-  touch-action: manipulation;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
+  touch-action: none !important;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+/* Ensure UI overlay elements never trigger native page gestures or zoom */
+.miro-topbar,
+.miro-left-toolbar,
+.miro-toolbox-panel,
+.tlui-floating-panel,
+.tlui-quick-actions,
+.tlui-style-panel,
+.miro-toolbox-hud,
+.miro-modal-backdrop,
+.parchment-floating-quickmenu,
+.tl-floating-panel {
+  touch-action: none !important;
 }
 
 /* Standards & WebKit minimalist scrollbars */
