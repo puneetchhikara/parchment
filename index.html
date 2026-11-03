@@ -14,6 +14,16 @@
     <title>Parchment</title>
     <script>
       (function() {
+        // Prevent browser viewport / page zoom across all touchpads, mice, and WebKit gestures
+        window.addEventListener('wheel', function(e) {
+          if (e.ctrlKey) {
+            e.preventDefault();
+          }
+        }, { passive: false, capture: true });
+        window.addEventListener('gesturestart', function(e) { e.preventDefault(); }, { passive: false, capture: true });
+        window.addEventListener('gesturechange', function(e) { e.preventDefault(); }, { passive: false, capture: true });
+        window.addEventListener('gestureend', function(e) { e.preventDefault(); }, { passive: false, capture: true });
+
         try {
           var freshKey = 'parchment_v2_fresh_reset';
           if (!localStorage.getItem(freshKey)) {

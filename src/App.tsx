@@ -1282,13 +1282,33 @@ export function App() {
   }, [editor])
 
   // Smooth wheel zoom around mouse cursor + macOS trackpad pinch-to-zoom & 2D two-finger pan
+  // Intercepts globally on window in capture phase so trackpad pinch-to-zoom NEVER zooms the browser UI
   useEffect(() => {
     if (!editor) return
+
+    // Helper to determine if target or any ancestor is a scrollable UI container (e.g. sticker library, media panel, settings modal)
+    const isScrollableUI = (target: EventTarget | null): boolean => {
+      let el = target as HTMLElement | null
+      while (el && el !== document.body && el !== document.documentElement) {
+        if (el.classList.contains('parchment-canvas-wrapper') || el.classList.contains('tl-canvas')) {
+          return false
+        }
+        const style = window.getComputedStyle(el)
+        const isScrollableY = (style.overflowY === 'auto' || style.overflowY === 'scroll') && el.scrollHeight > el.clientHeight
+        const isScrollableX = (style.overflowX === 'auto' || style.overflowX === 'scroll') && el.scrollWidth > el.clientWidth
+        if (isScrollableY || isScrollableX) {
+          return true
+        }
+        el = el.parentElement
+      }
+      return false
+    }
 
     const handleWheel = (e: WheelEvent) => {
       const isMac = isMacPlatform()
 
       // 1. Trackpad pinch-to-zoom (macOS and Windows Precision Touchpad send wheel with ctrlKey=true)
+      // ALWAYS prevent browser native page zoom everywhere (even if cursor is over floating toolbar, panels, or buttons)
       if (e.ctrlKey) {
         e.preventDefault()
         if (!editor.getInstanceState().isFocused) {
@@ -1324,8 +1344,13 @@ export function App() {
         return
       }
 
+      // If user is scrolling over a genuinely scrollable UI container (e.g. stickers, media, settings modal), let that container scroll!
+      if (isScrollableUI(e.target)) {
+        return
+      }
+
       // 3. Two-finger scroll around canvas in 2D (pan smoothly in all directions)
-      // On macOS trackpad (or any pixel-mode touchpad), two fingers pan the canvas in 2D
+      // When cursor is over canvas or non-scrollable UI elements (like format bar, tool buttons, top bar)
       if (isMac || e.deltaMode === 0 || Math.abs(e.deltaX) > 0) {
         e.preventDefault()
         if (!editor.getInstanceState().isFocused) {
@@ -1363,15 +1388,21 @@ export function App() {
       }
     }
 
-    const wrapper = document.querySelector('.parchment-canvas-wrapper')
-    if (wrapper) {
-      wrapper.addEventListener('wheel', handleWheel as any, { passive: false })
+    const preventGesture = (e: Event) => {
+      e.preventDefault()
     }
 
+    // Attach to window in CAPTURE phase so it intercepts before any UI element can let it bubble or miss it
+    window.addEventListener('wheel', handleWheel, { passive: false, capture: true })
+    window.addEventListener('gesturestart', preventGesture, { passive: false, capture: true })
+    window.addEventListener('gesturechange', preventGesture, { passive: false, capture: true })
+    window.addEventListener('gestureend', preventGesture, { passive: false, capture: true })
+
     return () => {
-      if (wrapper) {
-        wrapper.removeEventListener('wheel', handleWheel as any)
-      }
+      window.removeEventListener('wheel', handleWheel, { capture: true })
+      window.removeEventListener('gesturestart', preventGesture, { capture: true })
+      window.removeEventListener('gesturechange', preventGesture, { capture: true })
+      window.removeEventListener('gestureend', preventGesture, { capture: true })
     }
   }, [editor])
 

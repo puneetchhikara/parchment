@@ -84,8 +84,8 @@ const EMBEDDED_FAVICON_SVG: &[u8] = include_bytes!("dist/favicon.svg");
 const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png");
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-BqdCK7R0.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-DywdncCO.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-DrVJ_V6i.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-DQ6_ull5.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -2092,6 +2092,7 @@ fn spawn_app_window(app_url: &str) -> Option<std::process::Child> {
             .arg(format!("--user-data-dir={}", temp_profile.display()))
             .arg("--no-first-run")
             .arg("--no-default-browser-check")
+            .arg("--disable-pinch")
             .arg("--disable-features=Translate")
             .arg("--disable-extensions")
             .arg("--disable-background-mode")
@@ -2139,6 +2140,7 @@ fn spawn_app_window(app_url: &str) -> Option<std::process::Child> {
                 .arg(format!("--user-data-dir={}", temp_profile.display()))
                 .arg("--no-first-run")
                 .arg("--no-default-browser-check")
+                .arg("--disable-pinch")
                 .arg("--disable-features=Translate")
                 .arg("--disable-extensions")
                 .arg("--disable-background-mode")
