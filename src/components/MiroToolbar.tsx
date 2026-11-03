@@ -31,7 +31,13 @@ import {
   MoreHorizontal,
   LayoutTemplate,
   Sparkles,
+  Table as TableIcon,
+  Boxes,
+  Ruler,
+  Mic,
 } from 'lucide-react'
+import { getEnabledTools, onToolboxChange } from '../utils/toolboxStore'
+import type { ToolboxTool } from '../types/toolbox'
 
 export function MiroStickerIcon({ size = 16, className = '' }: { size?: number; className?: string }) {
   return <Sparkles size={size} strokeWidth={1.75} className={className} />
@@ -48,6 +54,9 @@ interface MiroToolbarProps {
   isDiagramShapesOpen: boolean
   onCloseSidePanels?: () => void
   onOpenTemplates?: () => void
+  onOpenToolbox?: () => void
+  activeToolboxTool?: string | null
+  onSelectToolboxTool?: (toolId: string) => void
 }
 
 const STICKY_COLORS = [
@@ -81,7 +90,21 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
   isDiagramShapesOpen,
   onCloseSidePanels,
   onOpenTemplates,
+  onOpenToolbox,
+  activeToolboxTool = null,
+  onSelectToolboxTool,
 }) => {
+  // Reactively track enabled tools from the Toolbox store
+  const [enabledTools, setEnabledTools] = useState<ToolboxTool[]>(getEnabledTools())
+
+  useEffect(() => {
+    setEnabledTools(getEnabledTools())
+    const unsub = onToolboxChange(() => {
+      setEnabledTools(getEnabledTools())
+    })
+    return unsub
+  }, [])
+
   // Reactively track the active tool from TLDraw's signals with 0ms delay
   const reactiveToolId = useValue(
     'currentToolId',
@@ -266,6 +289,35 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
   const handleFrameClick = () => {
     if (!editor) return
     setTool('frame')
+  }
+
+  // Handle inserting an interactive table on the board
+  const handleInsertTable = () => {
+    if (!editor) return
+    const center = editor.getViewportPageBounds().center
+    const id = createShapeId()
+    editor.createShapes([
+      {
+        id: id as any,
+        type: 'table',
+        x: center.x - 240,
+        y: center.y - 110,
+        props: {
+          w: 480,
+          h: 220,
+          rows: 3,
+          cols: 3,
+          data: [
+            ['Feature', 'Status', 'Notes'],
+            ['Spatial Canvas', 'Done', 'Infinite 60fps pan/zoom'],
+            ['Interactive Tables', 'Active', 'First-class core tool'],
+          ],
+        },
+      } as any,
+    ])
+    editor.select(id)
+    editor.setCurrentTool('select')
+    onCloseSidePanels?.()
   }
 
   return (
@@ -623,6 +675,15 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
         <Frame size={16} strokeWidth={1.75} />
       </button>
 
+      {/* Core Interactive Table Tool */}
+      <button
+        className="toolbar-btn"
+        title="Interactive Table - Click to add table to canvas"
+        onClick={handleInsertTable}
+      >
+        <TableIcon size={16} strokeWidth={1.75} />
+      </button>
+
       {/* Templates Library */}
       <button
         className="toolbar-btn"
@@ -636,6 +697,48 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
         }}
       >
         <LayoutTemplate size={16} strokeWidth={1.75} />
+      </button>
+
+      <div className="toolbar-divider" />
+
+      {/* Dynamic Enabled Toolbox Tools */}
+      {enabledTools.map((tool) => {
+        const isToolActive = activeToolboxTool === tool.id
+        return (
+          <button
+            key={tool.id}
+            className={`toolbar-btn ${isToolActive ? 'active' : ''}`}
+            title={`${tool.name} (${tool.badge})`}
+            onClick={() => {
+              setStickyFlyout(false)
+              setShapesFlyout(false)
+              setPenFlyout(false)
+              onSelectToolboxTool?.(isToolActive ? '' : tool.id)
+            }}
+          >
+            {tool.id === 'laser' && <Sparkles size={16} strokeWidth={1.75} />}
+            {tool.id === 'ruler' && <Ruler size={16} strokeWidth={1.75} />}
+            {tool.id === 'audio_memo' && <Mic size={16} strokeWidth={1.75} />}
+            {tool.id !== 'laser' && tool.id !== 'ruler' && tool.id !== 'audio_memo' && (
+              <Boxes size={16} strokeWidth={1.75} />
+            )}
+          </button>
+        )
+      })}
+
+      {/* Toolbox Button: Opens Toolbox Drawer/Modal */}
+      <button
+        className="toolbar-btn"
+        title="Toolbox - Add or remove workspace tools"
+        onClick={() => {
+          setStickyFlyout(false)
+          setShapesFlyout(false)
+          setPenFlyout(false)
+          onOpenToolbox?.()
+        }}
+        style={{ color: 'var(--accent-red, #c2410c)' }}
+      >
+        <Boxes size={16} strokeWidth={1.75} />
       </button>
 
       <div className="toolbar-divider" />

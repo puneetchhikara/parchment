@@ -9,6 +9,17 @@ html, body {
 }
 
 /* Standards & WebKit minimalist scrollbars */
+@keyframes toolboxScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.28) transparent;

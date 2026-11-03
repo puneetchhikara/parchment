@@ -1512,11 +1512,14 @@ export class ParchmentFrameShapeUtil extends FrameShapeUtil {
   }
 }
 
+import { ParchmentTableShapeUtil } from './ParchmentTableShapeUtil'
+
 export const parchmentCustomShapeUtils = [
   ParchmentNoteShapeUtil,
   ParchmentBookmarkShapeUtil,
   ParchmentImageShapeUtil,
   ParchmentArrowShapeUtil,
   ParchmentFrameShapeUtil,
+  ParchmentTableShapeUtil,
 ]
 

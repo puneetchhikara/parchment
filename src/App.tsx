@@ -20,6 +20,10 @@ import { AppSettingsModal } from './components/AppSettingsModal'
 import { MiroTimer } from './components/MiroTimer'
 import { TemplatePickerModal } from './components/TemplatePickerModal'
 import { NotificationCenterModal } from './components/NotificationCenterModal'
+import { ToolboxModal } from './components/ToolboxModal'
+import { LaserPointerOverlay } from './components/LaserPointerOverlay'
+import { MeasureCalipersOverlay } from './components/MeasureCalipersOverlay'
+import { AudioMemoRecorderOverlay } from './components/AudioMemoRecorderOverlay'
 import { DESIGNER_TEMPLATES } from './utils/designerTemplates'
 import {
   saveBoardToLocalStorage,
@@ -127,6 +131,9 @@ export function App() {
   const [isTimerRunning, setIsTimerRunning] = useState(false)
   const [timerRemainingSeconds, setTimerRemainingSeconds] = useState(300)
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
+  const [isToolboxOpen, setIsToolboxOpen] = useState(false)
+  const [activeToolboxTool, setActiveToolboxTool] = useState<string | null>(null)
+  const [isAudioMemoOpen, setIsAudioMemoOpen] = useState(false)
 
   // Save debounce timer ref
   const saveTimerRef = useRef<number | null>(null)
@@ -2693,6 +2700,14 @@ export function App() {
               setIsStickersOpen(false)
               setIsDiagramShapesOpen(false)
             }}
+            onOpenToolbox={() => setIsToolboxOpen(true)}
+            activeToolboxTool={activeToolboxTool}
+            onSelectToolboxTool={(id) => {
+              setActiveToolboxTool(id || null)
+              if (id === 'audio_memo') {
+                setIsAudioMemoOpen(true)
+              }
+            }}
           />
 
           {/* Photos & GIFs Panel */}
@@ -2768,6 +2783,40 @@ export function App() {
       <NotificationCenterModal
         isOpen={isNotificationsOpen}
         onClose={() => setIsNotificationsOpen(false)}
+      />
+
+      {/* Laser Pointer Presentation Overlay */}
+      <LaserPointerOverlay editor={editor} isActive={activeToolboxTool === 'laser'} />
+
+      {/* Measure & Calipers Overlay */}
+      <MeasureCalipersOverlay
+        editor={editor}
+        isActive={activeToolboxTool === 'ruler'}
+        onDeactivate={() => setActiveToolboxTool(null)}
+      />
+
+      {/* Audio Voice Memo Recorder Modal */}
+      <AudioMemoRecorderOverlay
+        editor={editor}
+        isOpen={isAudioMemoOpen}
+        onClose={() => {
+          setIsAudioMemoOpen(false)
+          if (activeToolboxTool === 'audio_memo') {
+            setActiveToolboxTool(null)
+          }
+        }}
+      />
+
+      {/* Toolbox Modal (Local App Store) */}
+      <ToolboxModal
+        isOpen={isToolboxOpen}
+        onClose={() => setIsToolboxOpen(false)}
+        onSelectTool={(id) => {
+          setActiveToolboxTool(id)
+          if (id === 'audio_memo') {
+            setIsAudioMemoOpen(true)
+          }
+        }}
       />
 
       {/* Bottom Center Toast Feedback for Copy, Canvas, Save and Sync Actions */}
