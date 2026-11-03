@@ -947,7 +947,11 @@ export function App() {
         return
       }
 
-      await handleMiroUniversalPaste(e, editor)
+      try {
+        await handleMiroUniversalPaste(e, editor)
+      } catch (err) {
+        console.error('Failed to handle clipboard paste:', err)
+      }
     }
 
     // Smart Copy: Intercept Ctrl+C to write PNG binaries for images, clean text links for URLs,
@@ -983,10 +987,10 @@ export function App() {
     }
 
     window.addEventListener('copy', handleCopy, { capture: true })
-    window.addEventListener('paste', handlePaste)
+    window.addEventListener('paste', handlePaste, { capture: true })
     return () => {
       window.removeEventListener('copy', handleCopy, { capture: true })
-      window.removeEventListener('paste', handlePaste)
+      window.removeEventListener('paste', handlePaste, { capture: true })
     }
   }, [editor])
 

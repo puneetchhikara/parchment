@@ -34,76 +34,74 @@ export async function createParchmentImageShape(
 ): Promise<{ assetId: string; shapeId: TLShapeId } | null> {
   const c = center || editor.getViewportPageBounds().center
 
-  // Resolve image dimensions with fallback timeout (never abort on CDN CORS)
-  const { w, h } = await new Promise<{ w: number; h: number }>((resolve) => {
-    if (options?.overrideW && options?.overrideH) {
-      return resolve({ w: options.overrideW, h: options.overrideH })
-    }
-
-    const img = new Image()
-    let resolved = false
-
-    const finish = (width: number, height: number) => {
-      if (resolved) return
-      resolved = true
-      const maxDimension = 680
-      let fw = width || 480
-      let fh = height || 360
-      if (fw > maxDimension || fh > maxDimension) {
-        const ratio = Math.min(maxDimension / fw, maxDimension / fh)
-        fw = Math.round(fw * ratio)
-        fh = Math.round(fh * ratio)
+  try {
+    // Resolve image dimensions with fallback timeout (never abort on CDN CORS)
+    const { w, h } = await new Promise<{ w: number; h: number }>((resolve) => {
+      if (options?.overrideW && options?.overrideH) {
+        return resolve({ w: options.overrideW, h: options.overrideH })
       }
-      resolve({ w: Math.max(fw, 100), h: Math.max(fh, 80) })
-    }
 
-    // Safety timeout: if loading is slow or restricted, use sensible defaults
-    const timer = setTimeout(() => {
-      finish(480, 360)
-    }, 1200)
+      const img = new Image()
+      let resolved = false
 
-    img.onload = () => {
-      clearTimeout(timer)
-      finish(img.naturalWidth, img.naturalHeight)
-    }
+      const finish = (width: number, height: number) => {
+        if (resolved) return
+        resolved = true
+        const maxDimension = 680
+        let fw = width || 480
+        let fh = height || 360
+        if (fw > maxDimension || fh > maxDimension) {
+          const ratio = Math.min(maxDimension / fw, maxDimension / fh)
+          fw = Math.round(fw * ratio)
+          fh = Math.round(fh * ratio)
+        }
+        resolve({ w: Math.max(fw, 100), h: Math.max(fh, 80) })
+      }
 
-    img.onerror = () => {
-      clearTimeout(timer)
-      // Even if new Image() fails to probe natural dimensions, create shape with defaults
-      finish(480, 360)
-    }
+      // Safety timeout: if loading is slow or restricted, use sensible defaults
+      const timer = setTimeout(() => {
+        finish(480, 360)
+      }, 1000)
 
-    // Notice: Do NOT set img.crossOrigin = 'anonymous' as it causes CORS failures on Miro/CDN image URLs
-    img.src = src
-  })
+      img.onload = () => {
+        clearTimeout(timer)
+        finish(img.naturalWidth, img.naturalHeight)
+      }
 
-  const assetId = AssetRecordType.createId()
-  editor.createAssets([
-    {
-      id: assetId as any,
-      type: 'image',
-      typeName: 'asset',
-      props: {
-        name: fileName,
-        src,
-        w,
-        h,
-        mimeType,
-        isAnimated: mimeType === 'image/gif' || src.includes('.gif'),
+      img.onerror = () => {
+        clearTimeout(timer)
+        finish(480, 360)
+      }
+
+      // Notice: Do NOT set img.crossOrigin = 'anonymous' as it causes CORS failures on Miro/CDN image URLs
+      img.src = src
+    })
+
+    const assetId = AssetRecordType.createId()
+    editor.createAssets([
+      {
+        id: assetId as any,
+        type: 'image',
+        typeName: 'asset',
+        props: {
+          name: fileName,
+          src,
+          w,
+          h,
+          mimeType,
+          isAnimated: mimeType === 'image/gif' || src.includes('.gif'),
+        },
+        meta: {},
       },
-      meta: {},
-    },
-  ])
+    ])
 
-  const shapeId = createShapeId()
-  const posX = options?.targetX !== undefined ? options.targetX : c.x - w / 2
-  const posY = options?.targetY !== undefined ? options.targetY : c.y - h / 2
+    const shapeId = createShapeId()
+    const posX = options?.targetX !== undefined ? options.targetX : c.x - w / 2
+    const posY = options?.targetY !== undefined ? options.targetY : c.y - h / 2
 
-  editor.createShapes([
-    {
+    const shapeRecord: any = {
       id: shapeId as any,
       type: 'image',
-      parentId: options?.parentId,
       x: posX,
       y: posY,
       props: {
@@ -111,10 +109,19 @@ export async function createParchmentImageShape(
         w,
         h,
       },
-    },
-  ])
+    }
 
-  return { assetId: assetId as any, shapeId }
+    // Only assign parentId if explicitly provided to avoid tldraw schema validation error
+    if (options?.parentId) {
+      shapeRecord.parentId = options.parentId
+    }
+
+    editor.createShapes([shapeRecord])
+    return { assetId: assetId as any, shapeId }
+  } catch (err) {
+    console.error('createParchmentImageShape failed:', err)
+    return null
+  }
 }
 
 /**
@@ -240,14 +247,20 @@ function extractAllImagesFromHtml(
   const imgEls = Array.from(doc.querySelectorAll('img'))
   for (const img of imgEls) {
     const src = img.getAttribute('src') || img.getAttribute('data-src') || ''
+    const cls = (img.getAttribute('class') || '').toLowerCase()
+    const w = parseInt(img.getAttribute('width') || '0', 10) || undefined
+    const h = parseInt(img.getAttribute('height') || '0', 10) || undefined
+
+    // Skip small UI icons, user avatars, emojis, tracking pixels
+    if ((w && w < 32) || (h && h < 32)) continue
+    if (cls.includes('avatar') || cls.includes('icon') || cls.includes('emoji')) continue
+
     if (
       src &&
       !seenSrc.has(src) &&
       (src.startsWith('data:image/') || src.startsWith('http') || src.startsWith('blob:'))
     ) {
       seenSrc.add(src)
-      const w = parseInt(img.getAttribute('width') || '0', 10) || undefined
-      const h = parseInt(img.getAttribute('height') || '0', 10) || undefined
       images.push({ src, w, h, alt: img.getAttribute('alt') || undefined })
     }
   }
@@ -315,17 +328,21 @@ export async function handleMiroUniversalPaste(
       e.stopPropagation()
       const reader = new FileReader()
       reader.onload = async () => {
-        const dataUrl = reader.result as string
-        const res = await createParchmentImageShape(
-          editor,
-          dataUrl,
-          file.name || 'Pasted Image',
-          file.type,
-          center
-        )
-        if (res) {
-          editor.select(res.shapeId)
-          triggerParchmentToast('Pasted image', '🖼️')
+        try {
+          const dataUrl = reader.result as string
+          const res = await createParchmentImageShape(
+            editor,
+            dataUrl,
+            file.name || 'Pasted Image',
+            file.type,
+            center
+          )
+          if (res) {
+            editor.select(res.shapeId)
+            triggerParchmentToast('Pasted image', '🖼️')
+          }
+        } catch (err) {
+          console.error('Error pasting image file:', err)
         }
       }
       reader.readAsDataURL(file)
@@ -340,17 +357,21 @@ export async function handleMiroUniversalPaste(
     e.stopPropagation()
     const reader = new FileReader()
     reader.onload = async () => {
-      const dataUrl = reader.result as string
-      const res = await createParchmentImageShape(
-        editor,
-        dataUrl,
-        imageFile.name || 'Pasted Image',
-        imageFile.type,
-        center
-      )
-      if (res) {
-        editor.select(res.shapeId)
-        triggerParchmentToast('Pasted image', '🖼️')
+      try {
+        const dataUrl = reader.result as string
+        const res = await createParchmentImageShape(
+          editor,
+          dataUrl,
+          imageFile.name || 'Pasted Image',
+          imageFile.type,
+          center
+        )
+        if (res) {
+          editor.select(res.shapeId)
+          triggerParchmentToast('Pasted image', '🖼️')
+        }
+      } catch (err) {
+        console.error('Error pasting image file:', err)
       }
     }
     reader.readAsDataURL(imageFile)
