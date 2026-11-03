@@ -88,10 +88,39 @@ function generateFallbackBanner(domain: string, title: string): string {
 }
 
 /**
+ * Generate an authentic Miro yellow board banner
+ */
+export function generateMiroBanner(title: string): string {
+  const safeTitle = (title || 'Miro Board').replace(/[<>&"]/g, '')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
+    <rect width="600" height="340" fill="#ffd02f" />
+    <defs>
+      <pattern id="miro-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1.5" fill="#050038" fill-opacity="0.14" />
+      </pattern>
+    </defs>
+    <rect width="600" height="340" fill="url(#miro-grid)" />
+    <!-- Miro Logo Mark -->
+    <g transform="translate(48, 48)">
+      <rect x="0" y="0" width="64" height="64" rx="14" fill="#050038" />
+      <path d="M18 46L29 18L34 31L24 46H18ZM29 46L40 18L45 31L35 46H29ZM40 46L51 18L56 31L46 46H40Z" fill="#ffd02f" />
+    </g>
+    <!-- Title and Subtitle -->
+    <text x="48" y="165" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="28" font-weight="700" fill="#050038">${safeTitle}</text>
+    <text x="48" y="200" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="16" font-weight="500" fill="#050038" fill-opacity="0.75">Interactive Visual Collaboration Board</text>
+    <!-- Badge -->
+    <rect x="48" y="235" width="108" height="32" rx="16" fill="#050038" />
+    <text x="102" y="256" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="13" font-weight="600" fill="#ffffff">miro.com</text>
+  </svg>`
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+}
+
+/**
  * Resolve link metadata with architecture for multiple source types:
  * - YouTube
  * - GitHub
  * - Figma
+ * - Miro
  * - Wikipedia
  * - General Websites (Open Graph via Microlink with offline fallback)
  */
@@ -99,6 +128,29 @@ export async function resolveLinkMetadata(urlStr: string): Promise<LinkMetadata>
   const cleanUrl = urlStr.trim()
   const domain = getDomain(cleanUrl)
   const defaultFavicon = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`
+
+  // 1. Miro Board & Workspace Handler
+  if (domain.includes('miro.com')) {
+    const isBoard = cleanUrl.includes('/board/') || cleanUrl.includes('/live-embed/')
+    let boardName = 'Miro Collaborative Board'
+    const match = cleanUrl.match(/board\/([^/?#]+)/i)
+    if (match && match[1]) {
+      const slug = decodeURIComponent(match[1]).replace(/[-_]/g, ' ')
+      if (slug.length > 3 && !slug.includes('=')) {
+        boardName = slug.charAt(0).toUpperCase() + slug.slice(1)
+      }
+    }
+    return {
+      url: cleanUrl,
+      title: boardName,
+      description: isBoard
+        ? 'Collaborative visual board with sticky notes, diagrams, and maps in Miro'
+        : 'Collaborative visual workspace in Miro',
+      image: generateMiroBanner(boardName),
+      favicon: 'https://miro.com/app/static/favicon.ico',
+      domain: 'miro.com',
+    }
+  }
 
   // 1. YouTube Handler
   const ytMatch = cleanUrl.match(

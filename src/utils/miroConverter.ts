@@ -12,11 +12,24 @@ export function stripHtml(html?: string): string {
 }
 
 /**
+ * Helper to convert rgb(r, g, b) strings to hex
+ */
+function rgbStringToHex(str: string): string {
+  const match = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i)
+  if (!match) return str
+  const r = parseInt(match[1], 10).toString(16).padStart(2, '0')
+  const g = parseInt(match[2], 10).toString(16).padStart(2, '0')
+  const b = parseInt(match[3], 10).toString(16).padStart(2, '0')
+  return `${r}${g}${b}`
+}
+
+/**
  * Maps Miro color strings to tldraw color styles
  */
 export function mapMiroColorToTldraw(colorStr?: string): 'yellow' | 'light-green' | 'green' | 'light-blue' | 'blue' | 'light-red' | 'red' | 'light-violet' | 'orange' | 'grey' | 'black' {
   if (!colorStr) return 'yellow'
-  const c = colorStr.toLowerCase().replace(/['"#\s]/g, '')
+  const hexFromRgb = rgbStringToHex(colorStr)
+  const c = (hexFromRgb || colorStr).toLowerCase().replace(/['"#\s]/g, '')
 
   // Light Blue / Cyan
   if (c.includes('bae6fd') || c.includes('6cd8fa') || c.includes('e0f2fe') || c.includes('eff6ff') || c.includes('c0ebf9') || c.includes('a6ccf5') || c.includes('blue') || c.includes('cyan')) return 'light-blue'
