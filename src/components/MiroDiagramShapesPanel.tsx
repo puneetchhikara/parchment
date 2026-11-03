@@ -483,7 +483,6 @@ export const MiroDiagramShapesPanel: React.FC<MiroDiagramShapesPanelProps> = ({
                       h: shape.defaultH || 100,
                     })
                     e.dataTransfer.setData('application/parchment-tool', data)
-                    e.dataTransfer.setData('text/plain', data)
                     e.dataTransfer.effectAllowed = 'copy'
                   }}
                   onClick={() => handleShapeClick(shape)}
@@ -527,7 +526,6 @@ export const MiroDiagramShapesPanel: React.FC<MiroDiagramShapesPanelProps> = ({
                       label: shape.customLabel || '',
                     })
                     e.dataTransfer.setData('application/parchment-tool', data)
-                    e.dataTransfer.setData('text/plain', data)
                     e.dataTransfer.effectAllowed = 'copy'
                   }}
                   onClick={() => handleShapeClick(shape)}

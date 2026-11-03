@@ -2494,6 +2494,10 @@ body.dark-theme .tl-shape[data-shape-type="geo"] svg {
 .parchment-bookmark-thumb {
   margin: 0 !important;
   border-radius: 8px 8px 0 0 !important;
+  border-top-left-radius: 8px !important;
+  border-top-right-radius: 8px !important;
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
   overflow: hidden !important;
   position: relative !important;
   width: 100% !important;
@@ -2503,13 +2507,18 @@ body.dark-theme .tl-shape[data-shape-type="geo"] svg {
   aspect-ratio: unset !important;
   border: none !important;
   border-bottom: 1px solid rgba(0, 0, 0, 0.06) !important;
-  background-color: #f8fafc !important;
+  box-shadow: none !important;
+  -webkit-mask-image: -webkit-radial-gradient(white, black);
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
 }
 
 .tl-bookmark__image {
+  border-top-left-radius: 8px !important;
+  border-top-right-radius: 8px !important;
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
   width: 100% !important;
   height: 100% !important;
   object-fit: cover !important;
@@ -2525,21 +2534,23 @@ body.dark-theme .tl-shape[data-shape-type="geo"] svg {
 
 .tl-hyperlink-button {
   position: absolute !important;
-  background: rgba(255, 255, 255, 0.92) !important;
+  background: rgba(255, 255, 255, 0.90) !important;
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12) !important;
-  border: 1px solid rgba(255, 255, 255, 0.6) !important;
-  transition: transform 0.12s ease, background 0.12s ease !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  transition: transform 0.12s ease, opacity 0.15s ease, background 0.12s ease !important;
   cursor: pointer !important;
   z-index: 10 !important;
+  opacity: 0.85 !important;
 }
 
 .tl-hyperlink-button:hover {
   background: #ffffff !important;
+  opacity: 1 !important;
   transform: scale(1.08) !important;
 }
 

@@ -171,6 +171,9 @@ export async function createParchmentBookmarkCard(
           w: 340,
           h: 360,
         },
+        meta: {
+          isVideo: meta.isVideo,
+        },
       },
     ])
     editor.select(shapeId)

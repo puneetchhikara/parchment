@@ -223,8 +223,7 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
   }
 
   override indicator(shape: TLBookmarkShape) {
-    const scale = Math.max(0.35, shape.props.w / 330)
-    const rx = Math.max(8, Math.round(14 * scale))
+    const rx = 8
     return React.createElement('rect', {
       width: shape.props.w,
       height: shape.props.h,
@@ -261,6 +260,12 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
       domain = 'pdf document'
     }
 
+    const isVideo =
+      Boolean(meta.isVideo) ||
+      domain.includes('youtube.com') ||
+      domain.includes('youtu.be') ||
+      domain.includes('vimeo.com')
+
     const title =
       (asset?.props as any)?.title ||
       meta.title ||
@@ -276,17 +281,17 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
     const isCompact = meta.isCompact === true || (h < 180 && !imageUrl) || (h / w < 0.65 && !imageUrl)
 
     // Miro-exact typography and padding (authentic proportional scaling)
-    const borderRadius = Math.max(6, Math.round(10 * scale))
-    const padX = Math.max(10, Math.round(16 * scale))
-    const padY = Math.max(8, Math.round(14 * scale))
-    const gap = Math.max(3, Math.round(6 * scale))
+    const borderRadius = 8
+    const padX = Math.max(10, Math.round(14 * scale))
+    const padY = Math.max(8, Math.round(12 * scale))
+    const gap = Math.max(3, Math.round(4 * scale))
     const domainFontSize = Math.max(9, Math.round(12 * scale))
-    const faviconSize = Math.max(12, Math.round(16 * scale))
-    const titleFontSize = Math.max(12, Math.round(16 * scale))
-    const descFontSize = Math.max(10, Math.round(13 * scale))
-    const linkBtnSize = Math.max(24, Math.round(32 * scale))
-    const linkBtnIconSize = Math.max(12, Math.round(16 * scale))
-    const linkBtnOffset = Math.max(6, Math.round(10 * scale))
+    const faviconSize = Math.max(12, Math.round(15 * scale))
+    const titleFontSize = Math.max(12, Math.round(15 * scale))
+    const descFontSize = Math.max(10, Math.round(12.5 * scale))
+    const linkBtnSize = Math.max(22, Math.round(26 * scale))
+    const linkBtnIconSize = Math.max(11, Math.round(13 * scale))
+    const linkBtnOffset = Math.max(6, Math.round(8 * scale))
     const logoSize = Math.max(40, Math.round(w * 0.22))
 
     // Render Compact Link Card (Format B: Miro UX Pattern Library style)
@@ -492,7 +497,10 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
               maxHeight: '48%',
               position: 'relative',
               overflow: 'hidden',
-              backgroundColor: isMiroDomain && !imageUrl ? '#ffd02f' : '#f8fafc',
+              borderTopLeftRadius: '8px',
+              borderTopRightRadius: '8px',
+              WebkitMaskImage: '-webkit-radial-gradient(white, black)',
+              backgroundColor: imageUrl ? (isVideo ? '#000000' : 'transparent') : (isMiroDomain ? '#ffd02f' : '#f8fafc'),
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -501,19 +509,62 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
             },
           },
           imageUrl
-            ? React.createElement('img', {
-                src: imageUrl,
-                alt: title,
-                className: 'tl-bookmark__image',
-                draggable: false,
-                style: {
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  display: 'block',
-                  pointerEvents: 'none',
-                },
-              })
+            ? React.createElement(
+                React.Fragment,
+                null,
+                React.createElement('img', {
+                  src: imageUrl,
+                  alt: title,
+                  className: 'tl-bookmark__image',
+                  draggable: false,
+                  style: {
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    objectPosition: 'center',
+                    borderTopLeftRadius: '8px',
+                    borderTopRightRadius: '8px',
+                    display: 'block',
+                    pointerEvents: 'none',
+                  },
+                }),
+                isVideo &&
+                  React.createElement(
+                    'div',
+                    {
+                      className: 'parchment-bookmark-play-btn',
+                      style: {
+                        position: 'absolute',
+                        top: '50%',
+                        left: '50%',
+                        transform: 'translate(-50%, -50%)',
+                        width: `${Math.round(44 * scale)}px`,
+                        height: `${Math.round(44 * scale)}px`,
+                        borderRadius: '50%',
+                        backgroundColor: 'rgba(0, 0, 0, 0.55)',
+                        backdropFilter: 'blur(4px)',
+                        WebkitBackdropFilter: 'blur(4px)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        boxShadow: '0 4px 14px rgba(0, 0, 0, 0.3)',
+                        pointerEvents: 'none',
+                        zIndex: 2,
+                      },
+                    },
+                    React.createElement(
+                      'svg',
+                      {
+                        width: Math.round(18 * scale),
+                        height: Math.round(18 * scale),
+                        viewBox: '0 0 24 24',
+                        fill: '#ffffff',
+                        style: { marginLeft: `${Math.round(2 * scale)}px` },
+                      },
+                      React.createElement('polygon', { points: '5 3 19 12 5 21 5 3' })
+                    )
+                  )
+              )
             : isPdf
             ? React.createElement(
                 'div',

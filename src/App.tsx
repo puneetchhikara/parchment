@@ -33,6 +33,11 @@ import {
 } from './utils/localPersistence'
 import { saveBoardToSpace, getUniqueBoardTitle } from './utils/spacesManager'
 import { isValidUrl, resolveLinkMetadata } from './utils/linkPreviewEngine'
+import {
+  resolveMiroExactColor,
+  getContrastTextColor,
+  mapMiroColorToTldraw,
+} from './utils/miroConverter'
 import { handleMiroUniversalPaste } from './utils/miroPasteEngine'
 import { parchmentCustomShapeUtils } from './shapes/ParchmentCustomShapeUtils'
 import {
@@ -140,6 +145,7 @@ export function App() {
   const isBoardLoadingRef = useRef(false)
   const isDashboardViewRef = useRef(isDashboardView)
   const boardThumbnailRef = useRef<string | null>(null)
+  const lastDropTimeRef = useRef(0)
   useEffect(() => {
     isDashboardViewRef.current = isDashboardView
   }, [isDashboardView])
@@ -1472,6 +1478,12 @@ export function App() {
   const processDropPayload = async (clientX: number, clientY: number, dataTransfer: DataTransfer) => {
     if (!editor) return
 
+    const now = Date.now()
+    if (now - lastDropTimeRef.current < 250) {
+      return
+    }
+    lastDropTimeRef.current = now
+
     const pagePt = editor.screenToPage({ x: clientX, y: clientY })
 
     // 1. Tool or Sticker or Emoji or Image dragged from Parchment Panels
@@ -1485,6 +1497,10 @@ export function App() {
         if (parsed && parsed.type) {
           if (parsed.type === 'note') {
             const id = createShapeId()
+            const colorName = parsed.color || 'yellow'
+            const exactHex = resolveMiroExactColor(colorName)
+            const textColor = getContrastTextColor(exactHex)
+            const tldrawCol = mapMiroColorToTldraw(exactHex)
             editor.createShapes([
               {
                 id: id as any,
@@ -1492,12 +1508,14 @@ export function App() {
                 x: pagePt.x - 80,
                 y: pagePt.y - 80,
                 props: {
-                  color: parsed.color || 'yellow',
+                  color: tldrawCol as any,
                   richText: toRichText(''),
                   size: 'm',
                   font: 'sans',
                 },
                 meta: {
+                  fillColor: exactHex,
+                  textColor: textColor,
                   fontFamily: "'Inter', sans-serif",
                 },
               },
@@ -1953,6 +1971,9 @@ export function App() {
               w: 340,
               h: 360,
             },
+            meta: {
+              isVideo: meta.isVideo,
+            },
           },
         ])
         editor.bringToFront([shapeId])
@@ -2069,14 +2090,6 @@ export function App() {
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'copy'
-  }
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (editor) {
-      processDropPayload(e.clientX, e.clientY, e.dataTransfer)
-    }
   }
 
   // Dashboard board selection handler
@@ -2351,7 +2364,6 @@ export function App() {
       <div
         className="parchment-canvas-wrapper"
         onDragOver={handleDragOver}
-        onDrop={handleDrop}
         onDoubleClick={handleDoubleClick}
         style={{
           visibility: isDashboardView ? 'hidden' : 'visible',

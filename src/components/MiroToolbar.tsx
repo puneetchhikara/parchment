@@ -363,7 +363,6 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
           onDragStart={(e) => {
             const data = JSON.stringify({ type: 'note', color: selectedStickyColor })
             e.dataTransfer.setData('application/parchment-tool', data)
-            e.dataTransfer.setData('text/plain', data)
             e.dataTransfer.effectAllowed = 'copy'
           }}
           onClick={() => {
@@ -399,7 +398,6 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
                   onDragStart={(e) => {
                     const data = JSON.stringify({ type: 'note', color: col.tldrawColor })
                     e.dataTransfer.setData('application/parchment-tool', data)
-                    e.dataTransfer.setData('text/plain', data)
                     e.dataTransfer.effectAllowed = 'copy'
                   }}
                   onClick={() => handleSelectStickyColor(col.tldrawColor)}
@@ -419,7 +417,6 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
           onDragStart={(e) => {
             const data = JSON.stringify({ type: 'geo', geo: selectedGeo })
             e.dataTransfer.setData('application/parchment-tool', data)
-            e.dataTransfer.setData('text/plain', data)
             e.dataTransfer.effectAllowed = 'copy'
           }}
           onClick={() => {

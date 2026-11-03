@@ -10,6 +10,7 @@ export interface LinkMetadata {
   image: string
   favicon: string
   domain: string
+  isVideo?: boolean
 }
 
 /**
@@ -129,78 +130,74 @@ export async function resolveLinkMetadata(urlStr: string): Promise<LinkMetadata>
   const domain = getDomain(cleanUrl)
   const defaultFavicon = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`
 
-  // 1. Miro Board & Workspace Handler
-  if (domain.includes('miro.com')) {
-    const isBoard = cleanUrl.includes('/board/') || cleanUrl.includes('/live-embed/')
-    let boardName = 'Miro Collaborative Board'
-    const match = cleanUrl.match(/board\/([^/?#]+)/i)
-    if (match && match[1]) {
-      const slug = decodeURIComponent(match[1]).replace(/[-_]/g, ' ')
-      if (slug.length > 3 && !slug.includes('=')) {
-        boardName = slug.charAt(0).toUpperCase() + slug.slice(1)
-      }
-    }
-    return {
-      url: cleanUrl,
-      title: boardName,
-      description: isBoard
-        ? 'Collaborative visual board with sticky notes, diagrams, and maps in Miro'
-        : 'Collaborative visual workspace in Miro',
-      image: generateMiroBanner(boardName),
-      favicon: 'https://miro.com/app/static/favicon.ico',
-      domain: 'miro.com',
-    }
-  }
-
-  // 1. YouTube Handler
+  // 1. YouTube Handler: Query public oEmbed endpoint for exact video title & channel
   const ytMatch = cleanUrl.match(
     /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i
   )
   if (ytMatch && ytMatch[1]) {
     const videoId = ytMatch[1]
-    const highResThumbnail = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`
+    const highResThumbnail = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
+    try {
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 2800)
+      const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(cleanUrl)}&format=json`, {
+        signal: controller.signal,
+      })
+      clearTimeout(timeoutId)
+      if (res.ok) {
+        const data = await res.json()
+        return {
+          url: cleanUrl,
+          title: data.title || 'YouTube Video',
+          description: data.author_name ? `By ${data.author_name} • YouTube video` : 'Watch video on YouTube',
+          image: data.thumbnail_url || highResThumbnail,
+          favicon: 'https://www.youtube.com/s/desktop/12d6b30f/img/favicon_144x144.png',
+          domain: 'youtube.com',
+          isVideo: true,
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+
     return {
       url: cleanUrl,
       title: 'YouTube Video',
-      description: 'Watch video on YouTube • High definition playback',
+      description: 'Watch video on YouTube',
       image: highResThumbnail,
       favicon: 'https://www.youtube.com/s/desktop/12d6b30f/img/favicon_144x144.png',
       domain: 'youtube.com',
+      isVideo: true,
     }
   }
 
-  // 2. GitHub Handler
-  const ghMatch = cleanUrl.match(/github\.com\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_.-]+)/i)
-  if (ghMatch && ghMatch[1] && ghMatch[2]) {
-    const owner = ghMatch[1]
-    const repo = ghMatch[2].replace(/\.git$/, '')
-    return {
-      url: cleanUrl,
-      title: `${owner}/${repo}`,
-      description: `GitHub repository and open source codebase for ${repo}`,
-      image: `https://opengraph.githubassets.com/1/${owner}/${repo}`,
-      favicon: 'https://github.githubassets.com/favicons/favicon.svg',
-      domain: 'github.com',
+  // 2. Vimeo Handler
+  if (domain.includes('vimeo.com')) {
+    try {
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 2600)
+      const res = await fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(cleanUrl)}`, {
+        signal: controller.signal,
+      })
+      clearTimeout(timeoutId)
+      if (res.ok) {
+        const data = await res.json()
+        return {
+          url: cleanUrl,
+          title: data.title || 'Vimeo Video',
+          description: data.author_name ? `By ${data.author_name} • Vimeo video` : 'Watch video on Vimeo',
+          image: data.thumbnail_url || '',
+          favicon: 'https://f.vimeocdn.com/images_v6/favicon.ico',
+          domain: 'vimeo.com',
+          isVideo: true,
+        }
+      }
+    } catch {
+      // Fallback below
     }
   }
 
-  // 3. Figma Handler
-  if (domain.includes('figma.com')) {
-    const parts = cleanUrl.split('/')
-    const lastPart = decodeURIComponent(parts[parts.length - 1] || 'Figma Design')
-      .replace(/[?#].*$/, '')
-      .replace(/[-_]/g, ' ')
-    return {
-      url: cleanUrl,
-      title: lastPart ? `${lastPart} — Figma` : 'Figma Design File',
-      description: 'Collaborative interface design, components, and prototypes in Figma',
-      image: generateFallbackBanner('figma.com', lastPart || 'Design Canvas'),
-      favicon: 'https://static.figma.com/app/icon/1/favicon.svg',
-      domain: 'figma.com',
-    }
-  }
-
-  // 4. Wikipedia Handler
+  // 3. Wikipedia Handler
   const wikiMatch = cleanUrl.match(/(?:([a-z]{2})\.)?wikipedia\.org\/wiki\/([^?#]+)/i)
   if (wikiMatch && wikiMatch[2]) {
     const lang = wikiMatch[1] || 'en'
@@ -228,10 +225,25 @@ export async function resolveLinkMetadata(urlStr: string): Promise<LinkMetadata>
     }
   }
 
-  // 5. General Webpage: Query Microlink Open Graph API with timeout
+  // 4. GitHub Handler
+  const ghMatch = cleanUrl.match(/github\.com\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_.-]+)/i)
+  if (ghMatch && ghMatch[1] && ghMatch[2]) {
+    const owner = ghMatch[1]
+    const repo = ghMatch[2].replace(/\.git$/, '')
+    return {
+      url: cleanUrl,
+      title: `${owner}/${repo}`,
+      description: `GitHub repository and open source codebase for ${repo}`,
+      image: `https://opengraph.githubassets.com/1/${owner}/${repo}`,
+      favicon: 'https://github.githubassets.com/favicons/favicon.svg',
+      domain: 'github.com',
+    }
+  }
+
+  // 5. Open Graph Metadata Scraping via Microlink (for Figma, Miro, ADPList, blogs, news, articles)
   try {
     const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 2800)
+    const timeoutId = setTimeout(() => controller.abort(), 3500)
     const apiUrl = `https://api.microlink.io?url=${encodeURIComponent(cleanUrl)}`
     const res = await fetch(apiUrl, { signal: controller.signal })
     clearTimeout(timeoutId)
@@ -241,8 +253,12 @@ export async function resolveLinkMetadata(urlStr: string): Promise<LinkMetadata>
       if (data.status === 'success' && data.data) {
         const item = data.data
         const title = item.title || domain
-        const description = item.description || `Read more at ${domain}`
-        const image = item.image?.url || generateFallbackBanner(domain, title)
+        const description = item.description || ''
+        const image =
+          item.image?.url ||
+          (domain.includes('miro.com')
+            ? generateMiroBanner(title)
+            : generateFallbackBanner(domain, title))
         const favicon = item.logo?.url || defaultFavicon
 
         return {
@@ -256,10 +272,45 @@ export async function resolveLinkMetadata(urlStr: string): Promise<LinkMetadata>
       }
     }
   } catch {
-    // Timeout or offline: use smart local fallback
+    // Timeout or offline: use smart domain specific fallback below
   }
 
-  // 6. Resilient Local Offline Fallback
+  // 6. Resilient Domain Fallbacks (Offline or rate-limited fallback)
+  if (domain.includes('miro.com')) {
+    let boardName = 'Miro Collaborative Board'
+    const match = cleanUrl.match(/board\/([^/?#]+)/i)
+    if (match && match[1]) {
+      const slug = decodeURIComponent(match[1]).replace(/[-_]/g, ' ')
+      if (slug.length > 3 && !slug.includes('=')) {
+        boardName = slug.charAt(0).toUpperCase() + slug.slice(1)
+      }
+    }
+    return {
+      url: cleanUrl,
+      title: boardName,
+      description: 'Collaborative visual board with sticky notes, diagrams, and maps in Miro',
+      image: generateMiroBanner(boardName),
+      favicon: 'https://miro.com/app/static/favicon.ico',
+      domain: 'miro.com',
+    }
+  }
+
+  if (domain.includes('figma.com')) {
+    const parts = cleanUrl.split('/')
+    const lastPart = decodeURIComponent(parts[parts.length - 1] || 'Figma Design')
+      .replace(/[?#].*$/, '')
+      .replace(/[-_]/g, ' ')
+    return {
+      url: cleanUrl,
+      title: lastPart ? `${lastPart} — Figma` : 'Figma Design File',
+      description: 'Collaborative interface design, components, and prototypes in Figma',
+      image: generateFallbackBanner('figma.com', lastPart || 'Design Canvas'),
+      favicon: 'https://static.figma.com/app/icon/1/favicon.svg',
+      domain: 'figma.com',
+    }
+  }
+
+  // 7. Resilient Local Offline Fallback
   let formattedTitle = domain
   try {
     const urlObj = new URL(cleanUrl)
