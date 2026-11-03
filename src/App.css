@@ -16517,3 +16517,82 @@ body.dark-theme .btn-sync-dismiss:hover {
   color: var(--text-secondary, #64748b);
   margin: 0;
 }
+
+/* =========================================================
+   TOOLBOX MODES FLOATING HUD (Laser, Calipers, etc.)
+   ========================================================= */
+.parchment-tool-hud {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  pointer-events: all;
+  animation: hudSlideDown 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes hudSlideDown {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.tool-hud-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  background: rgba(28, 25, 23, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #f5f5f4;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.18);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.tool-hud-icon {
+  color: #f97316;
+  flex-shrink: 0;
+}
+
+.tool-hud-title {
+  font-weight: 600;
+  color: #fafaf9;
+}
+
+.tool-hud-hint {
+  color: #a8a29e;
+  font-size: 11px;
+  padding: 0 6px;
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.tool-hud-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #d6d3d1;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  margin-left: 2px;
+}
+
+.tool-hud-close:hover {
+  background: rgba(239, 68, 68, 0.85);
+  color: #ffffff;
+}
+

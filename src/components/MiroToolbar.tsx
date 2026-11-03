@@ -166,6 +166,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
 
   const setTool = (toolName: string) => {
     if (!editor) return
+    onSelectToolboxTool?.('')
     editor.setCurrentTool(toolName)
     if (toolName === 'arrow') {
       editor.setStyleForNextShapes(DefaultColorStyle, 'grey')
@@ -182,6 +183,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
   // Handle selecting lines & arrows (Line, Arrow, Elbow arrow)
   const handleSelectLine = (type: 'line' | 'arrow' | 'elbow') => {
     if (!editor) return
+    onSelectToolboxTool?.('')
     setArrowType(type === 'arrow' ? 'straight' : type)
     if (type === 'line') {
       editor.setStyleForNextShapes(ArrowShapeArrowheadEndStyle, 'none')
@@ -200,6 +202,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
   // Handle inserting a horizontal divider on the board
   const handleInsertDivider = () => {
     if (!editor) return
+    onSelectToolboxTool?.('')
     const center = editor.getViewportPageBounds().center
     const id = createShapeId()
     editor.createShapes([
@@ -227,6 +230,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
 
   // Handle selecting a shape geometry: sets current tool to geo and configures next shape style
   const handleSelectGeo = (geo: string) => {
+    onSelectToolboxTool?.('')
     setSelectedGeo(geo)
     if (editor) {
       editor.setStyleForNextShapes(GeoShapeGeoStyle, geo as any)
@@ -238,6 +242,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
 
   // Handle selecting a sticky note color: sets current tool to note and configures next shape style
   const handleSelectStickyColor = (color: string) => {
+    onSelectToolboxTool?.('')
     setSelectedStickyColor(color)
     if (editor) {
       editor.setStyleForNextShapes(DefaultColorStyle, color as any)
@@ -250,6 +255,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
   // Handle Pen Subtool changes (Pen, Highlighter, Eraser)
   const handlePenSubtoolChange = (subtool: 'draw' | 'highlighter' | 'eraser') => {
     if (!editor) return
+    onSelectToolboxTool?.('')
     setPenSubtool(subtool)
     if (subtool === 'eraser') {
       editor.setCurrentTool('eraser')
@@ -294,6 +300,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
   // Handle inserting an interactive table on the board
   const handleInsertTable = () => {
     if (!editor) return
+    onSelectToolboxTool?.('')
     const center = editor.getViewportPageBounds().center
     const id = createShapeId()
     editor.createShapes([
@@ -355,6 +362,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
             e.dataTransfer.effectAllowed = 'copy'
           }}
           onClick={() => {
+            onSelectToolboxTool?.('')
             if (activeTool !== 'note') {
               if (editor) {
                 editor.setStyleForNextShapes(DefaultColorStyle, selectedStickyColor as any)
@@ -410,6 +418,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
             e.dataTransfer.effectAllowed = 'copy'
           }}
           onClick={() => {
+            onSelectToolboxTool?.('')
             if (activeTool !== 'geo' && activeTool !== 'line' && activeTool !== 'arrow') {
               if (editor) {
                 editor.setStyleForNextShapes(GeoShapeGeoStyle, selectedGeo as any)
@@ -689,6 +698,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
         className="toolbar-btn"
         title="Templates for Designers (Crazy Eights, Wireframes, Personas...)"
         onClick={() => {
+          onSelectToolboxTool?.('')
           setStickyFlyout(false)
           setShapesFlyout(false)
           setPenFlyout(false)
@@ -713,7 +723,18 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
               setStickyFlyout(false)
               setShapesFlyout(false)
               setPenFlyout(false)
-              onSelectToolboxTool?.(isToolActive ? '' : tool.id)
+              if (isToolActive) {
+                onSelectToolboxTool?.('')
+                if (editor) {
+                  editor.setCurrentTool('select')
+                }
+              } else {
+                onSelectToolboxTool?.(tool.id)
+                if (editor) {
+                  editor.setCurrentTool('select')
+                  editor.selectNone()
+                }
+              }
             }}
           >
             {tool.id === 'laser' && <Sparkles size={16} strokeWidth={1.75} />}
@@ -748,6 +769,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
         className={`toolbar-btn ${isStickersOpen ? 'active' : ''}`}
         title="Stickers, Smileys & Icons"
         onClick={() => {
+          onSelectToolboxTool?.('')
           setStickyFlyout(false)
           setShapesFlyout(false)
           setPenFlyout(false)
@@ -762,6 +784,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
         className={`toolbar-btn ${isMediaOpen ? 'active' : ''}`}
         title="Photos, GIFs & Logos"
         onClick={() => {
+          onSelectToolboxTool?.('')
           setStickyFlyout(false)
           setShapesFlyout(false)
           setPenFlyout(false)

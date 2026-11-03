@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import type { Editor } from 'tldraw'
+import { Ruler, X } from 'lucide-react'
 
 interface Point {
   x: number
@@ -32,12 +33,22 @@ export const MeasureCalipersOverlay: React.FC<MeasureCalipersOverlayProps> = ({
       setStartPt(null)
       setIsMeasuring(false)
       setMeasurement(null)
+      document.body.style.cursor = ''
       return
     }
 
+    document.body.style.cursor = 'crosshair'
+
+    const isUIElement = (target: EventTarget | null): boolean => {
+      if (!target || !(target instanceof HTMLElement)) return false
+      return !!target.closest(
+        '.miro-toolbar-container, .miro-top-bar, .miro-zoombar-container, .parchment-tool-hud, .modal-backdrop, .context-toolbar, .tl-ui'
+      )
+    }
+
     const onMouseDown = (e: MouseEvent) => {
-      // Ignore clicks on UI toolbars/menus
-      if ((e.target as HTMLElement).closest('.miro-toolbar-container') || (e.target as HTMLElement).closest('.miro-top-bar')) {
+      // Ignore clicks on UI toolbars/menus so user can click other tools
+      if (isUIElement(e.target)) {
         return
       }
       if (e.button === 0) {
@@ -73,7 +84,8 @@ export const MeasureCalipersOverlay: React.FC<MeasureCalipersOverlayProps> = ({
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || e.key === 'v' || e.key === 'V') {
+        e.stopPropagation()
         setMeasurement(null)
         setStartPt(null)
         setIsMeasuring(false)
@@ -84,13 +96,14 @@ export const MeasureCalipersOverlay: React.FC<MeasureCalipersOverlayProps> = ({
     window.addEventListener('mousedown', onMouseDown)
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('mouseup', onMouseUp)
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, { capture: true })
 
     return () => {
+      document.body.style.cursor = ''
       window.removeEventListener('mousedown', onMouseDown)
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('mouseup', onMouseUp)
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, { capture: true })
     }
   }, [isActive, isMeasuring, startPt, onDeactivate])
 
@@ -100,80 +113,103 @@ export const MeasureCalipersOverlay: React.FC<MeasureCalipersOverlayProps> = ({
   const midY = measurement ? (measurement.start.y + measurement.end.y) / 2 : 0
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        pointerEvents: 'none',
-        zIndex: 9998,
-      }}
-    >
-      {/* Precision Crosshair Cursor Overlay */}
+    <>
       <div
         style={{
-          position: 'absolute',
+          position: 'fixed',
           inset: 0,
-          pointerEvents: 'all',
-          cursor: 'crosshair',
+          pointerEvents: 'none',
+          zIndex: 9990,
         }}
-      />
+      >
+        {measurement && (
+          <svg
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              pointerEvents: 'none',
+            }}
+          >
+            {/* Main measurement dashed line */}
+            <line
+              x1={measurement.start.x}
+              y1={measurement.start.y}
+              x2={measurement.end.x}
+              y2={measurement.end.y}
+              stroke="#ea580c"
+              strokeWidth="2.5"
+              strokeDasharray="5 3"
+            />
 
-      {measurement && (
-        <svg
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            pointerEvents: 'none',
-          }}
-        >
-          {/* Main measurement line */}
-          <line
-            x1={measurement.start.x}
-            y1={measurement.start.y}
-            x2={measurement.end.x}
-            y2={measurement.end.y}
-            stroke="#c2410c"
-            strokeWidth="2"
-            strokeDasharray="4 3"
-          />
+            {/* End point markers */}
+            <circle
+              cx={measurement.start.x}
+              cy={measurement.start.y}
+              r="5.5"
+              fill="#ea580c"
+              stroke="#ffffff"
+              strokeWidth="2"
+            />
+            <circle
+              cx={measurement.end.x}
+              cy={measurement.end.y}
+              r="5.5"
+              fill="#ea580c"
+              stroke="#ffffff"
+              strokeWidth="2"
+            />
+          </svg>
+        )}
 
-          {/* End points */}
-          <circle cx={measurement.start.x} cy={measurement.start.y} r="5" fill="#c2410c" stroke="#ffffff" strokeWidth="2" />
-          <circle cx={measurement.end.x} cy={measurement.end.y} r="5" fill="#c2410c" stroke="#ffffff" strokeWidth="2" />
-        </svg>
-      )}
+        {/* Floating Measurement Badge */}
+        {measurement && measurement.distance > 4 && (
+          <div
+            style={{
+              position: 'absolute',
+              left: midX,
+              top: midY - 26,
+              transform: 'translate(-50%, -50%)',
+              backgroundColor: '#1c1917',
+              color: '#ffffff',
+              padding: '6px 14px',
+              borderRadius: '9999px',
+              fontSize: '12px',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              boxShadow: '0 4px 18px rgba(0,0,0,0.3)',
+              border: '1px solid rgba(255, 255, 255, 0.15)',
+              pointerEvents: 'none',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span style={{ color: '#fb923c', fontWeight: 700 }}>{measurement.distance} px</span>
+            <span style={{ color: '#a8a29e', fontSize: '11px' }}>
+              (ΔX: {measurement.dx} · ΔY: {measurement.dy})
+            </span>
+            <span style={{ color: '#cbd5e1', fontSize: '11px' }}>{measurement.angle}°</span>
+          </div>
+        )}
+      </div>
 
-      {/* Floating Measurement Badge */}
-      {measurement && measurement.distance > 5 && (
-        <div
-          style={{
-            position: 'absolute',
-            left: midX,
-            top: midY - 24,
-            transform: 'translate(-50%, -50%)',
-            backgroundColor: '#1a1815',
-            color: '#ffffff',
-            padding: '6px 12px',
-            borderRadius: '8px',
-            fontSize: '12px',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            boxShadow: '0 4px 16px rgba(0,0,0,0.25)',
-            pointerEvents: 'none',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <span style={{ color: '#fb923c' }}>{measurement.distance} px</span>
-          <span style={{ color: '#a8a29e', fontSize: '11px' }}>
-            (ΔX: {measurement.dx} · ΔY: {measurement.dy})
-          </span>
-          <span style={{ color: '#cbd5e1', fontSize: '10.5px' }}>{measurement.angle}°</span>
+      {/* Floating HUD Pill with exit button */}
+      <div className="parchment-tool-hud">
+        <div className="tool-hud-pill">
+          <Ruler size={14} className="tool-hud-icon" />
+          <span className="tool-hud-title">Measure & Calipers</span>
+          <span className="tool-hud-hint">Click & drag to measure · Esc to exit</span>
+          <button
+            className="tool-hud-close"
+            onClick={onDeactivate}
+            title="Exit Measure Tool (Esc)"
+          >
+            <X size={13} />
+          </button>
         </div>
-      )}
-    </div>
+      </div>
+    </>
   )
 }

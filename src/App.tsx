@@ -1582,8 +1582,13 @@ export function App() {
         return
       }
 
-      // 9. ESCAPE: Exit shape editing, close panels, or deselect
+      // 9. ESCAPE: Exit toolbox modes (Laser, Calipers), shape editing, close panels, or deselect
       if (e.key === 'Escape') {
+        if (activeToolboxTool) {
+          setActiveToolboxTool(null)
+          editor.setCurrentTool('select')
+          return
+        }
         if (editor.getEditingShapeId()) {
           editor.setEditingShape(null)
           return
@@ -1602,16 +1607,22 @@ export function App() {
 
       // 10. SINGLE-KEY TOOL SWITCHES & CREATION
       if (e.key === 'v' || e.key === 'V') {
+        if (activeToolboxTool) setActiveToolboxTool(null)
         editor.setCurrentTool('select')
       } else if (e.key === 'h' || e.key === 'H') {
+        if (activeToolboxTool) setActiveToolboxTool(null)
         editor.setCurrentTool('hand')
       } else if (e.key === 'p' || e.key === 'P' || e.key === 'd' || e.key === 'D') {
+        if (activeToolboxTool) setActiveToolboxTool(null)
         editor.setCurrentTool('draw')
       } else if (e.key === 'e' || e.key === 'E') {
+        if (activeToolboxTool) setActiveToolboxTool(null)
         editor.setCurrentTool('eraser')
       } else if (e.key === 'r' || e.key === 'R') {
+        if (activeToolboxTool) setActiveToolboxTool(null)
         editor.setCurrentTool('geo')
       } else if (e.key === 't' || e.key === 'T') {
+        if (activeToolboxTool) setActiveToolboxTool(null)
         editor.setCurrentTool('text')
       } else if (e.key === 'l' || e.key === 'L' || e.key === 'a' || e.key === 'A') {
         editor.setCurrentTool('arrow')
@@ -1667,7 +1678,7 @@ export function App() {
 
     window.addEventListener('keydown', handleKeyDown, { capture: true })
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
-  }, [editor])
+  }, [editor, activeToolboxTool])
 
   // Contextual double-click behavior
   const handleDoubleClick = (e: React.MouseEvent) => {
@@ -2704,6 +2715,10 @@ export function App() {
             activeToolboxTool={activeToolboxTool}
             onSelectToolboxTool={(id) => {
               setActiveToolboxTool(id || null)
+              if (id) {
+                editor?.setCurrentTool('select')
+                editor?.selectNone()
+              }
               if (id === 'audio_memo') {
                 setIsAudioMemoOpen(true)
               }
@@ -2786,13 +2801,23 @@ export function App() {
       />
 
       {/* Laser Pointer Presentation Overlay */}
-      <LaserPointerOverlay editor={editor} isActive={activeToolboxTool === 'laser'} />
+      <LaserPointerOverlay
+        editor={editor}
+        isActive={activeToolboxTool === 'laser'}
+        onDeactivate={() => {
+          setActiveToolboxTool(null)
+          editor?.setCurrentTool('select')
+        }}
+      />
 
       {/* Measure & Calipers Overlay */}
       <MeasureCalipersOverlay
         editor={editor}
         isActive={activeToolboxTool === 'ruler'}
-        onDeactivate={() => setActiveToolboxTool(null)}
+        onDeactivate={() => {
+          setActiveToolboxTool(null)
+          editor?.setCurrentTool('select')
+        }}
       />
 
       {/* Audio Voice Memo Recorder Modal */}
@@ -2812,7 +2837,11 @@ export function App() {
         isOpen={isToolboxOpen}
         onClose={() => setIsToolboxOpen(false)}
         onSelectTool={(id) => {
-          setActiveToolboxTool(id)
+          setActiveToolboxTool(id || null)
+          if (id) {
+            editor?.setCurrentTool('select')
+            editor?.selectNone()
+          }
           if (id === 'audio_memo') {
             setIsAudioMemoOpen(true)
           }
