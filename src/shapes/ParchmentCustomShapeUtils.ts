@@ -204,18 +204,14 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
   override onBeforeUpdate(prev: TLBookmarkShape, shape: TLBookmarkShape) {
     const prevW = shape.props.w || prev.props.w || 330
     const prevH = shape.props.h || prev.props.h || Math.round(prevW / 0.782)
-    const res = super.onBeforeUpdate(prev, shape)
-    if (res) {
-      return {
-        ...res,
-        props: {
-          ...res.props,
-          w: prevW,
-          h: prevH,
-        },
-      }
+    return {
+      ...shape,
+      props: {
+        ...shape.props,
+        w: prevW,
+        h: prevH,
+      },
     }
-    return undefined
   }
 
   override onResize(shape: TLBookmarkShape, info: TLResizeInfo<TLBookmarkShape>) {
@@ -233,69 +229,227 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
   }
 
   override component(shape: TLBookmarkShape) {
-    const asset = shape.props.assetId ? this.editor.getAsset(shape.props.assetId) : null
-    const meta = (shape.meta || {}) as Record<string, any>
-    const w = Math.max(120, shape.props.w || 330)
-    const h = Math.max(100, shape.props.h || Math.round(w / 0.782))
-
-    // Scale reference: Miro base card width 330px
-    const scale = Math.max(0.35, w / 330)
-
-    const url = shape.props.url || asset?.props?.src || ''
-    let domain = ''
     try {
-      if (url) {
-        domain = new URL(url).hostname.replace(/^www\./, '')
+      const asset = shape.props.assetId ? this.editor.getAsset(shape.props.assetId) : null
+      const meta = (shape.meta || {}) as Record<string, any>
+      const w = Math.max(120, shape.props.w || 330)
+      const h = Math.max(100, shape.props.h || Math.round(w / 0.782))
+
+      // Scale reference: Miro base card width 330px
+      const scale = Math.max(0.35, w / 330)
+
+      const url = shape.props.url || asset?.props?.src || ''
+      let domain = ''
+      try {
+        if (url) {
+          domain = new URL(url).hostname.replace(/^www\./, '')
+        }
+      } catch {
+        domain = url || 'web'
       }
-    } catch {
-      domain = url || 'web'
-    }
 
-    const isPdf =
-      url.toLowerCase().includes('.pdf') ||
-      (asset?.props as any)?.mimeType === 'application/pdf' ||
-      url.toLowerCase().endsWith('.pdf')
+      const isPdf =
+        url.toLowerCase().includes('.pdf') ||
+        (asset?.props as any)?.mimeType === 'application/pdf' ||
+        url.toLowerCase().endsWith('.pdf')
 
-    if (isPdf && (!domain || domain === 'web')) {
-      domain = 'pdf document'
-    }
+      if (isPdf && (!domain || domain === 'web')) {
+        domain = 'pdf document'
+      }
 
-    const isVideo =
-      Boolean(meta.isVideo) ||
-      domain.includes('youtube.com') ||
-      domain.includes('youtu.be') ||
-      domain.includes('vimeo.com')
+      const isVideo =
+        Boolean(meta.isVideo) ||
+        domain.includes('youtube.com') ||
+        domain.includes('youtu.be') ||
+        domain.includes('vimeo.com')
 
-    const title =
-      (asset?.props as any)?.title ||
-      meta.title ||
-      (isPdf ? decodeURIComponent(url.split('/').pop()?.replace(/[?#].*$/, '') || 'Document.pdf') : domain || 'Web Link')
-    const description = (asset?.props as any)?.description || meta.description || ''
-    const imageUrl = (asset?.props as any)?.image || meta.image || meta.previewUrl || ''
-    const faviconUrl =
-      (asset?.props as any)?.favicon ||
-      meta.favicon ||
-      (domain && !isPdf ? `https://www.google.com/s2/favicons?domain=${domain}&sz=64` : '')
+      const title =
+        (asset?.props as any)?.title ||
+        meta.title ||
+        (isPdf ? decodeURIComponent(url.split('/').pop()?.replace(/[?#].*$/, '') || 'Document.pdf') : domain || 'Web Link')
+      const description = (asset?.props as any)?.description || meta.description || ''
+      const imageUrl = (asset?.props as any)?.image || meta.image || meta.previewUrl || ''
+      const faviconUrl =
+        (asset?.props as any)?.favicon ||
+        meta.favicon ||
+        (domain && !isPdf ? `https://www.google.com/s2/favicons?domain=${domain}&sz=64` : '')
 
-    // Compact mode detection matching Miro UX Pattern Library
-    const isCompact = meta.isCompact === true || (h < 180 && !imageUrl) || (h / w < 0.65 && !imageUrl)
+      // Compact mode detection matching Miro UX Pattern Library
+      const isCompact = meta.isCompact === true || (h < 180 && !imageUrl) || (h / w < 0.65 && !imageUrl)
 
-    // Miro-exact typography and padding (authentic proportional scaling)
-    const borderRadius = 8
-    const padX = Math.max(10, Math.round(14 * scale))
-    const padY = Math.max(8, Math.round(12 * scale))
-    const gap = Math.max(3, Math.round(4 * scale))
-    const domainFontSize = Math.max(9, Math.round(12 * scale))
-    const faviconSize = Math.max(12, Math.round(15 * scale))
-    const titleFontSize = Math.max(12, Math.round(15 * scale))
-    const descFontSize = Math.max(10, Math.round(12.5 * scale))
-    const linkBtnSize = Math.max(22, Math.round(26 * scale))
-    const linkBtnIconSize = Math.max(11, Math.round(13 * scale))
-    const linkBtnOffset = Math.max(6, Math.round(8 * scale))
-    const logoSize = Math.max(40, Math.round(w * 0.22))
+      // Miro-exact typography and padding (authentic proportional scaling)
+      const borderRadius = 8
+      const padX = Math.max(10, Math.round(14 * scale))
+      const padY = Math.max(8, Math.round(12 * scale))
+      const gap = Math.max(3, Math.round(4 * scale))
+      const domainFontSize = Math.max(9, Math.round(12 * scale))
+      const faviconSize = Math.max(12, Math.round(15 * scale))
+      const titleFontSize = Math.max(12, Math.round(15 * scale))
+      const descFontSize = Math.max(10, Math.round(12.5 * scale))
+      const linkBtnSize = Math.max(22, Math.round(26 * scale))
+      const linkBtnIconSize = Math.max(11, Math.round(13 * scale))
+      const linkBtnOffset = Math.max(6, Math.round(8 * scale))
+      const logoSize = Math.max(40, Math.round(w * 0.22))
 
-    // Render Compact Link Card (Format B: Miro UX Pattern Library style)
-    if (isCompact) {
+      // Render Compact Link Card (Format B: Miro UX Pattern Library style)
+      if (isCompact) {
+        return React.createElement(
+          HTMLContainer,
+          {
+            id: shape.id,
+            style: {
+              width: w,
+              height: h,
+              pointerEvents: 'all',
+              overflow: 'visible',
+              borderRadius: `${borderRadius}px`,
+            },
+          },
+          React.createElement(
+            'div',
+            {
+              className: 'parchment-bookmark-container is-compact tl-bookmark__container',
+              style: {
+                width: '100%',
+                height: '100%',
+                borderRadius: `${borderRadius}px`,
+                border: '1px solid rgba(0, 0, 0, 0.08)',
+                boxShadow: '0 10px 25px -4px rgba(26, 24, 21, 0.12), 0 3px 8px -2px rgba(26, 24, 21, 0.06), 0 0 0 1px rgba(26, 24, 21, 0.04)',
+                backgroundColor: '#ffffff',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                padding: `${padY}px ${padX}px`,
+                gap: `${gap}px`,
+                overflow: 'hidden',
+                position: 'relative',
+                userSelect: 'none',
+                boxSizing: 'border-box',
+              },
+              onDoubleClick: () => {
+                if (url) window.open(url, '_blank', 'noopener,noreferrer')
+              },
+            },
+            // Favicon + Domain row (lowercase)
+            React.createElement(
+              'div',
+              {
+                className: 'parchment-bookmark-domain-row tl-bookmark__link',
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: `${Math.max(4, Math.round(6 * scale))}px`,
+                  fontSize: `${domainFontSize}px`,
+                  color: '#656d78',
+                  fontWeight: 500,
+                  textTransform: 'none',
+                  lineHeight: 1,
+                },
+              },
+              Boolean(faviconUrl)
+                ? React.createElement('img', {
+                    src: faviconUrl,
+                    alt: '',
+                    style: {
+                      width: `${faviconSize}px`,
+                      height: `${faviconSize}px`,
+                      borderRadius: `${Math.max(2, Math.round(3 * scale))}px`,
+                      objectFit: 'contain',
+                    },
+                    onError: (e: any) => {
+                      e.currentTarget.style.display = 'none'
+                    },
+                  })
+                : null,
+              React.createElement('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, domain.toLowerCase())
+            ),
+            // Clean bold title
+            React.createElement(
+              'h2',
+              {
+                className: 'parchment-bookmark-title tl-bookmark__heading',
+                style: {
+                  margin: 0,
+                  padding: 0,
+                  paddingBottom: `${Math.max(2, Math.round(3 * scale))}px`,
+                  fontSize: `${titleFontSize}px`,
+                  fontWeight: 700,
+                  lineHeight: 1.44,
+                  color: '#1a1a1a',
+                  overflow: 'hidden',
+                  display: '-webkit-box',
+                  WebkitBoxOrient: 'vertical',
+                  WebkitLineClamp: 2,
+                  lineClamp: 2,
+                  textOverflow: 'ellipsis',
+                  wordBreak: 'break-word',
+                  overflowWrap: 'break-word',
+                },
+              },
+              title
+            ),
+            // External hyperlink button
+            Boolean(url)
+              ? React.createElement(
+                  'button',
+                  {
+                    className: 'tl-hyperlink-button',
+                    title: 'Open link in new tab',
+                    style: {
+                      position: 'absolute',
+                      top: `${linkBtnOffset}px`,
+                      right: `${linkBtnOffset}px`,
+                      width: `${linkBtnSize}px`,
+                      height: `${linkBtnSize}px`,
+                      borderRadius: `${Math.max(6, Math.round(8 * scale))}px`,
+                      background: 'rgba(255, 255, 255, 0.92)',
+                      backdropFilter: 'blur(8px)',
+                      WebkitBackdropFilter: 'blur(8px)',
+                      border: '1px solid rgba(0, 0, 0, 0.08)',
+                      boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      zIndex: 10,
+                      padding: 0,
+                      pointerEvents: 'all',
+                    },
+                    onClick: (e: React.MouseEvent) => {
+                      e.stopPropagation()
+                      window.open(url, '_blank', 'noopener,noreferrer')
+                    },
+                    onPointerDown: (e: React.PointerEvent) => {
+                      e.stopPropagation()
+                    },
+                  },
+                  React.createElement(
+                    'svg',
+                    {
+                      width: linkBtnIconSize,
+                      height: linkBtnIconSize,
+                      viewBox: '0 0 24 24',
+                      fill: 'none',
+                      stroke: '#1a1a1a',
+                      strokeWidth: '2.2',
+                      strokeLinecap: 'round',
+                      strokeLinejoin: 'round',
+                    },
+                    React.createElement('path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }),
+                    React.createElement('polyline', { points: '15 3 21 3 21 9' }),
+                    React.createElement('line', { x1: '10', y1: '14', x2: '21', y2: '3' })
+                  )
+                )
+              : null
+          )
+        )
+      }
+
+      // Render Full Miro Link Card (Format A: Portrait with top 48% preview & bottom 52% copy)
+      const isMiroDomain = domain.includes('miro.com')
+      const isFigmaDomain = domain.includes('figma.com')
+      const isAppleDomain = domain.includes('apple.com')
+
       return React.createElement(
         HTMLContainer,
         {
@@ -311,19 +465,16 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
         React.createElement(
           'div',
           {
-            className: 'parchment-bookmark-container is-compact tl-bookmark__container',
+            className: 'parchment-bookmark-container tl-bookmark__container',
             style: {
               width: '100%',
               height: '100%',
               borderRadius: `${borderRadius}px`,
               border: '1px solid rgba(0, 0, 0, 0.08)',
-              boxShadow: '0 10px 25px -4px rgba(26, 24, 21, 0.12), 0 3px 8px -2px rgba(26, 24, 21, 0.06), 0 0 0 1px rgba(26, 24, 21, 0.04)',
+              boxShadow: '0 12px 28px -4px rgba(26, 24, 21, 0.14), 0 4px 10px -2px rgba(26, 24, 21, 0.06), 0 0 0 1px rgba(26, 24, 21, 0.04)',
               backgroundColor: '#ffffff',
               display: 'flex',
               flexDirection: 'column',
-              justifyContent: 'center',
-              padding: `${padY}px ${padX}px`,
-              gap: `${gap}px`,
               overflow: 'hidden',
               position: 'relative',
               userSelect: 'none',
@@ -333,582 +484,453 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
               if (url) window.open(url, '_blank', 'noopener,noreferrer')
             },
           },
-          // Favicon + Domain row (lowercase)
+          // TOP 48%: PROMINENT PREVIEW THUMBNAIL OR MIRO BRAND BANNER
           React.createElement(
             'div',
             {
-              className: 'parchment-bookmark-domain-row tl-bookmark__link',
+              className: 'parchment-bookmark-thumb tl-bookmark__image_container',
               style: {
+                width: '100%',
+                flex: '0 0 48%',
+                height: '48%',
+                maxHeight: '48%',
+                position: 'relative',
+                overflow: 'hidden',
+                backgroundColor: imageUrl ? (isVideo ? '#000000' : 'transparent') : (isMiroDomain ? '#ffd02f' : '#f8fafc'),
                 display: 'flex',
                 alignItems: 'center',
-                gap: `${Math.max(4, Math.round(6 * scale))}px`,
-                fontSize: `${domainFontSize}px`,
-                color: '#656d78',
-                fontWeight: 500,
-                textTransform: 'none',
-                lineHeight: 1,
-              },
-            },
-            faviconUrl &&
-              React.createElement('img', {
-                src: faviconUrl,
-                alt: '',
-                style: {
-                  width: `${faviconSize}px`,
-                  height: `${faviconSize}px`,
-                  borderRadius: `${Math.max(2, Math.round(3 * scale))}px`,
-                  objectFit: 'contain',
-                },
-                onError: (e: any) => {
-                  e.currentTarget.style.display = 'none'
-                },
-              }),
-            React.createElement('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, domain.toLowerCase())
-          ),
-          // Clean bold title
-          React.createElement(
-            'h2',
-            {
-              className: 'parchment-bookmark-title tl-bookmark__heading',
-              style: {
+                justifyContent: 'center',
+                borderBottom: '1px solid rgba(0, 0, 0, 0.06)',
                 margin: 0,
-                padding: 0,
-                paddingBottom: `${Math.max(2, Math.round(3 * scale))}px`,
-                fontSize: `${titleFontSize}px`,
-                fontWeight: 700,
-                lineHeight: 1.44,
-                color: '#1a1a1a',
-                overflow: 'hidden',
-                display: '-webkit-box',
-                WebkitBoxOrient: 'vertical',
-                WebkitLineClamp: 2,
-                lineClamp: 2,
-                textOverflow: 'ellipsis',
-                wordBreak: 'break-word',
-                overflowWrap: 'break-word',
               },
             },
-            title
-          ),
-          // External hyperlink button
-          url &&
-            React.createElement(
-              'button',
-              {
-                className: 'tl-hyperlink-button',
-                title: 'Open link in new tab',
-                style: {
-                  position: 'absolute',
-                  top: `${linkBtnOffset}px`,
-                  right: `${linkBtnOffset}px`,
-                  width: `${linkBtnSize}px`,
-                  height: `${linkBtnSize}px`,
-                  borderRadius: `${Math.max(6, Math.round(8 * scale))}px`,
-                  background: 'rgba(255, 255, 255, 0.92)',
-                  backdropFilter: 'blur(8px)',
-                  WebkitBackdropFilter: 'blur(8px)',
-                  border: '1px solid rgba(0, 0, 0, 0.08)',
-                  boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  zIndex: 10,
-                  padding: 0,
-                  pointerEvents: 'all',
-                },
-                onClick: (e: React.MouseEvent) => {
-                  e.stopPropagation()
-                  window.open(url, '_blank', 'noopener,noreferrer')
-                },
-                onPointerDown: (e: React.PointerEvent) => {
-                  e.stopPropagation()
-                },
-              },
-              React.createElement(
-                'svg',
-                {
-                  width: linkBtnIconSize,
-                  height: linkBtnIconSize,
-                  viewBox: '0 0 24 24',
-                  fill: 'none',
-                  stroke: '#1a1a1a',
-                  strokeWidth: '2.2',
-                  strokeLinecap: 'round',
-                  strokeLinejoin: 'round',
-                },
-                React.createElement('path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }),
-                React.createElement('polyline', { points: '15 3 21 3 21 9' }),
-                React.createElement('line', { x1: '10', y1: '14', x2: '21', y2: '3' })
-              )
-            )
-        )
-      )
-    }
-
-    // Render Full Miro Link Card (Format A: Portrait with top 48% preview & bottom 52% copy)
-    const isMiroDomain = domain.includes('miro.com')
-    const isFigmaDomain = domain.includes('figma.com')
-    const isAppleDomain = domain.includes('apple.com')
-
-    return React.createElement(
-      HTMLContainer,
-      {
-        id: shape.id,
-        style: {
-          width: w,
-          height: h,
-          pointerEvents: 'all',
-          overflow: 'visible',
-          borderRadius: `${borderRadius}px`,
-        },
-      },
-      React.createElement(
-        'div',
-        {
-          className: 'parchment-bookmark-container tl-bookmark__container',
-          style: {
-            width: '100%',
-            height: '100%',
-            borderRadius: `${borderRadius}px`,
-            border: '1px solid rgba(0, 0, 0, 0.08)',
-            boxShadow: '0 12px 28px -4px rgba(26, 24, 21, 0.14), 0 4px 10px -2px rgba(26, 24, 21, 0.06), 0 0 0 1px rgba(26, 24, 21, 0.04)',
-            backgroundColor: '#ffffff',
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            position: 'relative',
-            userSelect: 'none',
-            boxSizing: 'border-box',
-          },
-          onDoubleClick: () => {
-            if (url) window.open(url, '_blank', 'noopener,noreferrer')
-          },
-        },
-        // TOP 48%: PROMINENT PREVIEW THUMBNAIL OR MIRO BRAND BANNER
-        React.createElement(
-          'div',
-          {
-            className: 'parchment-bookmark-thumb tl-bookmark__image_container',
-            style: {
-              width: '100%',
-              flex: '0 0 48%',
-              height: '48%',
-              maxHeight: '48%',
-              position: 'relative',
-              overflow: 'hidden',
-              borderTopLeftRadius: '8px',
-              borderTopRightRadius: '8px',
-              WebkitMaskImage: '-webkit-radial-gradient(white, black)',
-              backgroundColor: imageUrl ? (isVideo ? '#000000' : 'transparent') : (isMiroDomain ? '#ffd02f' : '#f8fafc'),
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderBottom: '1px solid rgba(0, 0, 0, 0.06)',
-              margin: 0,
-            },
-          },
-          imageUrl
-            ? React.createElement(
-                React.Fragment,
-                null,
-                React.createElement('img', {
-                  src: imageUrl,
-                  alt: title,
-                  className: 'tl-bookmark__image',
-                  draggable: false,
-                  style: {
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'cover',
-                    objectPosition: 'center',
-                    borderTopLeftRadius: '8px',
-                    borderTopRightRadius: '8px',
-                    display: 'block',
-                    pointerEvents: 'none',
-                  },
-                }),
-                isVideo &&
-                  React.createElement(
-                    'div',
-                    {
-                      className: 'parchment-bookmark-play-btn',
-                      style: {
-                        position: 'absolute',
-                        top: '50%',
-                        left: '50%',
-                        transform: 'translate(-50%, -50%)',
-                        width: `${Math.round(44 * scale)}px`,
-                        height: `${Math.round(44 * scale)}px`,
-                        borderRadius: '50%',
-                        backgroundColor: 'rgba(0, 0, 0, 0.55)',
-                        backdropFilter: 'blur(4px)',
-                        WebkitBackdropFilter: 'blur(4px)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        boxShadow: '0 4px 14px rgba(0, 0, 0, 0.3)',
-                        pointerEvents: 'none',
-                        zIndex: 2,
-                      },
+            imageUrl
+              ? React.createElement(
+                  React.Fragment,
+                  null,
+                  React.createElement('img', {
+                    src: imageUrl,
+                    alt: title,
+                    className: 'tl-bookmark__image',
+                    draggable: false,
+                    style: {
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      objectPosition: 'center',
+                      display: 'block',
+                      pointerEvents: 'none',
                     },
-                    React.createElement(
-                      'svg',
-                      {
-                        width: Math.round(18 * scale),
-                        height: Math.round(18 * scale),
-                        viewBox: '0 0 24 24',
-                        fill: '#ffffff',
-                        style: { marginLeft: `${Math.round(2 * scale)}px` },
-                      },
-                      React.createElement('polygon', { points: '5 3 19 12 5 21 5 3' })
-                    )
-                  )
-              )
-            : isPdf
-            ? React.createElement(
-                'div',
-                {
-                  style: {
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: `${Math.round(6 * scale)}px`,
-                  },
-                },
-                React.createElement(
+                  }),
+                  Boolean(isVideo)
+                    ? React.createElement(
+                        'div',
+                        {
+                          className: 'parchment-bookmark-play-btn',
+                          style: {
+                            position: 'absolute',
+                            top: '50%',
+                            left: '50%',
+                            transform: 'translate(-50%, -50%)',
+                            width: `${Math.round(44 * scale)}px`,
+                            height: `${Math.round(44 * scale)}px`,
+                            borderRadius: '50%',
+                            backgroundColor: 'rgba(0, 0, 0, 0.55)',
+                            backdropFilter: 'blur(4px)',
+                            WebkitBackdropFilter: 'blur(4px)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.3)',
+                            pointerEvents: 'none',
+                            zIndex: 2,
+                          },
+                        },
+                        React.createElement(
+                          'svg',
+                          {
+                            width: Math.round(18 * scale),
+                            height: Math.round(18 * scale),
+                            viewBox: '0 0 24 24',
+                            fill: '#ffffff',
+                            style: { marginLeft: `${Math.round(2 * scale)}px` },
+                          },
+                          React.createElement('polygon', { points: '5 3 19 12 5 21 5 3' })
+                        )
+                      )
+                    : null
+                )
+              : isPdf
+              ? React.createElement(
                   'div',
                   {
                     style: {
-                      width: `${Math.round(42 * scale)}px`,
-                      height: `${Math.round(52 * scale)}px`,
-                      backgroundColor: '#ffffff',
-                      borderRadius: `${Math.round(4 * scale)}px`,
-                      border: '1px solid rgba(239, 68, 68, 0.35)',
-                      boxShadow: '0 3px 10px rgba(239, 68, 68, 0.12)',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      position: 'relative',
+                      gap: `${Math.round(6 * scale)}px`,
                     },
                   },
+                  React.createElement(
+                    'div',
+                    {
+                      style: {
+                        width: `${Math.round(42 * scale)}px`,
+                        height: `${Math.round(52 * scale)}px`,
+                        backgroundColor: '#ffffff',
+                        borderRadius: `${Math.round(4 * scale)}px`,
+                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                        boxShadow: '0 3px 10px rgba(239, 68, 68, 0.12)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        position: 'relative',
+                      },
+                    },
+                    React.createElement(
+                      'span',
+                      {
+                        style: {
+                          color: '#ef4444',
+                          fontWeight: 800,
+                          fontSize: `${Math.round(11 * scale)}px`,
+                          letterSpacing: '0.05em',
+                        },
+                      },
+                      'PDF'
+                    )
+                  ),
                   React.createElement(
                     'span',
                     {
                       style: {
-                        color: '#ef4444',
-                        fontWeight: 800,
-                        fontSize: `${Math.round(11 * scale)}px`,
-                        letterSpacing: '0.05em',
+                        fontSize: `${Math.round(10.5 * scale)}px`,
+                        color: '#656d78',
+                        fontWeight: 500,
+                        maxWidth: '80%',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
                       },
                     },
-                    'PDF'
+                    'Document Preview'
                   )
-                ),
+                )
+              : isMiroDomain
+              ? // Miro Yellow banner with black ribbon icon (Proportionately scales with card)
                 React.createElement(
-                  'span',
+                  'svg',
                   {
-                    style: {
-                      fontSize: `${Math.round(10.5 * scale)}px`,
-                      color: '#656d78',
-                      fontWeight: 500,
-                      maxWidth: '80%',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    },
+                    width: logoSize,
+                    height: logoSize,
+                    viewBox: '0 0 48 48',
+                    fill: 'none',
                   },
-                  'Document Preview'
+                  React.createElement('path', { d: 'M6 5L18 24L6 43V5Z', fill: '#050038' }),
+                  React.createElement('path', { d: 'M18 5L30 24L18 43V5Z', fill: '#050038' }),
+                  React.createElement('path', { d: 'M30 5L42 24L30 43V5Z', fill: '#050038' })
                 )
-              )
-            : isMiroDomain
-            ? // Miro Yellow banner with black ribbon icon (Proportionately scales with card)
-              React.createElement(
-                'svg',
-                {
-                  width: logoSize,
-                  height: logoSize,
-                  viewBox: '0 0 48 48',
-                  fill: 'none',
-                },
-                React.createElement('path', { d: 'M6 5L18 24L6 43V5Z', fill: '#050038' }),
-                React.createElement('path', { d: 'M18 5L30 24L18 43V5Z', fill: '#050038' }),
-                React.createElement('path', { d: 'M30 5L42 24L30 43V5Z', fill: '#050038' })
-              )
-            : isFigmaDomain
-            ? // Figma Purple banner with Figma icon
-              React.createElement(
-                'div',
-                {
-                  style: {
-                    width: '100%',
-                    height: '100%',
-                    backgroundColor: '#1e1e1e',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  },
-                },
-                React.createElement(
-                  'svg',
-                  { width: Math.round(logoSize * 0.67), height: logoSize, viewBox: '0 0 38 57', fill: 'none' },
-                  React.createElement('path', { d: 'M19 28.5C19 23.2533 23.2533 19 28.5 19C33.7467 19 38 23.2533 38 28.5C38 33.7467 33.7467 38 28.5 38C23.2533 38 19 33.7467 19 28.5Z', fill: '#1ABCFE' }),
-                  React.createElement('path', { d: 'M0 47.5C0 42.2533 4.25329 38 9.5 38H19V47.5C19 52.7467 14.7467 57 9.5 57C4.25329 57 0 52.7467 0 47.5Z', fill: '#0ACF83' }),
-                  React.createElement('path', { d: 'M19 0V19H28.5C33.7467 19 38 14.7467 38 9.5C38 4.25329 33.7467 0 28.5 0H19Z', fill: '#FF7262' }),
-                  React.createElement('path', { d: 'M0 9.5C0 14.7467 4.25329 19 9.5 19H19V0H9.5C4.25329 0 0 4.25329 0 9.5Z', fill: '#F24E1E' }),
-                  React.createElement('path', { d: 'M0 28.5C0 33.7467 4.25329 38 9.5 38H19V19H9.5C4.25329 19 0 23.2533 0 28.5Z', fill: '#A259FF' })
-                )
-              )
-            : isAppleDomain
-            ? // Apple Silver banner with Apple icon
-              React.createElement(
-                'div',
-                {
-                  style: {
-                    width: '100%',
-                    height: '100%',
-                    backgroundColor: '#f5f5f7',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  },
-                },
-                React.createElement(
-                  'svg',
-                  { width: logoSize, height: logoSize, viewBox: '0 0 170 170' },
-                  React.createElement('path', { d: 'M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.16-1.9-14.42-6.08-3.7-3.04-7.58-7.71-11.65-14.01-6.73-10.43-11.75-21.75-15.06-33.95-3.31-12.2-4.97-23.77-4.97-34.72 0-14.68 3.59-26.65 10.77-35.91 7.18-9.27 16.27-13.99 27.27-14.17 4.9 0 10.42 1.34 16.57 4.02 6.15 2.68 10.15 4.08 12 4.08 1.52 0 5.65-1.47 12.39-4.42 6.74-2.94 12.43-4.25 17.07-3.92 12.74.87 22.84 5.56 30.3 14.07-11.09 6.75-16.54 16.03-16.34 27.84.21 9.35 3.84 17.16 10.89 23.42 7.05 6.27 15.34 9.87 24.87 10.81-2.5 7.64-5.63 15.54-9.39 23.7zM119.22 31.84c0-7.39 2.61-14.38 7.83-20.98 5.22-6.6 11.71-10.56 19.47-11.86.33 1.3.49 2.5.49 3.6 0 7.39-2.72 14.49-8.15 21.3-5.43 6.81-12.04 10.64-19.82 11.51-.11-1.19-.18-2.38-.18-3.57z', fill: '#1d1d1f' })
-                )
-              )
-            : // Generic sleek Miro preview
-              React.createElement(
-                'div',
-                {
-                  style: {
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: `${Math.round(8 * scale)}px`,
-                  },
-                },
+              : isFigmaDomain
+              ? // Figma Purple banner with Figma icon
                 React.createElement(
                   'div',
                   {
                     style: {
-                      width: `${logoSize}px`,
-                      height: `${logoSize}px`,
-                      backgroundColor: '#ffffff',
-                      borderRadius: `${Math.max(6, Math.round(12 * scale))}px`,
-                      border: '1px solid rgba(0, 0, 0, 0.08)',
-                      boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
+                      width: '100%',
+                      height: '100%',
+                      backgroundColor: '#1e1e1e',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                     },
                   },
-                  faviconUrl
-                    ? React.createElement('img', {
-                        src: faviconUrl,
-                        alt: '',
-                        style: {
-                          width: `${Math.round(logoSize * 0.52)}px`,
-                          height: `${Math.round(logoSize * 0.52)}px`,
-                          objectFit: 'contain',
-                        },
-                        onError: (e: any) => {
-                          e.currentTarget.style.display = 'none'
-                        },
-                      })
-                    : React.createElement(
-                        'span',
-                        {
-                          style: {
-                            color: '#6366f1',
-                            fontWeight: 700,
-                            fontSize: `${Math.round(logoSize * 0.45)}px`,
-                          },
-                        },
-                        (domain.charAt(0) || 'w').toUpperCase()
-                      )
-                ),
+                  React.createElement(
+                    'svg',
+                    { width: Math.round(logoSize * 0.67), height: logoSize, viewBox: '0 0 38 57', fill: 'none' },
+                    React.createElement('path', { d: 'M19 28.5C19 23.2533 23.2533 19 28.5 19C33.7467 19 38 23.2533 38 28.5C38 33.7467 33.7467 38 28.5 38C23.2533 38 19 33.7467 19 28.5Z', fill: '#1ABCFE' }),
+                    React.createElement('path', { d: 'M0 47.5C0 42.2533 4.25329 38 9.5 38H19V47.5C19 52.7467 14.7467 57 9.5 57C4.25329 57 0 52.7467 0 47.5Z', fill: '#0ACF83' }),
+                    React.createElement('path', { d: 'M19 0V19H28.5C33.7467 19 38 14.7467 38 9.5C38 4.25329 33.7467 0 28.5 0H19Z', fill: '#FF7262' }),
+                    React.createElement('path', { d: 'M0 9.5C0 14.7467 4.25329 19 9.5 19H19V0H9.5C4.25329 0 0 4.25329 0 9.5Z', fill: '#F24E1E' }),
+                    React.createElement('path', { d: 'M0 28.5C0 33.7467 4.25329 38 9.5 38H19V19H9.5C4.25329 19 0 23.2533 0 28.5Z', fill: '#A259FF' })
+                  )
+                )
+              : isAppleDomain
+              ? // Apple Silver banner with Apple icon
                 React.createElement(
                   'div',
                   {
                     style: {
-                      padding: `${Math.round(2 * scale)}px ${Math.round(8 * scale)}px`,
-                      borderRadius: '999px',
-                      backgroundColor: 'rgba(0, 0, 0, 0.04)',
-                      fontSize: `${domainFontSize}px`,
-                      color: '#656d78',
-                      fontWeight: 500,
+                      width: '100%',
+                      height: '100%',
+                      backgroundColor: '#f5f5f7',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                     },
                   },
-                  domain.toLowerCase()
+                  React.createElement(
+                    'svg',
+                    { width: logoSize, height: logoSize, viewBox: '0 0 170 170' },
+                    React.createElement('path', { d: 'M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.16-1.9-14.42-6.08-3.7-3.04-7.58-7.71-11.65-14.01-6.73-10.43-11.75-21.75-15.06-33.95-3.31-12.2-4.97-23.77-4.97-34.72 0-14.68 3.59-26.65 10.77-35.91 7.18-9.27 16.27-13.99 27.27-14.17 4.9 0 10.42 1.34 16.57 4.02 6.15 2.68 10.15 4.08 12 4.08 1.52 0 5.65-1.47 12.39-4.42 6.74-2.94 12.43-4.25 17.07-3.92 12.74.87 22.84 5.56 30.3 14.07-11.09 6.75-16.54 16.03-16.34 27.84.21 9.35 3.84 17.16 10.89 23.42 7.05 6.27 15.34 9.87 24.87 10.81-2.5 7.64-5.63 15.54-9.39 23.7zM119.22 31.84c0-7.39 2.61-14.38 7.83-20.98 5.22-6.6 11.71-10.56 19.47-11.86.33 1.3.49 2.5.49 3.6 0 7.39-2.72 14.49-8.15 21.3-5.43 6.81-12.04 10.64-19.82 11.51-.11-1.19-.18-2.38-.18-3.57z', fill: '#1d1d1f' })
+                  )
                 )
-              ),
-          // EXTERNAL HYPERLINK BUTTON
-          url &&
-            React.createElement(
-              'button',
-              {
-                className: 'tl-hyperlink-button',
-                title: 'Open link in new tab',
-                style: {
-                  position: 'absolute',
-                  top: `${linkBtnOffset}px`,
-                  right: `${linkBtnOffset}px`,
-                  width: `${linkBtnSize}px`,
-                  height: `${linkBtnSize}px`,
-                  borderRadius: `${Math.max(6, Math.round(8 * scale))}px`,
-                  background: 'rgba(255, 255, 255, 0.92)',
-                  backdropFilter: 'blur(8px)',
-                  WebkitBackdropFilter: 'blur(8px)',
-                  border: '1px solid rgba(0, 0, 0, 0.08)',
-                  boxShadow: '0 2px 6px rgba(0, 0, 0, 0.1)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  zIndex: 10,
-                  padding: 0,
-                  pointerEvents: 'all',
-                },
-                onClick: (e: React.MouseEvent) => {
-                  e.stopPropagation()
-                  window.open(url, '_blank', 'noopener,noreferrer')
-                },
-                onPointerDown: (e: React.PointerEvent) => {
-                  e.stopPropagation()
-                },
-              },
-              React.createElement(
-                'svg',
-                {
-                  width: linkBtnIconSize,
-                  height: linkBtnIconSize,
-                  viewBox: '0 0 24 24',
-                  fill: 'none',
-                  stroke: '#1a1a1a',
-                  strokeWidth: '2.2',
-                  strokeLinecap: 'round',
-                  strokeLinejoin: 'round',
-                },
-                React.createElement('path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }),
-                React.createElement('polyline', { points: '15 3 21 3 21 9' }),
-                React.createElement('line', { x1: '10', y1: '14', x2: '21', y2: '3' })
-              )
-            )
-        ),
-        // BOTTOM 52%: AUTHENTIC MIRO COPY & METADATA
-        React.createElement(
-          'div',
-          {
-            className: 'parchment-bookmark-copy tl-bookmark__copy_container',
-            style: {
-              width: '100%',
-              flex: '1 1 52%',
-              height: '52%',
-              maxHeight: '52%',
-              padding: `${padY}px ${padX}px`,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'flex-start',
-              gap: `${gap}px`,
-              boxSizing: 'border-box',
-              overflow: 'hidden',
-              backgroundColor: '#ffffff',
-            },
-          },
-          // 1. Favicon + Domain row (Miro clean lowercase)
+              : // Generic sleek Miro preview
+                React.createElement(
+                  'div',
+                  {
+                    style: {
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: `${Math.round(8 * scale)}px`,
+                    },
+                  },
+                  React.createElement(
+                    'div',
+                    {
+                      style: {
+                        width: `${logoSize}px`,
+                        height: `${logoSize}px`,
+                        backgroundColor: '#ffffff',
+                        borderRadius: `${Math.max(6, Math.round(12 * scale))}px`,
+                        border: '1px solid rgba(0, 0, 0, 0.08)',
+                        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      },
+                    },
+                    faviconUrl
+                      ? React.createElement('img', {
+                          src: faviconUrl,
+                          alt: '',
+                          style: {
+                            width: `${Math.round(logoSize * 0.52)}px`,
+                            height: `${Math.round(logoSize * 0.52)}px`,
+                            objectFit: 'contain',
+                          },
+                          onError: (e: any) => {
+                            e.currentTarget.style.display = 'none'
+                          },
+                        })
+                      : React.createElement(
+                          'span',
+                          {
+                            style: {
+                              color: '#6366f1',
+                              fontWeight: 700,
+                              fontSize: `${Math.round(logoSize * 0.45)}px`,
+                            },
+                          },
+                          (domain.charAt(0) || 'w').toUpperCase()
+                        )
+                  ),
+                  React.createElement(
+                    'div',
+                    {
+                      style: {
+                        padding: `${Math.round(2 * scale)}px ${Math.round(8 * scale)}px`,
+                        borderRadius: '999px',
+                        backgroundColor: 'rgba(0, 0, 0, 0.04)',
+                        fontSize: `${domainFontSize}px`,
+                        color: '#656d78',
+                        fontWeight: 500,
+                      },
+                    },
+                    domain.toLowerCase()
+                  )
+                ),
+            // EXTERNAL HYPERLINK BUTTON
+            Boolean(url)
+              ? React.createElement(
+                  'button',
+                  {
+                    className: 'tl-hyperlink-button',
+                    title: 'Open link in new tab',
+                    style: {
+                      position: 'absolute',
+                      top: `${linkBtnOffset}px`,
+                      right: `${linkBtnOffset}px`,
+                      width: `${linkBtnSize}px`,
+                      height: `${linkBtnSize}px`,
+                      borderRadius: `${Math.max(6, Math.round(8 * scale))}px`,
+                      background: 'rgba(255, 255, 255, 0.92)',
+                      backdropFilter: 'blur(8px)',
+                      WebkitBackdropFilter: 'blur(8px)',
+                      border: '1px solid rgba(0, 0, 0, 0.08)',
+                      boxShadow: '0 2px 6px rgba(0, 0, 0, 0.1)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      zIndex: 10,
+                      padding: 0,
+                      pointerEvents: 'all',
+                    },
+                    onClick: (e: React.MouseEvent) => {
+                      e.stopPropagation()
+                      window.open(url, '_blank', 'noopener,noreferrer')
+                    },
+                    onPointerDown: (e: React.PointerEvent) => {
+                      e.stopPropagation()
+                    },
+                  },
+                  React.createElement(
+                    'svg',
+                    {
+                      width: linkBtnIconSize,
+                      height: linkBtnIconSize,
+                      viewBox: '0 0 24 24',
+                      fill: 'none',
+                      stroke: '#1a1a1a',
+                      strokeWidth: '2.2',
+                      strokeLinecap: 'round',
+                      strokeLinejoin: 'round',
+                    },
+                    React.createElement('path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }),
+                    React.createElement('polyline', { points: '15 3 21 3 21 9' }),
+                    React.createElement('line', { x1: '10', y1: '14', x2: '21', y2: '3' })
+                  )
+                )
+              : null
+          ),
+          // BOTTOM 52%: AUTHENTIC MIRO COPY & METADATA
           React.createElement(
             'div',
             {
-              className: 'parchment-bookmark-domain-row tl-bookmark__link',
+              className: 'parchment-bookmark-copy tl-bookmark__copy_container',
               style: {
+                width: '100%',
+                flex: '1 1 52%',
+                height: '52%',
+                maxHeight: '52%',
+                padding: `${padY}px ${padX}px`,
                 display: 'flex',
-                alignItems: 'center',
-                gap: `${Math.max(4, Math.round(6 * scale))}px`,
-                fontSize: `${domainFontSize}px`,
-                color: '#656d78',
-                fontWeight: 500,
-                textTransform: 'none',
-                lineHeight: 1,
+                flexDirection: 'column',
+                justifyContent: 'flex-start',
+                gap: `${gap}px`,
+                boxSizing: 'border-box',
+                overflow: 'hidden',
+                backgroundColor: '#ffffff',
               },
             },
-            faviconUrl &&
-              React.createElement('img', {
-                src: faviconUrl,
-                alt: '',
-                style: {
-                  width: `${faviconSize}px`,
-                  height: `${faviconSize}px`,
-                  borderRadius: `${Math.max(2, Math.round(3 * scale))}px`,
-                  objectFit: 'contain',
-                },
-                onError: (e: any) => {
-                  e.currentTarget.style.display = 'none'
-                },
-              }),
-            React.createElement('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, domain.toLowerCase())
-          ),
-          // 2. Bold title (Miro #1a1a1a 700 with scaling protection against text slicing)
-          title &&
+            // 1. Favicon + Domain row (Miro clean lowercase)
             React.createElement(
-              'h2',
+              'div',
               {
-                className: 'parchment-bookmark-title tl-bookmark__heading',
+                className: 'parchment-bookmark-domain-row tl-bookmark__link',
                 style: {
-                  margin: 0,
-                  padding: 0,
-                  paddingBottom: `${Math.max(2, Math.round(4 * scale))}px`,
-                  fontSize: `${titleFontSize}px`,
-                  fontWeight: 700,
-                  lineHeight: 1.34,
-                  color: '#1a1a1a',
-                  overflow: 'hidden',
-                  display: '-webkit-box',
-                  WebkitBoxOrient: 'vertical',
-                  WebkitLineClamp: h < 240 ? 1 : description ? (h < 320 ? 2 : 3) : (h < 300 ? 2 : 4),
-                  lineClamp: h < 240 ? 1 : description ? (h < 320 ? 2 : 3) : (h < 300 ? 2 : 4),
-                  textOverflow: 'ellipsis',
-                  wordBreak: 'break-word',
-                  overflowWrap: 'break-word',
-                  maxHeight: `${Math.round(titleFontSize * 1.34 * (h < 240 ? 1 : description ? (h < 320 ? 2 : 3) : 4))}px`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: `${Math.max(4, Math.round(6 * scale))}px`,
+                  fontSize: `${domainFontSize}px`,
+                  color: '#656d78',
+                  fontWeight: 500,
+                  textTransform: 'none',
+                  lineHeight: 1,
                 },
               },
-              title
+              Boolean(faviconUrl)
+                ? React.createElement('img', {
+                    src: faviconUrl,
+                    alt: '',
+                    style: {
+                      width: `${faviconSize}px`,
+                      height: `${faviconSize}px`,
+                      borderRadius: `${Math.max(2, Math.round(3 * scale))}px`,
+                      objectFit: 'contain',
+                    },
+                    onError: (e: any) => {
+                      e.currentTarget.style.display = 'none'
+                    },
+                  })
+                : null,
+              React.createElement('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, domain.toLowerCase())
             ),
-          // 3. Subtle description (Miro #5c6873 400 with scaling protection)
-          description && h >= 250 &&
-            React.createElement(
-              'p',
-              {
-                className: 'parchment-bookmark-desc tl-bookmark__description',
-                style: {
-                  margin: 0,
-                  padding: 0,
-                  paddingBottom: `${Math.max(2, Math.round(3 * scale))}px`,
-                  fontSize: `${descFontSize}px`,
-                  lineHeight: 1.4,
-                  color: '#5c6873',
-                  overflow: 'hidden',
-                  display: '-webkit-box',
-                  WebkitBoxOrient: 'vertical',
-                  WebkitLineClamp: h < 320 ? 1 : (h < 380 ? 2 : 4),
-                  lineClamp: h < 320 ? 1 : (h < 380 ? 2 : 4),
-                  textOverflow: 'ellipsis',
-                  wordBreak: 'break-word',
-                  overflowWrap: 'break-word',
-                  maxHeight: `${Math.round(descFontSize * 1.4 * (h < 320 ? 1 : (h < 380 ? 2 : 4)))}px`,
-                },
-              },
-              description
-            )
+            // 2. Bold title (Miro #1a1a1a 700 with scaling protection against text slicing)
+            Boolean(title)
+              ? React.createElement(
+                  'h2',
+                  {
+                    className: 'parchment-bookmark-title tl-bookmark__heading',
+                    style: {
+                      margin: 0,
+                      padding: 0,
+                      paddingBottom: `${Math.max(2, Math.round(4 * scale))}px`,
+                      fontSize: `${titleFontSize}px`,
+                      fontWeight: 700,
+                      lineHeight: 1.34,
+                      color: '#1a1a1a',
+                      overflow: 'hidden',
+                      display: '-webkit-box',
+                      WebkitBoxOrient: 'vertical',
+                      WebkitLineClamp: h < 240 ? 1 : description ? (h < 320 ? 2 : 3) : (h < 300 ? 2 : 4),
+                      lineClamp: h < 240 ? 1 : description ? (h < 320 ? 2 : 3) : (h < 300 ? 2 : 4),
+                      textOverflow: 'ellipsis',
+                      wordBreak: 'break-word',
+                      overflowWrap: 'break-word',
+                      maxHeight: `${Math.round(titleFontSize * 1.34 * (h < 240 ? 1 : description ? (h < 320 ? 2 : 3) : 4))}px`,
+                    },
+                  },
+                  title
+                )
+              : null,
+            // 3. Subtle description (Miro #5c6873 400 with scaling protection)
+            Boolean(description) && h >= 250
+              ? React.createElement(
+                  'p',
+                  {
+                    className: 'parchment-bookmark-desc tl-bookmark__description',
+                    style: {
+                      margin: 0,
+                      padding: 0,
+                      paddingBottom: `${Math.max(2, Math.round(3 * scale))}px`,
+                      fontSize: `${descFontSize}px`,
+                      lineHeight: 1.4,
+                      color: '#5c6873',
+                      overflow: 'hidden',
+                      display: '-webkit-box',
+                      WebkitBoxOrient: 'vertical',
+                      WebkitLineClamp: h < 320 ? 1 : (h < 380 ? 2 : 4),
+                      lineClamp: h < 320 ? 1 : (h < 380 ? 2 : 4),
+                      textOverflow: 'ellipsis',
+                      wordBreak: 'break-word',
+                      overflowWrap: 'break-word',
+                      maxHeight: `${Math.round(descFontSize * 1.4 * (h < 320 ? 1 : (h < 380 ? 2 : 4)))}px`,
+                    },
+                  },
+                  description
+                )
+              : null
+          )
         )
       )
-    )
+    } catch (err) {
+      console.error('Error rendering ParchmentBookmarkShape:', err)
+      return React.createElement(
+        HTMLContainer,
+        {
+          id: shape.id,
+          style: {
+            width: shape.props.w || 330,
+            height: shape.props.h || 200,
+            borderRadius: '8px',
+            backgroundColor: '#ffffff',
+            border: '1px solid rgba(0, 0, 0, 0.1)',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            boxSizing: 'border-box',
+          },
+        },
+        React.createElement('div', { style: { fontWeight: 600, fontSize: '14px', color: '#1a1a1a' } }, shape.props.url || 'Bookmark Card'),
+        React.createElement('div', { style: { fontSize: '12px', color: '#656d78', marginTop: '4px' } }, 'Double click to open link')
+      )
+    }
   }
 }
 

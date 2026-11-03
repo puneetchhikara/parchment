@@ -1,6 +1,7 @@
 import {
   AssetRecordType,
   createShapeId,
+  getHashForString,
   type Editor,
   type TLShapeId,
 } from 'tldraw'
@@ -11,7 +12,7 @@ import {
   resolveMiroExactColor,
   getContrastTextColor,
 } from './miroConverter'
-import { isValidUrl, resolveLinkMetadata } from './linkPreviewEngine'
+import { isValidUrl, normalizeUrlCandidate, resolveLinkMetadata } from './linkPreviewEngine'
 import { triggerParchmentToast } from './parchmentClipboard'
 
 /**
@@ -139,44 +140,56 @@ export async function createParchmentBookmarkCard(
     if (overrideTitle) {
       meta.title = overrideTitle
     }
-    const assetId = AssetRecordType.createId()
-    editor.createAssets([
-      {
-        id: assetId as any,
-        type: 'bookmark',
-        typeName: 'asset',
-        props: {
-          title: meta.title,
-          description: meta.description,
-          image: meta.image,
-          favicon: meta.favicon,
-          src: meta.url,
-        },
-        meta: {
-          domain: meta.domain,
-        },
-      },
-    ])
-
+    const safeUrl = meta.url || url
+    const assetId = AssetRecordType.createId(getHashForString(safeUrl))
     const shapeId = createShapeId()
-    editor.createShapes([
-      {
-        id: shapeId as any,
-        type: 'bookmark',
-        x: c.x - 170,
-        y: c.y - 175,
-        props: {
-          assetId: assetId as any,
-          url: meta.url,
-          w: 340,
-          h: 360,
+
+    editor.run(() => {
+      // 1. Create asset if not existing yet
+      if (!editor.getAsset(assetId as any)) {
+        editor.createAssets([
+          {
+            id: assetId as any,
+            type: 'bookmark',
+            typeName: 'asset',
+            props: {
+              title: meta.title,
+              description: meta.description,
+              image: meta.image,
+              favicon: meta.favicon,
+              src: safeUrl,
+            },
+            meta: {
+              domain: meta.domain,
+            },
+          },
+        ])
+      }
+
+      // 2. Create shape
+      editor.createShapes([
+        {
+          id: shapeId as any,
+          type: 'bookmark',
+          x: c.x - 170,
+          y: c.y - 175,
+          props: {
+            assetId: assetId as any,
+            url: safeUrl,
+            w: 340,
+            h: 360,
+          },
+          meta: {
+            isVideo: meta.isVideo,
+          },
         },
-        meta: {
-          isVideo: meta.isVideo,
-        },
-      },
-    ])
-    editor.select(shapeId)
+      ])
+
+      editor.bringToFront([shapeId])
+      editor.setCurrentTool('select')
+      editor.select(shapeId)
+    })
+
     return true
   } catch (err) {
     console.warn('Failed creating bookmark preview on paste:', err)
@@ -662,48 +675,47 @@ export async function handleMiroUniversalPaste(
 
   // 5. Plain Text URLs & Fallbacks
   if (plainText) {
-    // 5a. Miro Board Link in plain text (e.g. https://miro.com/app/board/uXjVJ9ng_VE=/)
-    const isMiroBoard =
-      /miro\.com\/(?:app\/)?(?:board|live-embed)\/([^/?#]+)/i.test(plainText) ||
-      (plainText.includes('miro.com') && plainText.includes('board'))
+    const normalizedUrl = normalizeUrlCandidate(plainText)
 
-    if (isMiroBoard && isValidUrl(plainText)) {
+    if (normalizedUrl) {
       e.preventDefault()
       e.stopPropagation()
-      await createParchmentBookmarkCard(editor, plainText, center, 'Miro Collaborative Board')
-      triggerParchmentToast('Pasted Miro Board link', '🟡')
-      return true
-    }
 
-    // 5b. Direct image URL in plain text (including Miro image CDN / AWS S3 image URLs)
-    const isDirectImage =
-      plainText.startsWith('data:image/') ||
-      /\.(png|jpe?g|webp|gif|svg|avif)(\?.*)?$/i.test(plainText) ||
-      /miro\.com\/.*\/files/i.test(plainText) ||
-      /cloudfront\.net\/.*image/i.test(plainText)
+      // 5a. Miro Board Link in plain text (e.g. https://miro.com/app/board/uXjVJ9ng_VE=/)
+      const isMiroBoard =
+        /miro\.com\/(?:app\/)?(?:board|live-embed)\/([^/?#]+)/i.test(normalizedUrl) ||
+        (normalizedUrl.includes('miro.com') && normalizedUrl.includes('board'))
 
-    if (isDirectImage && (isValidUrl(plainText) || plainText.startsWith('data:image/'))) {
-      e.preventDefault()
-      e.stopPropagation()
-      const res = await createParchmentImageShape(
-        editor,
-        plainText,
-        'Pasted Image',
-        plainText.toLowerCase().includes('.gif') ? 'image/gif' : 'image/jpeg',
-        center
-      )
-      if (res) {
-        editor.select(res.shapeId)
-        triggerParchmentToast('Pasted image', '🖼️')
+      if (isMiroBoard) {
+        await createParchmentBookmarkCard(editor, normalizedUrl, center, 'Miro Collaborative Board')
+        triggerParchmentToast('Pasted Miro Board link', '🟡')
         return true
       }
-    }
 
-    // 5c. General web link (YouTube, GitHub, Figma, articles, websites)
-    if (isValidUrl(plainText)) {
-      e.preventDefault()
-      e.stopPropagation()
-      await createParchmentBookmarkCard(editor, plainText, center)
+      // 5b. Direct image URL in plain text (including Miro image CDN / AWS S3 image URLs)
+      const isDirectImage =
+        normalizedUrl.startsWith('data:image/') ||
+        /\.(png|jpe?g|webp|gif|svg|avif)(\?.*)?$/i.test(normalizedUrl) ||
+        /miro\.com\/.*\/files/i.test(normalizedUrl) ||
+        /cloudfront\.net\/.*image/i.test(normalizedUrl)
+
+      if (isDirectImage) {
+        const res = await createParchmentImageShape(
+          editor,
+          normalizedUrl,
+          'Pasted Image',
+          normalizedUrl.toLowerCase().includes('.gif') ? 'image/gif' : 'image/jpeg',
+          center
+        )
+        if (res) {
+          editor.select(res.shapeId)
+          triggerParchmentToast('Pasted image', '🖼️')
+          return true
+        }
+      }
+
+      // 5c. General web link (YouTube, GitHub, Figma, articles, websites, Midjourney)
+      await createParchmentBookmarkCard(editor, normalizedUrl, center)
       triggerParchmentToast('Pasted bookmark card', '🔗')
       return true
     }
@@ -713,8 +725,8 @@ export async function handleMiroUniversalPaste(
     if (urlInText && urlInText[0] && isValidUrl(urlInText[0])) {
       e.preventDefault()
       e.stopPropagation()
-      const extractedUrl = urlInText[0]
-      const titleCandidate = plainText.replace(extractedUrl, '').trim()
+      const extractedUrl = normalizeUrlCandidate(urlInText[0]) || urlInText[0]
+      const titleCandidate = plainText.replace(urlInText[0], '').trim()
       await createParchmentBookmarkCard(editor, extractedUrl, center, titleCandidate || undefined)
       triggerParchmentToast('Pasted bookmark card', '🔗')
       return true

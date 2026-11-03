@@ -14,19 +14,37 @@ export interface LinkMetadata {
 }
 
 /**
+ * Check if a string is a valid web URL or can be cleanly normalized to one
+ */
+export function normalizeUrlCandidate(str: string): string | null {
+  if (!str) return null
+  const trimmed = str.trim()
+  if (!trimmed || trimmed.includes('\n') || trimmed.includes(' ')) return null
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      new URL(trimmed)
+      return trimmed
+    } catch {
+      return null
+    }
+  }
+  // Domain-like string (e.g. midjourney.com/explore?tab=top, miro.com, figma.com)
+  if (/^[a-zA-Z0-9]([a-zA-Z0-9-]*\.)+[a-zA-Z]{2,}(:\d+)?(\/.*)?$/i.test(trimmed)) {
+    try {
+      new URL(`https://${trimmed}`)
+      return `https://${trimmed}`
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+/**
  * Check if a string is a valid web URL
  */
 export function isValidUrl(str: string): boolean {
-  try {
-    const trimmed = str.trim()
-    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
-      return false
-    }
-    new URL(trimmed)
-    return true
-  } catch {
-    return false
-  }
+  return Boolean(normalizeUrlCandidate(str))
 }
 
 /**
@@ -126,7 +144,7 @@ export function generateMiroBanner(title: string): string {
  * - General Websites (Open Graph via Microlink with offline fallback)
  */
 export async function resolveLinkMetadata(urlStr: string): Promise<LinkMetadata> {
-  const cleanUrl = urlStr.trim()
+  const cleanUrl = normalizeUrlCandidate(urlStr) || urlStr.trim()
   const domain = getDomain(cleanUrl)
   const defaultFavicon = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`
 

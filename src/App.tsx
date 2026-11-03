@@ -1501,109 +1501,121 @@ export function App() {
             const exactHex = resolveMiroExactColor(colorName)
             const textColor = getContrastTextColor(exactHex)
             const tldrawCol = mapMiroColorToTldraw(exactHex)
-            editor.createShapes([
-              {
-                id: id as any,
-                type: 'note',
-                x: pagePt.x - 80,
-                y: pagePt.y - 80,
-                props: {
-                  color: tldrawCol as any,
-                  richText: toRichText(''),
-                  size: 'm',
-                  font: 'sans',
+            editor.run(() => {
+              editor.createShapes([
+                {
+                  id: id as any,
+                  type: 'note',
+                  x: pagePt.x - 100,
+                  y: pagePt.y - 100,
+                  props: {
+                    color: tldrawCol as any,
+                    richText: toRichText(''),
+                    size: 'm',
+                    font: 'sans',
+                  },
+                  meta: {
+                    fillColor: exactHex,
+                    textColor: textColor,
+                    fontFamily: "'Inter', sans-serif",
+                  },
                 },
-                meta: {
-                  fillColor: exactHex,
-                  textColor: textColor,
-                  fontFamily: "'Inter', sans-serif",
-                },
-              },
-            ])
-            editor.bringToFront([id])
-            enforceBoardLayerOrder(editor)
-            editor.select(id)
+              ])
+              editor.bringToFront([id])
+              enforceBoardLayerOrder(editor)
+              editor.setCurrentTool('select')
+              editor.select(id)
+            })
             return
           } else if (parsed.type === 'geo') {
             const id = createShapeId()
-            editor.createShapes([
-              {
-                id: id as any,
-                type: 'geo',
-                x: pagePt.x - 90,
-                y: pagePt.y - 60,
-                props: {
-                  geo: parsed.geo || 'rectangle',
-                  w: 180,
-                  h: 120,
-                  richText: toRichText(''),
-                  color: 'black',
-                  fill: 'semi',
+            editor.run(() => {
+              editor.createShapes([
+                {
+                  id: id as any,
+                  type: 'geo',
+                  x: pagePt.x - 90,
+                  y: pagePt.y - 60,
+                  props: {
+                    geo: parsed.geo || 'rectangle',
+                    w: 180,
+                    h: 120,
+                    richText: toRichText(''),
+                    color: 'black',
+                    fill: 'semi',
+                  },
                 },
-              },
-            ])
-            editor.bringToFront([id])
-            enforceBoardLayerOrder(editor)
-            editor.select(id)
+              ])
+              editor.bringToFront([id])
+              enforceBoardLayerOrder(editor)
+              editor.setCurrentTool('select')
+              editor.select(id)
+            })
             return
           } else if (parsed.type === 'frame') {
             const id = createShapeId()
-            editor.createShapes([
-              {
-                id: id as any,
-                type: 'frame',
-                x: pagePt.x - 200,
-                y: pagePt.y - 150,
-                props: {
-                  w: 400,
-                  h: 300,
-                  name: 'Section',
+            editor.run(() => {
+              editor.createShapes([
+                {
+                  id: id as any,
+                  type: 'frame',
+                  x: pagePt.x - 200,
+                  y: pagePt.y - 150,
+                  props: {
+                    w: 400,
+                    h: 300,
+                    name: 'Section',
+                  },
                 },
-              },
-            ])
-            editor.sendToBack([id])
-            editor.select(id)
+              ])
+              editor.sendToBack([id])
+              editor.setCurrentTool('select')
+              editor.select(id)
+            })
             return
           } else if (parsed.type === 'sticker') {
             const assetId = AssetRecordType.createId()
             const shapeId = createShapeId()
-            editor.createAssets([
-              {
-                id: assetId as any,
-                type: 'image',
-                typeName: 'asset',
-                props: {
-                  name: parsed.name || 'Sticker',
-                  src: parsed.svg,
-                  w: 120,
-                  h: 120,
-                  mimeType: 'image/svg+xml',
-                  isAnimated: false,
+            editor.run(() => {
+              editor.createAssets([
+                {
+                  id: assetId as any,
+                  type: 'image',
+                  typeName: 'asset',
+                  props: {
+                    name: parsed.name || 'Sticker',
+                    src: parsed.svg,
+                    w: 120,
+                    h: 120,
+                    mimeType: 'image/svg+xml',
+                    isAnimated: false,
+                  },
+                  meta: {},
                 },
-                meta: {},
-              },
-            ])
-            editor.createShapes([
-              {
-                id: shapeId as any,
-                type: 'image',
-                x: pagePt.x - 60,
-                y: pagePt.y - 60,
-                props: {
-                  assetId: assetId as any,
-                  w: 120,
-                  h: 120,
+              ])
+              editor.createShapes([
+                {
+                  id: shapeId as any,
+                  type: 'image',
+                  x: pagePt.x - 60,
+                  y: pagePt.y - 60,
+                  props: {
+                    assetId: assetId as any,
+                    w: 120,
+                    h: 120,
+                  },
+                  meta: {
+                    name: parsed.name || 'Sticker',
+                    originalSrc: parsed.svg,
+                    stillSrc: parsed.svg,
+                  },
                 },
-                meta: {
-                  name: parsed.name || 'Sticker',
-                  originalSrc: parsed.svg,
-                  stillSrc: parsed.svg,
-                },
-              },
-            ])
-            editor.bringToFront([shapeId])
-            enforceBoardLayerOrder(editor)
-            editor.select(shapeId)
+              ])
+              editor.bringToFront([shapeId])
+              enforceBoardLayerOrder(editor)
+              editor.setCurrentTool('select')
+              editor.select(shapeId)
+            })
             return
           } else if (parsed.type === 'emoji') {
             const emojiSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
@@ -1612,42 +1624,45 @@ export function App() {
             const src = `data:image/svg+xml;utf8,${encodeURIComponent(emojiSvg)}`
             const assetId = AssetRecordType.createId()
             const shapeId = createShapeId()
-            editor.createAssets([
-              {
-                id: assetId as any,
-                type: 'image',
-                typeName: 'asset',
-                props: {
-                  name: `Emoji ${parsed.emoji}`,
-                  src,
-                  w: 90,
-                  h: 90,
-                  mimeType: 'image/svg+xml',
-                  isAnimated: false,
+            editor.run(() => {
+              editor.createAssets([
+                {
+                  id: assetId as any,
+                  type: 'image',
+                  typeName: 'asset',
+                  props: {
+                    name: `Emoji ${parsed.emoji}`,
+                    src,
+                    w: 90,
+                    h: 90,
+                    mimeType: 'image/svg+xml',
+                    isAnimated: false,
+                  },
+                  meta: {},
                 },
-                meta: {},
-              },
-            ])
-            editor.createShapes([
-              {
-                id: shapeId as any,
-                type: 'image',
-                x: pagePt.x - 45,
-                y: pagePt.y - 45,
-                props: {
-                  assetId: assetId as any,
-                  w: 90,
-                  h: 90,
+              ])
+              editor.createShapes([
+                {
+                  id: shapeId as any,
+                  type: 'image',
+                  x: pagePt.x - 45,
+                  y: pagePt.y - 45,
+                  props: {
+                    assetId: assetId as any,
+                    w: 90,
+                    h: 90,
+                  },
+                  meta: {
+                    originalSrc: src,
+                    stillSrc: src,
+                  },
                 },
-                meta: {
-                  originalSrc: src,
-                  stillSrc: src,
-                },
-              },
-            ])
-            editor.bringToFront([shapeId])
-            enforceBoardLayerOrder(editor)
-            editor.select(shapeId)
+              ])
+              editor.bringToFront([shapeId])
+              enforceBoardLayerOrder(editor)
+              editor.setCurrentTool('select')
+              editor.select(shapeId)
+            })
             return
           } else if (parsed.type === 'image' || parsed.type === 'gif') {
             const assetId = AssetRecordType.createId()
@@ -1655,44 +1670,47 @@ export function App() {
             const w = parsed.w || 360
             const h = parsed.h || 260
             const isGif = parsed.type === 'gif' || parsed.isGif === true
-            editor.createAssets([
-              {
-                id: assetId as any,
-                type: 'image',
-                typeName: 'asset',
-                props: {
-                  name: parsed.name || (isGif ? 'Animated GIF' : 'Photo'),
-                  src: parsed.src,
-                  w,
-                  h,
-                  mimeType: isGif ? 'image/gif' : 'image/jpeg',
-                  isAnimated: isGif,
+            editor.run(() => {
+              editor.createAssets([
+                {
+                  id: assetId as any,
+                  type: 'image',
+                  typeName: 'asset',
+                  props: {
+                    name: parsed.name || (isGif ? 'Animated GIF' : 'Photo'),
+                    src: parsed.src,
+                    w,
+                    h,
+                    mimeType: isGif ? 'image/gif' : 'image/jpeg',
+                    isAnimated: isGif,
+                  },
+                  meta: {},
                 },
-                meta: {},
-              },
-            ])
-            editor.createShapes([
-              {
-                id: shapeId as any,
-                type: 'image',
-                x: pagePt.x - w / 2,
-                y: pagePt.y - h / 2,
-                props: {
-                  assetId: assetId as any,
-                  w,
-                  h,
+              ])
+              editor.createShapes([
+                {
+                  id: shapeId as any,
+                  type: 'image',
+                  x: pagePt.x - w / 2,
+                  y: pagePt.y - h / 2,
+                  props: {
+                    assetId: assetId as any,
+                    w,
+                    h,
+                  },
+                  meta: {
+                    isGif,
+                    isPlaying: true,
+                    originalSrc: parsed.src,
+                    stillSrc: parsed.thumbnail || parsed.still || parsed.src,
+                  },
                 },
-                meta: {
-                  isGif,
-                  isPlaying: true,
-                  originalSrc: parsed.src,
-                  stillSrc: parsed.thumbnail || parsed.still || parsed.src,
-                },
-              },
-            ])
-            editor.bringToFront([shapeId])
-            enforceBoardLayerOrder(editor)
-            editor.select(shapeId)
+              ])
+              editor.bringToFront([shapeId])
+              enforceBoardLayerOrder(editor)
+              editor.setCurrentTool('select')
+              editor.select(shapeId)
+            })
 
             // Convert dropped image/gif to offline Data URL and generate still frame
             urlToOfflineDataUrl(parsed.src).then(async (dataUrl) => {

@@ -81,6 +81,28 @@ const PEN_COLORS = [
   { name: 'Violet', hex: '#A855F7', tldrawColor: 'violet' },
 ]
 
+const createStickyDragGhost = (e: React.DragEvent, hex: string) => {
+  try {
+    const ghost = document.createElement('div')
+    ghost.style.width = '70px'
+    ghost.style.height = '70px'
+    ghost.style.backgroundColor = hex
+    ghost.style.borderRadius = '3px'
+    ghost.style.boxShadow = '0 8px 20px rgba(0, 0, 0, 0.22)'
+    ghost.style.position = 'fixed'
+    ghost.style.top = '-9999px'
+    ghost.style.left = '-9999px'
+    ghost.style.zIndex = '999999'
+    document.body.appendChild(ghost)
+    e.dataTransfer.setDragImage(ghost, 35, 35)
+    setTimeout(() => {
+      if (ghost.parentNode) ghost.parentNode.removeChild(ghost)
+    }, 0)
+  } catch {
+    // fallback
+  }
+}
+
 export const MiroToolbar: React.FC<MiroToolbarProps> = ({
   editor,
   activeTool: propActiveTool = 'select',
@@ -361,6 +383,8 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
           title="Sticky Note (N) - Click to pick color, or Drag directly onto canvas"
           draggable={true}
           onDragStart={(e) => {
+            const curCol = STICKY_COLORS.find((c) => c.tldrawColor === selectedStickyColor)?.hex || '#fff9b1'
+            createStickyDragGhost(e, curCol)
             const data = JSON.stringify({ type: 'note', color: selectedStickyColor })
             e.dataTransfer.setData('application/parchment-tool', data)
             e.dataTransfer.effectAllowed = 'copy'
@@ -396,6 +420,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
                   title={`${col.name} Sticky Note (Click to select tool, or Drag onto board)`}
                   draggable={true}
                   onDragStart={(e) => {
+                    createStickyDragGhost(e, col.hex)
                     const data = JSON.stringify({ type: 'note', color: col.tldrawColor })
                     e.dataTransfer.setData('application/parchment-tool', data)
                     e.dataTransfer.effectAllowed = 'copy'
