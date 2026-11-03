@@ -47,6 +47,7 @@ import {
   unpackSeedBoardsLocally,
   type DriveSyncSettings,
 } from '../utils/driveSyncManager'
+import { ResetUninstallModal } from './ResetUninstallModal'
 
 interface AppSettingsModalProps {
   isOpen: boolean
@@ -165,6 +166,7 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   const [isLoadingFolder, setIsLoadingFolder] = useState(false)
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
   const [cacheClearedMessage, setCacheClearedMessage] = useState(false)
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false)
 
   // Drive sync state
   const [driveSettings, setDriveSettings] = useState<DriveSyncSettings>(() => getDriveSyncSettings())
@@ -756,6 +758,30 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
                     />
                   </div>
                 </div>
+
+                {/* Reset & Clean Uninstall Group */}
+                <div className="affinity-group" style={{ marginTop: '24px' }}>
+                  <div className="affinity-group-title" style={{ color: '#b91c1c' }}>Data Management & Uninstallation</div>
+                  <div className="affinity-card-stack">
+                    <div className="affinity-setting-row" style={{ alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px' }}>
+                      <div className="affinity-setting-info">
+                        <div className="affinity-setting-label" style={{ color: '#1a1815' }}>Reset or Clean Uninstall</div>
+                        <div className="affinity-setting-desc">
+                          Safely remove application caches, revoke cloud tokens, or wipe all local boards and remove Parchment from your computer.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="settings-action-btn"
+                        style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', display: 'flex', alignItems: 'center', gap: '6px' }}
+                        onClick={() => setIsResetModalOpen(true)}
+                      >
+                        <Trash2 size={14} />
+                        <span>Uninstall / Reset...</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1213,6 +1239,7 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
           </div>
         </div>
       </div>
+      <ResetUninstallModal isOpen={isResetModalOpen} onClose={() => setIsResetModalOpen(false)} />
     </div>
   )
 }

@@ -1,3 +1,5 @@
+import { getCurrentAuthor } from './userProfile'
+
 export interface BoardSummary {
   id: string
   title: string
@@ -58,7 +60,7 @@ export async function fetchSpacesAndBoards(): Promise<{ spaces: string[]; boards
                 space: spaceName,
                 updatedAt: b.updatedAt || new Date().toISOString(),
                 createdAt: b.createdAt || b.updatedAt || new Date().toISOString(),
-                author: b.author || 'Puneet Chhikara',
+                author: b.author || getCurrentAuthor(),
                 isStarred: b.isStarred || false,
                 thumbnail: b.thumbnail || null,
               })
@@ -262,7 +264,7 @@ export async function saveBoardToSpace(
     assets: finalAssets,
     snapshot: rawSnapshot,
     updatedAt: now,
-    author: 'Puneet Chhikara',
+    author: getCurrentAuthor(),
     isStarred: !!existingStarred,
   }
 
@@ -298,7 +300,7 @@ export async function saveBoardToSpace(
       space: cleanSpace,
       updatedAt: now,
       createdAt: now,
-      author: 'Puneet Chhikara',
+      author: getCurrentAuthor(),
       isStarred: !!existingStarred,
       thumbnail: finalThumbnail,
     })
@@ -377,7 +379,7 @@ export async function toggleStarBoard(space: string, title: string, forceStarred
       space: cleanSpace,
       updatedAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
-      author: 'Puneet Chhikara',
+      author: getCurrentAuthor(),
       isStarred: newStarred,
     })
   }
@@ -518,7 +520,7 @@ export async function getBoardDetails(space: string, title: string): Promise<Boa
   let isStarred = false
   let createdAt = new Date().toISOString()
   let updatedAt = new Date().toISOString()
-  let author = 'Puneet Chhikara'
+  let author = getCurrentAuthor()
 
   const boards = await fetchBoards()
   const summary = boards.find(b => b.id === boardId || (b.space === cleanSpace && b.title === cleanTitle))
@@ -647,7 +649,7 @@ export async function fetchTrashBoards(): Promise<TrashedBoardSummary[]> {
             deletedAt: item.deletedAt && item.deletedAt !== 'recently' ? item.deletedAt : new Date().toISOString(),
             updatedAt: item.updatedAt && item.updatedAt !== 'recently' ? item.updatedAt : new Date().toISOString(),
             createdAt: item.createdAt || new Date().toISOString(),
-            author: item.author || 'Puneet Chhikara',
+            author: item.author || getCurrentAuthor(),
             isStarred: false,
             thumbnail: item.thumbnail || null,
           })
@@ -744,7 +746,7 @@ export async function moveToTrash(space: string, title: string): Promise<boolean
     deletedAt: now,
     updatedAt: found?.updatedAt || now,
     createdAt: found?.createdAt || now,
-    author: found?.author || 'Puneet Chhikara',
+    author: found?.author || getCurrentAuthor(),
     isStarred: false,
   }
 
@@ -788,7 +790,7 @@ export async function restoreBoard(space: string, title: string): Promise<boolea
       space: cleanSpace,
       updatedAt: now,
       createdAt: now,
-      author: 'Puneet Chhikara',
+      author: getCurrentAuthor(),
       isStarred: false,
     })
     localStorage.setItem(RECENT_KEY, JSON.stringify(boards))

@@ -85,7 +85,7 @@ const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png")
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
 const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-BqdCK7R0.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-Cl1OZncp.js");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-DywdncCO.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -451,7 +451,52 @@ fn handle_client(
         return;
     }
 
-    // App settings: storage folder
+    // App uninstall / clean reset
+    if request_path == "/api/system/uninstall" && request_method == "POST" {
+        let body_str = String::from_utf8_lossy(body_bytes);
+        let wipe_docs = body_str.contains("\"wipeDocuments\":true") || body_str.contains("\"wipeDocuments\": true");
+
+        let spaces_root = get_spaces_root_dir();
+        let settings_path = get_settings_path();
+
+        // 1. Wipe documents if requested
+        if wipe_docs && spaces_root.exists() {
+            let _ = fs::remove_dir_all(&spaces_root);
+        }
+
+        // 2. Clear settings & app support
+        if let Some(parent) = settings_path.parent() {
+            let _ = fs::remove_dir_all(parent);
+        }
+
+        // 3. Clear caches on macOS
+        #[cfg(target_os = "macos")]
+        {
+            let cache_dir = get_user_home_dir().join("Library").join("Caches").join("com.parchment.app");
+            if cache_dir.exists() {
+                let _ = fs::remove_dir_all(&cache_dir);
+            }
+        }
+
+        let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n{\"success\":true}";
+        let _ = stream.write_all(resp.as_bytes());
+        let _ = stream.flush();
+
+        thread::spawn(move || {
+            sleep_ms(300);
+            #[cfg(target_os = "macos")]
+            {
+                let _ = Command::new("osascript")
+                    .arg("-e")
+                    .arg("tell application \"Finder\" to delete POSIX file \"/Applications/Parchment.app\"")
+                    .output();
+            }
+            std::process::exit(0);
+        });
+        return;
+    }
+
+    // App settings: storage folder & user profile
     if request_path == "/api/settings" {
         let json_resp = |status: &str, body: String| {
             format!(
@@ -464,32 +509,81 @@ fn handle_client(
 
         if request_method == "POST" {
             let body_str = String::from_utf8_lossy(body_bytes);
-            let requested = extract_json_str_field(&body_str, "storageRoot").unwrap_or_default();
-            let requested = requested.trim().to_string();
-            if requested.is_empty() {
-                // Reset to the default folder
-                write_custom_storage_root("");
+            let requested = extract_json_str_field(&body_str, "storageRoot");
+            let user_name = extract_json_str_field(&body_str, "userName");
+            let onboarded = if body_str.contains("\"hasCompletedOnboarding\":true") || body_str.contains("\"hasCompletedOnboarding\": true") {
+                Some(true)
+            } else if body_str.contains("\"hasCompletedOnboarding\":false") || body_str.contains("\"hasCompletedOnboarding\": false") {
+                Some(false)
             } else {
-                let p = PathBuf::from(&requested);
-                if fs::create_dir_all(&p).is_err() || !p.is_dir() {
-                    let resp = json_resp(
-                        "400 Bad Request",
-                        "{\"error\":\"Cannot create or access that folder\"}".to_string(),
-                    );
-                    let _ = stream.write_all(resp.as_bytes());
-                    return;
-                }
-                write_custom_storage_root(&requested);
+                None
+            };
+
+            let p = get_settings_path();
+            if let Some(parent) = p.parent() {
+                let _ = fs::create_dir_all(parent);
             }
+            let mut current_storage = read_custom_storage_root().unwrap_or_default();
+            let mut current_name = String::new();
+            let mut current_onboarded = false;
+
+            if let Ok(text) = fs::read_to_string(&p) {
+                if let Some(n) = extract_json_str_field(&text, "userName") {
+                    current_name = n;
+                }
+                if text.contains("\"hasCompletedOnboarding\":true") || text.contains("\"hasCompletedOnboarding\": true") {
+                    current_onboarded = true;
+                }
+            }
+
+            if let Some(req) = requested {
+                let req_trimmed = req.trim().to_string();
+                if req_trimmed.is_empty() {
+                    current_storage = String::new();
+                } else {
+                    let pb = PathBuf::from(&req_trimmed);
+                    if fs::create_dir_all(&pb).is_ok() && pb.is_dir() {
+                        current_storage = req_trimmed;
+                    }
+                }
+            }
+            if let Some(un) = user_name {
+                current_name = un.trim().to_string();
+            }
+            if let Some(ob) = onboarded {
+                current_onboarded = ob;
+            }
+
+            let new_settings = format!(
+                "{{\"storageRoot\":{},\"userName\":{},\"hasCompletedOnboarding\":{}}}",
+                serde_json_string(&current_storage),
+                serde_json_string(&current_name),
+                current_onboarded
+            );
+            let _ = fs::write(&p, new_settings);
         }
 
         let effective = get_spaces_root_dir();
         let default_root = get_default_root_dir();
+        let p = get_settings_path();
+        let mut user_name = String::new();
+        let mut has_onboarded = false;
+        if let Ok(text) = fs::read_to_string(&p) {
+            if let Some(n) = extract_json_str_field(&text, "userName") {
+                user_name = n;
+            }
+            if text.contains("\"hasCompletedOnboarding\":true") || text.contains("\"hasCompletedOnboarding\": true") {
+                has_onboarded = true;
+            }
+        }
+
         let body = format!(
-            "{{\"storageRoot\":{},\"defaultRoot\":{},\"isCustom\":{}}}",
+            "{{\"storageRoot\":{},\"defaultRoot\":{},\"isCustom\":{},\"userName\":{},\"hasCompletedOnboarding\":{}}}",
             serde_json_string(&effective.to_string_lossy()),
             serde_json_string(&default_root.to_string_lossy()),
-            read_custom_storage_root().is_some()
+            read_custom_storage_root().is_some(),
+            serde_json_string(&user_name),
+            has_onboarded
         );
         let resp = json_resp("200 OK", body);
         let _ = stream.write_all(resp.as_bytes());

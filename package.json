@@ -12,6 +12,7 @@
     "pack:boards": "node scripts/seed-boards.mjs --pack",
     "build:desktop": "node scripts/build-desktop.mjs",
     "build:mac": "node scripts/build-desktop.mjs",
+    "build:dmg": "node scripts/build-dmg.mjs",
     "build:win": "node scripts/build-desktop.mjs",
     "build:exe": "node scripts/build-desktop.mjs",
     "desktop:build": "tauri build"

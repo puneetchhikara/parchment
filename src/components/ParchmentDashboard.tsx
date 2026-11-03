@@ -60,6 +60,12 @@ import {
   type TemplateCategory,
 } from '../utils/designerTemplates'
 import { TemplateGuideModal } from './TemplateGuideModal'
+import { OnboardingModal } from './OnboardingModal'
+import {
+  getUserName,
+  hasCompletedOnboarding,
+  syncUserProfileFromBackend,
+} from '../utils/userProfile'
 import {
   fetchSpacesAndBoards,
   createSpace,
@@ -145,6 +151,18 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
   // Modals for keyboard shortcuts and features guide
   const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false)
   const [isFeaturesModalOpen, setIsFeaturesModalOpen] = useState(false)
+
+  // User profile and first-run onboarding state
+  const [userName, setLocalUserName] = useState<string>(() => getUserName())
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => !hasCompletedOnboarding())
+
+  useEffect(() => {
+    syncUserProfileFromBackend().then(() => {
+      const current = getUserName()
+      if (current) setLocalUserName(current)
+      if (hasCompletedOnboarding()) setIsOnboardingOpen(false)
+    })
+  }, [])
 
   const getGreetingText = () => {
     const hour = new Date().getHours()
@@ -1572,7 +1590,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                 <div className="home-hero-left">
                   <h2 className="home-hero-title">
                     {getGreetingText()},{' '}
-                    <span className="home-hero-name-accent">Puneet</span>
+                    <span className="home-hero-name-accent">{userName || 'there'}</span>
                   </h2>
                   <p className="home-hero-subtitle">
                     Infinite offline canvas for visual thinking, architecture flowcharts, and design sprints.
@@ -3058,6 +3076,15 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
       <NotificationCenterModal
         isOpen={isNotificationsOpen}
         onClose={() => setIsNotificationsOpen(false)}
+      />
+
+      {/* First-Run Welcome & Setup Onboarding Modal */}
+      <OnboardingModal
+        isOpen={isOnboardingOpen}
+        onComplete={(name) => {
+          setLocalUserName(name)
+          setIsOnboardingOpen(false)
+        }}
       />
 
       {/* Toast Feedback for Drag-and-Drop and Board Actions */}

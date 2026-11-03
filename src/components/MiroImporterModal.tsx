@@ -21,7 +21,7 @@ interface MiroImporterModalProps {
   onBoardImported: (title: string) => void
 }
 
-const DEFAULT_MIRO_TOKEN = 'eyJtaXJvLm9yaWdpbiI6ImV1MDEifQ_3P_f30zw8nP9LQyRY5XzB4mKZi8'
+const DEFAULT_MIRO_TOKEN = ''
 
 export const MiroImporterModal: React.FC<MiroImporterModalProps> = ({
   editor,
