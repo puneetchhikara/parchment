@@ -1,10 +1,9 @@
-import React from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import {
   BaseBoxShapeUtil,
   HTMLContainer,
   T,
   type TLBaseShape,
-  stopEventPropagation,
 } from 'tldraw'
 import { Plus } from 'lucide-react'
 
@@ -17,8 +16,424 @@ export type TLTableShape = TLBaseShape<
     cols: number
     data: string[][]
     colWidths?: number[]
+    theme?: string
   }
 >
+
+const TABLE_THEMES: Record<
+  string,
+  {
+    bg: string
+    border: string
+    cellBorder: string
+    headerBg: string
+    headerText: string
+    cellText: string
+    altRowBg: string
+  }
+> = {
+  white: {
+    bg: '#ffffff',
+    border: '#e2e8f0',
+    cellBorder: '#edf2f7',
+    headerBg: '#f8fafc',
+    headerText: '#1e293b',
+    cellText: '#334155',
+    altRowBg: '#fafbfc',
+  },
+  cream: {
+    bg: '#fdfbf7',
+    border: '#e7dfcf',
+    cellBorder: '#f0eae0',
+    headerBg: '#f5efe4',
+    headerText: '#292524',
+    cellText: '#44403c',
+    altRowBg: '#faf6ee',
+  },
+  slate: {
+    bg: '#f8fafc',
+    border: '#cbd5e1',
+    cellBorder: '#e2e8f0',
+    headerBg: '#e2e8f0',
+    headerText: '#0f172a',
+    cellText: '#1e293b',
+    altRowBg: '#f1f5f9',
+  },
+  blue: {
+    bg: '#f8faff',
+    border: '#bfdbfe',
+    cellBorder: '#dbeafe',
+    headerBg: '#eff6ff',
+    headerText: '#1e3a8a',
+    cellText: '#1e40af',
+    altRowBg: '#f1f5fd',
+  },
+  green: {
+    bg: '#f8fdf9',
+    border: '#bbf7d0',
+    cellBorder: '#dcfce7',
+    headerBg: '#f0fdf4',
+    headerText: '#14532d',
+    cellText: '#166534',
+    altRowBg: '#f1fbf3',
+  },
+  amber: {
+    bg: '#fffdf7',
+    border: '#fde68a',
+    cellBorder: '#fef3c7',
+    headerBg: '#fffbeb',
+    headerText: '#78350f',
+    cellText: '#92400e',
+    altRowBg: '#fef9e8',
+  },
+}
+
+const TableComponent: React.FC<{
+  shape: TLTableShape
+  util: ParchmentTableShapeUtil
+}> = ({ shape, util }) => {
+  const { w, h, rows, cols, data, theme = 'white' } = shape.props
+  const editor = util.editor
+  const isSelected = editor.getSelectedShapeIds().includes(shape.id)
+  const currentTheme = TABLE_THEMES[theme] || TABLE_THEMES.white
+
+  const [editingCell, setEditingCell] = useState<{ r: number; c: number } | null>(null)
+  const [selectedCell, setSelectedCell] = useState<{ r: number; c: number } | null>(null)
+  const activeInputRef = useRef<HTMLInputElement>(null)
+
+  // Focus active input when cell enters edit mode
+  useEffect(() => {
+    if (editingCell && activeInputRef.current) {
+      activeInputRef.current.focus()
+      activeInputRef.current.select()
+    }
+  }, [editingCell])
+
+  // Deselect internal cell if table loses selection
+  useEffect(() => {
+    if (!isSelected) {
+      setEditingCell(null)
+      setSelectedCell(null)
+    }
+  }, [isSelected])
+
+  const updateCell = (rIdx: number, cIdx: number, val: string) => {
+    const nextData = data.map((row, r) =>
+      row.map((cell, c) => (r === rIdx && c === cIdx ? val : cell))
+    )
+    editor.updateShape<TLTableShape>({
+      id: shape.id,
+      type: 'table',
+      props: { data: nextData },
+    })
+  }
+
+  const addRow = () => {
+    const newRow = Array(cols).fill('')
+    const nextData = [...data, newRow]
+    const nextRows = nextData.length
+    const nextH = Math.max(h + 38, 140)
+    editor.updateShape<TLTableShape>({
+      id: shape.id,
+      type: 'table',
+      props: { rows: nextRows, h: nextH, data: nextData },
+    })
+  }
+
+  const addCol = () => {
+    const nextData = data.map((row) => [...row, ''])
+    const nextCols = nextData[0]?.length || cols + 1
+    const nextW = Math.max(w + 110, 220)
+    editor.updateShape<TLTableShape>({
+      id: shape.id,
+      type: 'table',
+      props: { cols: nextCols, w: nextW, data: nextData },
+    })
+  }
+
+  const handleCellKeyDown = (e: React.KeyboardEvent, r: number, c: number) => {
+    // Prevent tldraw shortcuts from intercepting typing keys
+    e.stopPropagation()
+
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      if (e.shiftKey) {
+        // Navigate backwards
+        if (c > 0) {
+          setEditingCell({ r, c: c - 1 })
+          setSelectedCell({ r, c: c - 1 })
+        } else if (r > 0) {
+          setEditingCell({ r: r - 1, c: cols - 1 })
+          setSelectedCell({ r: r - 1, c: cols - 1 })
+        }
+      } else {
+        // Navigate forwards
+        if (c < cols - 1) {
+          setEditingCell({ r, c: c + 1 })
+          setSelectedCell({ r, c: c + 1 })
+        } else if (r < rows - 1) {
+          setEditingCell({ r: r + 1, c: 0 })
+          setSelectedCell({ r: r + 1, c: 0 })
+        } else {
+          // At bottom-right corner: auto-append a new row and focus its first cell!
+          addRow()
+          setTimeout(() => {
+            setEditingCell({ r: r + 1, c: 0 })
+            setSelectedCell({ r: r + 1, c: 0 })
+          }, 30)
+        }
+      }
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (r < rows - 1) {
+        setEditingCell({ r: r + 1, c })
+        setSelectedCell({ r: r + 1, c })
+      } else {
+        // Auto-append row on enter at bottom
+        addRow()
+        setTimeout(() => {
+          setEditingCell({ r: r + 1, c })
+          setSelectedCell({ r: r + 1, c })
+        }, 30)
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      setEditingCell(null)
+    }
+  }
+
+  return (
+    <HTMLContainer
+      id={shape.id}
+      style={{
+        width: w,
+        height: h,
+        backgroundColor: currentTheme.bg,
+        borderRadius: '10px',
+        boxShadow: isSelected
+          ? '0 0 0 2px #3b82f6, 0 8px 24px rgba(26, 24, 21, 0.12)'
+          : '0 4px 16px rgba(26, 24, 21, 0.08)',
+        border: `1px solid ${currentTheme.border}`,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'visible',
+        position: 'relative',
+        userSelect: 'text',
+        pointerEvents: 'all',
+      }}
+      onPointerDown={() => {
+        if (!isSelected) {
+          editor.select(shape.id)
+        }
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          overflow: 'auto',
+          borderRadius: '10px',
+          boxSizing: 'border-box',
+        }}
+      >
+        <table
+          style={{
+            width: '100%',
+            height: '100%',
+            borderCollapse: 'collapse',
+            fontFamily: 'inherit',
+            fontSize: '13px',
+            tableLayout: 'fixed',
+          }}
+        >
+          <tbody>
+            {data.map((row, rIdx) => {
+              const isHeader = rIdx === 0
+              return (
+                <tr
+                  key={rIdx}
+                  style={{
+                    backgroundColor: isHeader
+                      ? currentTheme.headerBg
+                      : rIdx % 2 === 1
+                      ? currentTheme.bg
+                      : currentTheme.altRowBg,
+                  }}
+                >
+                  {row.map((cellText, cIdx) => {
+                    const isCellEditing =
+                      editingCell?.r === rIdx && editingCell?.c === cIdx
+                    const isCellSelected =
+                      selectedCell?.r === rIdx && selectedCell?.c === cIdx
+
+                    return (
+                      <td
+                        key={cIdx}
+                        onPointerDown={(e) => {
+                          e.stopPropagation()
+                          if (!isSelected) {
+                            editor.select(shape.id)
+                          }
+                          setSelectedCell({ r: rIdx, c: cIdx })
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setSelectedCell({ r: rIdx, c: cIdx })
+                          setEditingCell({ r: rIdx, c: cIdx })
+                        }}
+                        onDoubleClick={(e) => {
+                          e.stopPropagation()
+                          if (!isSelected) {
+                            editor.select(shape.id)
+                          }
+                          setSelectedCell({ r: rIdx, c: cIdx })
+                          setEditingCell({ r: rIdx, c: cIdx })
+                        }}
+                        style={{
+                          border: `1px solid ${currentTheme.cellBorder}`,
+                          padding: '6px 10px',
+                          color: isHeader
+                            ? currentTheme.headerText
+                            : currentTheme.cellText,
+                          fontWeight: isHeader ? 600 : 400,
+                          verticalAlign: 'middle',
+                          position: 'relative',
+                          cursor: 'text',
+                          outline:
+                            isCellSelected && !isCellEditing
+                              ? '2px solid #3b82f6'
+                              : 'none',
+                          outlineOffset: '-2px',
+                          minWidth: '60px',
+                          boxSizing: 'border-box',
+                        }}
+                      >
+                        {isCellEditing ? (
+                          <input
+                            ref={activeInputRef}
+                            type="text"
+                            value={cellText}
+                            placeholder={isHeader ? `Col ${cIdx + 1}` : ''}
+                            onChange={(e) =>
+                              updateCell(rIdx, cIdx, e.target.value)
+                            }
+                            onKeyDown={(e) =>
+                              handleCellKeyDown(e, rIdx, cIdx)
+                            }
+                            onBlur={() => setEditingCell(null)}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            style={{
+                              width: '100%',
+                              background: 'transparent',
+                              border: 'none',
+                              outline: 'none',
+                              fontSize: 'inherit',
+                              fontWeight: 'inherit',
+                              color: 'inherit',
+                              fontFamily: 'inherit',
+                              padding: 0,
+                              margin: 0,
+                            }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: '100%',
+                              minHeight: '20px',
+                              lineHeight: '20px',
+                              color: cellText
+                                ? 'inherit'
+                                : isHeader
+                                ? 'rgba(0, 0, 0, 0.3)'
+                                : 'transparent',
+                              userSelect: 'text',
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            {cellText || (isHeader ? `Col ${cIdx + 1}` : ' ')}
+                          </div>
+                        )}
+                      </td>
+                    )
+                  })}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Add Row Button at bottom */}
+      {isSelected && (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            addRow()
+          }}
+          title="Add row below"
+          style={{
+            position: 'absolute',
+            bottom: '-28px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            backgroundColor: '#1a1815',
+            color: '#ffffff',
+            border: '1px solid rgba(255, 255, 255, 0.15)',
+            borderRadius: '999px',
+            padding: '4px 12px',
+            fontSize: '11px',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '5px',
+            cursor: 'pointer',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.18)',
+            zIndex: 50,
+            pointerEvents: 'all',
+          }}
+        >
+          <Plus size={12} strokeWidth={2.5} /> Row
+        </button>
+      )}
+
+      {/* Add Column Button on right */}
+      {isSelected && (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            addCol()
+          }}
+          title="Add column to right"
+          style={{
+            position: 'absolute',
+            right: '-32px',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            backgroundColor: '#1a1815',
+            color: '#ffffff',
+            border: '1px solid rgba(255, 255, 255, 0.15)',
+            borderRadius: '999px',
+            padding: '4px 10px',
+            fontSize: '11px',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '5px',
+            cursor: 'pointer',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.18)',
+            zIndex: 50,
+            pointerEvents: 'all',
+          }}
+        >
+          <Plus size={12} strokeWidth={2.5} /> Col
+        </button>
+      )}
+    </HTMLContainer>
+  )
+}
 
 export class ParchmentTableShapeUtil extends BaseBoxShapeUtil<TLTableShape> {
   static override type = 'table' as const
@@ -29,19 +444,21 @@ export class ParchmentTableShapeUtil extends BaseBoxShapeUtil<TLTableShape> {
     cols: T.number,
     data: T.arrayOf(T.arrayOf(T.string)),
     colWidths: T.optional(T.arrayOf(T.number)),
+    theme: T.optional(T.string),
   }
 
   override getDefaultProps(): TLTableShape['props'] {
     return {
       w: 480,
-      h: 220,
+      h: 180,
       rows: 3,
       cols: 3,
       data: [
-        ['Feature', 'Status', 'Notes'],
-        ['Spatial Canvas', 'Done', 'Infinite 60fps pan/zoom'],
-        ['Interactive Tables', 'Active', 'First-class core tool'],
+        ['', '', ''],
+        ['', '', ''],
+        ['', '', ''],
       ],
+      theme: 'white',
     }
   }
 
@@ -49,191 +466,7 @@ export class ParchmentTableShapeUtil extends BaseBoxShapeUtil<TLTableShape> {
   override isAspectRatioLocked = () => false
 
   override component(shape: TLTableShape) {
-    const { w, h, rows, cols, data } = shape.props
-    const isSelected = this.editor.getSelectedShapeIds().includes(shape.id)
-
-    const updateCell = (rIdx: number, cIdx: number, val: string) => {
-      const nextData = data.map((row, r) =>
-        row.map((cell, c) => (r === rIdx && c === cIdx ? val : cell))
-      )
-      this.editor.updateShape<TLTableShape>({
-        id: shape.id,
-        type: 'table',
-        props: { data: nextData },
-      })
-    }
-
-    const addRow = (e: React.MouseEvent) => {
-      e.stopPropagation()
-      const newRow = Array(cols).fill('')
-      const nextData = [...data, newRow]
-      const nextRows = rows + 1
-      const nextH = Math.max(h + 40, 160)
-      this.editor.updateShape<TLTableShape>({
-        id: shape.id,
-        type: 'table',
-        props: { rows: nextRows, h: nextH, data: nextData },
-      })
-    }
-
-    const addCol = (e: React.MouseEvent) => {
-      e.stopPropagation()
-      const nextData = data.map((row, rIdx) => [...row, rIdx === 0 ? `Col ${cols + 1}` : ''])
-      const nextCols = cols + 1
-      const nextW = Math.max(w + 120, 240)
-      this.editor.updateShape<TLTableShape>({
-        id: shape.id,
-        type: 'table',
-        props: { cols: nextCols, w: nextW, data: nextData },
-      })
-    }
-
-    return (
-      <HTMLContainer
-        id={shape.id}
-        style={{
-          width: w,
-          height: h,
-          backgroundColor: '#ffffff',
-          borderRadius: '10px',
-          boxShadow: isSelected
-            ? '0 0 0 2px #3b82f6, 0 8px 24px rgba(26, 24, 21, 0.12)'
-            : '0 4px 16px rgba(26, 24, 21, 0.08)',
-          border: '1px solid #dfd8c8',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'visible',
-          position: 'relative',
-          userSelect: 'text',
-        }}
-        onPointerDown={stopEventPropagation}
-      >
-        <div
-          style={{
-            width: '100%',
-            height: '100%',
-            overflow: 'auto',
-            borderRadius: '10px',
-          }}
-        >
-          <table
-            style={{
-              width: '100%',
-              height: '100%',
-              borderCollapse: 'collapse',
-              fontFamily: 'inherit',
-              fontSize: '13px',
-              tableLayout: 'fixed',
-            }}
-          >
-            <tbody>
-              {data.map((row, rIdx) => {
-                const isHeader = rIdx === 0
-                return (
-                  <tr
-                    key={rIdx}
-                    style={{
-                      backgroundColor: isHeader ? '#f7f4ec' : rIdx % 2 === 1 ? '#ffffff' : '#faf8f5',
-                    }}
-                  >
-                    {row.map((cellText, cIdx) => (
-                      <td
-                        key={cIdx}
-                        style={{
-                          border: '1px solid #e8e2d4',
-                          padding: '8px 12px',
-                          color: isHeader ? '#1a1815' : '#332f2b',
-                          fontWeight: isHeader ? 650 : 400,
-                          verticalAlign: 'top',
-                          position: 'relative',
-                        }}
-                      >
-                        <input
-                          type="text"
-                          value={cellText}
-                          onChange={(e) => updateCell(rIdx, cIdx, e.target.value)}
-                          onPointerDown={stopEventPropagation}
-                          onKeyDown={stopEventPropagation}
-                          style={{
-                            width: '100%',
-                            background: 'transparent',
-                            border: 'none',
-                            outline: 'none',
-                            fontSize: 'inherit',
-                            fontWeight: 'inherit',
-                            color: 'inherit',
-                            fontFamily: 'inherit',
-                            padding: 0,
-                          }}
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Add Row Button at bottom-left corner */}
-        {isSelected && (
-          <button
-            onClick={addRow}
-            onPointerDown={stopEventPropagation}
-            title="Add row"
-            style={{
-              position: 'absolute',
-              bottom: '-28px',
-              left: '14px',
-              backgroundColor: '#1a1815',
-              color: '#ffffff',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              borderRadius: '999px',
-              padding: '4px 10px',
-              fontSize: '11px',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              cursor: 'pointer',
-              boxShadow: '0 2px 10px rgba(0,0,0,0.2)',
-              zIndex: 10,
-            }}
-          >
-            <Plus size={12} strokeWidth={2.5} /> Row
-          </button>
-        )}
-
-        {/* Add Column Button on top-right corner next to header */}
-        {isSelected && (
-          <button
-            onClick={addCol}
-            onPointerDown={stopEventPropagation}
-            title="Add column"
-            style={{
-              position: 'absolute',
-              right: '-32px',
-              top: '6px',
-              backgroundColor: '#1a1815',
-              color: '#ffffff',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              borderRadius: '999px',
-              padding: '4px 10px',
-              fontSize: '11px',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              cursor: 'pointer',
-              boxShadow: '0 2px 10px rgba(0,0,0,0.2)',
-              zIndex: 10,
-            }}
-          >
-            <Plus size={12} strokeWidth={2.5} /> Col
-          </button>
-        )}
-      </HTMLContainer>
-    )
+    return <TableComponent shape={shape} util={this} />
   }
 
   override indicator(shape: TLTableShape) {

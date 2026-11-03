@@ -1426,9 +1426,16 @@ export function App() {
       // If user is actively typing in a standard HTML input, textarea, or contentEditable element,
       // allow default text typing and let browser handle native typing undo/cut/copy/paste
       const activeEl = document.activeElement as HTMLElement | null
+      const isHtmlTextInput = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')
+      if (isHtmlTextInput) {
+        // Allow native typing, undo, redo, copy, paste, select all inside HTML inputs/textareas (including table cells)
+        if (e.key === 'Escape') {
+          activeEl.blur()
+        }
+        return
+      }
+
       const isInput = activeEl && (
-        activeEl.tagName === 'INPUT' ||
-        activeEl.tagName === 'TEXTAREA' ||
         activeEl.getAttribute('contenteditable') === 'true' ||
         activeEl.closest('.ProseMirror') !== null
       )

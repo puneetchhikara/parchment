@@ -312,17 +312,18 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
         id: id as any,
         type: 'table',
         x: center.x - 240,
-        y: center.y - 110,
+        y: center.y - 90,
         props: {
           w: 480,
-          h: 220,
+          h: 180,
           rows: 3,
           cols: 3,
           data: [
-            ['Feature', 'Status', 'Notes'],
-            ['Spatial Canvas', 'Done', 'Infinite 60fps pan/zoom'],
-            ['Interactive Tables', 'Active', 'First-class core tool'],
+            ['', '', ''],
+            ['', '', ''],
+            ['', '', ''],
           ],
+          theme: 'white',
         },
       } as any,
     ])

@@ -58,8 +58,17 @@ try {
   console.log(`\n✔ Successfully built branded DMG: website/assets/Parchment.dmg (${sizeMb} MB)`)
 } catch (err) {
   console.error('Error running create-dmg, falling back to native hdiutil:', err.message)
+  // Clean up any uncompressed temporary rw dmg files left by create-dmg
+  try {
+    const assetsDir = path.join(rootDir, 'website', 'assets')
+    for (const f of fs.readdirSync(assetsDir)) {
+      if (f.startsWith('rw.') && f.endsWith('.dmg')) {
+        fs.unlinkSync(path.join(assetsDir, f))
+      }
+    }
+  } catch {}
+
   // Fallback to simple hdiutil DMG creation if Finder AppleScript failed in headless mode
-  const tmpDmg = path.join(rootDir, 'website', 'assets', 'Parchment-temp.dmg')
   execSync(`hdiutil create -volname "Parchment" -srcfolder "Parchment.app" -ov -format UDZO "${outDmg}"`, {
     cwd: rootDir,
     stdio: 'inherit',

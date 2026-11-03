@@ -27,6 +27,9 @@ import {
   ChevronsUp,
   ChevronsDown,
   FileImage,
+  Table as TableIcon,
+  Plus,
+  Minus,
 } from 'lucide-react'
 import { exportAs } from 'tldraw'
 import { toRichText } from '@tldraw/tlschema'
@@ -69,6 +72,10 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
   const [arrowColorMenuOpen, setArrowColorMenuOpen] = useState(false)
   const [arrowStrokeMenuOpen, setArrowStrokeMenuOpen] = useState(false)
 
+  // Table specific menu states
+  const [tableThemeMenuOpen, setTableThemeMenuOpen] = useState(false)
+  const [tableMoreMenuOpen, setTableMoreMenuOpen] = useState(false)
+
   // Link edit prompt state
   const [isEditingLink, setIsEditingLink] = useState(false)
   const [linkInputVal, setLinkInputVal] = useState('')
@@ -91,6 +98,8 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
     setArrowTypeMenuOpen(false)
     setArrowColorMenuOpen(false)
     setArrowStrokeMenuOpen(false)
+    setTableThemeMenuOpen(false)
+    setTableMoreMenuOpen(false)
   }
 
   // Update position based on selection with viewport collision clamping and flipping
@@ -451,6 +460,457 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
   const filteredFonts = MIRO_FONTS.filter((f) =>
     f.name.toLowerCase().includes(fontSearch.toLowerCase())
   )
+  // ========================================================
+  // 0. TABLE TOOLBAR (First-Class Spreadsheet & Grid Toolbar)
+  // ========================================================
+  if (primaryShape.type === 'table') {
+    const tableProps = (primaryShape.props || {}) as {
+      w: number
+      h: number
+      rows: number
+      cols: number
+      data: string[][]
+      theme?: string
+    }
+    const rows = tableProps.rows || tableProps.data?.length || 3
+    const cols = tableProps.cols || tableProps.data?.[0]?.length || 3
+    const data = tableProps.data || Array(rows).fill(null).map(() => Array(cols).fill(''))
+    const activeTheme = tableProps.theme || 'white'
+
+    const handleAddRow = () => {
+      const newRow = Array(cols).fill('')
+      const nextData = [...data, newRow]
+      editor.updateShape({
+        id: primaryShape.id,
+        type: 'table',
+        props: {
+          ...tableProps,
+          rows: nextData.length,
+          h: Math.max(tableProps.h + 38, 140),
+          data: nextData,
+        },
+      })
+      triggerParchmentToast(`Added row (${nextData.length} total)`, '➕')
+    }
+
+    const handleRemoveRow = () => {
+      if (rows <= 1) {
+        triggerParchmentToast('Table must have at least 1 row', '⚠️')
+        return
+      }
+      const nextData = data.slice(0, -1)
+      editor.updateShape({
+        id: primaryShape.id,
+        type: 'table',
+        props: {
+          ...tableProps,
+          rows: nextData.length,
+          h: Math.max(tableProps.h - 38, 100),
+          data: nextData,
+        },
+      })
+      triggerParchmentToast(`Removed row (${nextData.length} remaining)`, '➖')
+    }
+
+    const handleAddCol = () => {
+      const nextData = data.map((row) => [...row, ''])
+      const nextCols = nextData[0]?.length || cols + 1
+      editor.updateShape({
+        id: primaryShape.id,
+        type: 'table',
+        props: {
+          ...tableProps,
+          cols: nextCols,
+          w: Math.max(tableProps.w + 110, 220),
+          data: nextData,
+        },
+      })
+      triggerParchmentToast(`Added column (${nextCols} total)`, '➕')
+    }
+
+    const handleRemoveCol = () => {
+      if (cols <= 1) {
+        triggerParchmentToast('Table must have at least 1 column', '⚠️')
+        return
+      }
+      const nextData = data.map((row) => row.slice(0, -1))
+      const nextCols = nextData[0]?.length || 1
+      editor.updateShape({
+        id: primaryShape.id,
+        type: 'table',
+        props: {
+          ...tableProps,
+          cols: nextCols,
+          w: Math.max(tableProps.w - 110, 160),
+          data: nextData,
+        },
+      })
+      triggerParchmentToast(`Removed column (${nextCols} remaining)`, '➖')
+    }
+
+    const handleSetTheme = (themeKey: string) => {
+      editor.updateShape({
+        id: primaryShape.id,
+        type: 'table',
+        props: {
+          ...tableProps,
+          theme: themeKey,
+        },
+      })
+      setTableThemeMenuOpen(false)
+    }
+
+    const handleClearContents = () => {
+      const emptyData = data.map((row) => row.map(() => ''))
+      editor.updateShape({
+        id: primaryShape.id,
+        type: 'table',
+        props: {
+          ...tableProps,
+          data: emptyData,
+        },
+      })
+      triggerParchmentToast('Cleared all cell contents', '🧹')
+    }
+
+    const handleCopyCSV = () => {
+      const tsv = data.map((row) => row.map((c) => `"${(c || '').replace(/"/g, '""')}"`).join('\t')).join('\n')
+      navigator.clipboard.writeText(tsv)
+      triggerParchmentToast('Copied table data (pasteable into Excel / Sheets)', '📋')
+    }
+
+    const handleExportCSV = () => {
+      const csv = data.map((row) => row.map((c) => `"${(c || '').replace(/"/g, '""')}"`).join(',')).join('\n')
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `parchment_table_${rows}x${cols}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+      triggerParchmentToast('Exported table as CSV file', '📥')
+    }
+
+    const themes = [
+      { id: 'white', name: 'White', color: '#ffffff', border: '#e2e8f0' },
+      { id: 'cream', name: 'Parchment Cream', color: '#fdfbf7', border: '#e7dfcf' },
+      { id: 'slate', name: 'Slate Gray', color: '#f8fafc', border: '#cbd5e1' },
+      { id: 'blue', name: 'Soft Blue', color: '#eff6ff', border: '#bfdbfe' },
+      { id: 'green', name: 'Soft Green', color: '#f0fdf4', border: '#bbf7d0' },
+      { id: 'amber', name: 'Soft Amber', color: '#fffbeb', border: '#fde68a' },
+    ]
+
+    return (
+      <div
+        ref={toolbarRef}
+        className="miro-context-toolbar table-context-toolbar"
+        style={{
+          left: `${toolbarPos.x}px`,
+          top: `${toolbarPos.y}px`,
+          transform: toolbarPos.isFlipped ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Table Badge Chip */}
+        <div className="context-item-wrapper">
+          <div
+            className="context-title-chip"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '4px 10px',
+              fontSize: '12px',
+              fontWeight: 600,
+              color: '#1e293b',
+              backgroundColor: '#f1f5f9',
+              borderRadius: '6px',
+            }}
+          >
+            <TableIcon size={14} strokeWidth={2.2} />
+            <span>Table · {rows} × {cols}</span>
+          </div>
+        </div>
+
+        <div className="context-toolbar-divider" />
+
+        {/* Row Controls */}
+        <button
+          className="context-btn"
+          title="Add Row (+)"
+          onClick={handleAddRow}
+          style={{ display: 'flex', alignItems: 'center', gap: '3px', padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
+        >
+          <Plus size={14} strokeWidth={2.5} />
+          <span>Row</span>
+        </button>
+
+        <button
+          className="context-btn"
+          title="Remove Last Row (-)"
+          onClick={handleRemoveRow}
+          style={{ display: 'flex', alignItems: 'center', gap: '3px', padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
+        >
+          <Minus size={14} strokeWidth={2.5} />
+          <span>Row</span>
+        </button>
+
+        <div className="context-toolbar-divider" />
+
+        {/* Column Controls */}
+        <button
+          className="context-btn"
+          title="Add Column (+)"
+          onClick={handleAddCol}
+          style={{ display: 'flex', alignItems: 'center', gap: '3px', padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
+        >
+          <Plus size={14} strokeWidth={2.5} />
+          <span>Col</span>
+        </button>
+
+        <button
+          className="context-btn"
+          title="Remove Last Column (-)"
+          onClick={handleRemoveCol}
+          style={{ display: 'flex', alignItems: 'center', gap: '3px', padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
+        >
+          <Minus size={14} strokeWidth={2.5} />
+          <span>Col</span>
+        </button>
+
+        <div className="context-toolbar-divider" />
+
+        {/* Table Theme Picker */}
+        <div className="context-item-wrapper">
+          <button
+            className={`context-btn ${tableThemeMenuOpen ? 'active' : ''}`}
+            title="Table Style / Theme"
+            onClick={() => {
+              closeAllMenus()
+              setTableThemeMenuOpen(!tableThemeMenuOpen)
+            }}
+            style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+          >
+            <div
+              style={{
+                width: '14px',
+                height: '14px',
+                borderRadius: '50%',
+                backgroundColor: themes.find((t) => t.id === activeTheme)?.color || '#ffffff',
+                border: '1.5px solid #64748b',
+              }}
+            />
+            <ChevronDown size={11} />
+          </button>
+
+          {tableThemeMenuOpen && (
+            <div
+              className="context-dropdown"
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                left: 0,
+                backgroundColor: '#ffffff',
+                borderRadius: '10px',
+                boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
+                border: '1px solid #e2e8f0',
+                padding: '8px',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: '8px',
+                zIndex: 1000,
+                width: '180px',
+              }}
+            >
+              {themes.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => handleSetTheme(t.id)}
+                  title={t.name}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '6px 4px',
+                    borderRadius: '6px',
+                    border: activeTheme === t.id ? '2px solid #3b82f6' : '1px solid #e2e8f0',
+                    backgroundColor: t.color,
+                    cursor: 'pointer',
+                    fontSize: '10px',
+                    fontWeight: 500,
+                    color: '#334155',
+                  }}
+                >
+                  <span style={{ fontSize: '10px', whiteSpace: 'nowrap' }}>{t.name.split(' ')[0]}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="context-toolbar-divider" />
+
+        {/* Copy Table as CSV/Sheets */}
+        <button
+          className="context-btn"
+          title="Copy Table (TSV/CSV for Sheets & Excel)"
+          onClick={handleCopyCSV}
+        >
+          <Copy size={16} />
+        </button>
+
+        {/* Lock */}
+        <button
+          className="context-btn"
+          title={isLocked ? 'Unlock (Ctrl+Shift+L)' : 'Lock (Ctrl+Shift+L)'}
+          onClick={handleToggleLock}
+        >
+          {isLocked ? <Unlock size={16} /> : <Lock size={16} />}
+        </button>
+
+        {/* Delete */}
+        <button
+          className="context-btn delete-btn"
+          title="Delete Table (Del)"
+          onClick={handleDelete}
+        >
+          <Trash2 size={16} />
+        </button>
+
+        {/* More Actions Dropdown */}
+        <div className="context-item-wrapper">
+          <button
+            className={`context-btn ${tableMoreMenuOpen ? 'active' : ''}`}
+            title="More table actions"
+            onClick={() => {
+              closeAllMenus()
+              setTableMoreMenuOpen(!tableMoreMenuOpen)
+            }}
+          >
+            <MoreVertical size={16} />
+          </button>
+
+          {tableMoreMenuOpen && (
+            <div className="context-dropdown more-actions-dropdown">
+              <button
+                className="dropdown-action-row"
+                onClick={() => {
+                  handleAddRow()
+                  setTableMoreMenuOpen(false)
+                }}
+              >
+                <div className="dropdown-action-left">
+                  <Plus size={14} className="dropdown-action-icon" />
+                  <span>Insert row below</span>
+                </div>
+              </button>
+
+              <button
+                className="dropdown-action-row"
+                onClick={() => {
+                  handleRemoveRow()
+                  setTableMoreMenuOpen(false)
+                }}
+              >
+                <div className="dropdown-action-left">
+                  <Minus size={14} className="dropdown-action-icon" />
+                  <span>Delete last row</span>
+                </div>
+              </button>
+
+              <div className="dropdown-divider" />
+
+              <button
+                className="dropdown-action-row"
+                onClick={() => {
+                  handleAddCol()
+                  setTableMoreMenuOpen(false)
+                }}
+              >
+                <div className="dropdown-action-left">
+                  <Plus size={14} className="dropdown-action-icon" />
+                  <span>Insert column right</span>
+                </div>
+              </button>
+
+              <button
+                className="dropdown-action-row"
+                onClick={() => {
+                  handleRemoveCol()
+                  setTableMoreMenuOpen(false)
+                }}
+              >
+                <div className="dropdown-action-left">
+                  <Minus size={14} className="dropdown-action-icon" />
+                  <span>Delete last column</span>
+                </div>
+              </button>
+
+              <div className="dropdown-divider" />
+
+              <button
+                className="dropdown-action-row"
+                onClick={() => {
+                  handleExportCSV()
+                  setTableMoreMenuOpen(false)
+                }}
+              >
+                <div className="dropdown-action-left">
+                  <Download size={14} className="dropdown-action-icon" />
+                  <span>Export as CSV file</span>
+                </div>
+              </button>
+
+              <button
+                className="dropdown-action-row"
+                onClick={() => {
+                  handleClearContents()
+                  setTableMoreMenuOpen(false)
+                }}
+              >
+                <div className="dropdown-action-left">
+                  <RotateCcw size={14} className="dropdown-action-icon" />
+                  <span>Clear all cell contents</span>
+                </div>
+              </button>
+
+              <button
+                className="dropdown-action-row"
+                onClick={() => {
+                  handleDuplicate()
+                  setTableMoreMenuOpen(false)
+                }}
+              >
+                <div className="dropdown-action-left">
+                  <Copy size={14} className="dropdown-action-icon" />
+                  <span>Duplicate table</span>
+                </div>
+                <span className="shortcut-badge">Ctrl+D</span>
+              </button>
+
+              <div className="dropdown-divider" />
+
+              <button
+                className="dropdown-action-row danger"
+                onClick={() => {
+                  handleDelete()
+                  setTableMoreMenuOpen(false)
+                }}
+              >
+                <div className="dropdown-action-left">
+                  <Trash2 size={14} className="dropdown-action-icon" />
+                  <span>Delete table</span>
+                </div>
+                <span className="shortcut-badge">Del</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   // ========================================================
   // 1. LINK / BOOKMARK SHAPE TOOLBAR (matching media_1791655806302_861eecd6.png)
   // ========================================================
