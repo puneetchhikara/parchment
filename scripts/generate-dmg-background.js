@@ -7,8 +7,8 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const rootDir = path.resolve(__dirname, '..')
 
-const width = 660
-const height = 400
+const width = 680
+const height = 450
 
 const htmlContent = `<!DOCTYPE html>
 <html>
@@ -21,8 +21,8 @@ const htmlContent = `<!DOCTYPE html>
     height: ${height}px;
     background-color: #f7f4ec;
     background-image: 
-      radial-gradient(#e2dcce 1px, transparent 1px),
-      linear-gradient(to bottom, #faf7f0 0%, #f4efe2 100%);
+      radial-gradient(#dfd8c8 1px, transparent 1px),
+      linear-gradient(to bottom, #faf7f0 0%, #f4eee0 100%);
     background-size: 24px 24px, 100% 100%;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
     position: relative;
@@ -33,61 +33,27 @@ const htmlContent = `<!DOCTYPE html>
 
   .border-frame {
     position: absolute;
-    inset: 12px;
-    border: 1px solid #e0d8c8;
-    border-radius: 14px;
+    inset: 14px;
+    border: 1.5px solid #dfd8c8;
+    border-radius: 16px;
     pointer-events: none;
-  }
-
-  .inner-frame {
-    position: absolute;
-    inset: 16px;
-    border: 1px dashed rgba(194, 65, 12, 0.2);
-    border-radius: 10px;
-    pointer-events: none;
-  }
-
-  /* Left Drop Target Guide */
-  .target-left {
-    position: absolute;
-    left: 110px;
-    top: 90px;
-    width: 140px;
-    height: 140px;
-    border-radius: 28px;
-    border: 2px dashed rgba(194, 65, 12, 0.35);
-    background: rgba(255, 255, 255, 0.4);
-    box-shadow: inset 0 2px 6px rgba(0,0,0,0.03);
-  }
-
-  /* Right Drop Target Guide */
-  .target-right {
-    position: absolute;
-    left: 410px;
-    top: 90px;
-    width: 140px;
-    height: 140px;
-    border-radius: 28px;
-    border: 2px dashed rgba(37, 99, 235, 0.35);
-    background: rgba(255, 255, 255, 0.4);
-    box-shadow: inset 0 2px 6px rgba(0,0,0,0.03);
   }
 
   /* Central Arrow and Instruction */
   .arrow-container {
     position: absolute;
-    left: 250px;
-    top: 140px;
+    left: 260px;
+    top: 155px;
     width: 160px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 10px;
   }
 
   .arrow-svg {
-    filter: drop-shadow(0 2px 4px rgba(194, 65, 12, 0.2));
+    filter: drop-shadow(0 2px 4px rgba(194, 65, 12, 0.18));
   }
 
   .instruction-pill {
@@ -96,24 +62,24 @@ const htmlContent = `<!DOCTYPE html>
     color: #c2410c;
     font-size: 11px;
     font-weight: 700;
-    padding: 5px 12px;
+    padding: 5px 14px;
     border-radius: 999px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-    letter-spacing: 0.02em;
+    box-shadow: 0 2px 8px rgba(26, 24, 21, 0.06);
+    letter-spacing: 0.03em;
     white-space: nowrap;
   }
 
-  /* Footer branding */
+  /* Footer branding - high enough from bottom to avoid any OS window clipping */
   .footer {
     position: absolute;
-    bottom: 24px;
+    bottom: 34px;
     left: 0;
     right: 0;
     text-align: center;
     font-size: 11px;
     color: #8c8273;
     font-weight: 500;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
   }
 
   .footer strong {
@@ -124,16 +90,12 @@ const htmlContent = `<!DOCTYPE html>
 </head>
 <body>
   <div class="border-frame"></div>
-  <div class="inner-frame"></div>
-
-  <div class="target-left"></div>
-  <div class="target-right"></div>
 
   <div class="arrow-container">
     <div class="instruction-pill">Drag to Install</div>
-    <svg class="arrow-svg" width="90" height="34" viewBox="0 0 90 34" fill="none">
-      <path d="M 6 17 C 30 17, 45 17, 76 17" stroke="#c2410c" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
-      <polygon points="74,10 86,17 74,24" fill="#c2410c" />
+    <svg class="arrow-svg" width="100" height="30" viewBox="0 0 100 30" fill="none">
+      <path d="M 8 15 H 84" stroke="#c2410c" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="5 4"/>
+      <polygon points="82,8 96,15 82,22" fill="#c2410c" />
     </svg>
   </div>
 
@@ -155,4 +117,4 @@ execSync(
 )
 
 fs.unlinkSync(tempHtml)
-console.log('✔ Generated themed DMG background:', outPng)
+console.log('✔ Generated updated themed DMG background (680x450):', outPng)
