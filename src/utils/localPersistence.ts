@@ -19,6 +19,11 @@ export function sanitizeSnapshot(snapshot: any): any {
         if (!val || typeof val !== 'object') continue
         const rec = { ...(val as any) }
 
+        // Filter out any corrupt or broken error shapes
+        if (rec.typeName === 'shape' && (rec.type === 'error' || rec.type === 'unknown')) {
+          continue
+        }
+
         // Fix asset records: must have id starting with 'asset:'
         if (rec.typeName === 'asset') {
           let fixedId = rec.id || key

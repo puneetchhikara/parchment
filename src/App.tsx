@@ -430,6 +430,11 @@ export function App() {
         // Microtask / animation frame fit once geometry resolves (only if no saved camera)
         requestAnimationFrame(() => {
           frameContent()
+          // Clean up any corrupt error shapes if present on canvas
+          try {
+            const errorIds = ed.getCurrentPageShapes().filter((s: any) => s.type === 'error').map((s: any) => s.id)
+            if (errorIds.length > 0) ed.deleteShapes(errorIds)
+          } catch {}
         })
 
         setTimeout(() => {
@@ -2692,26 +2697,42 @@ export function App() {
               setIsMediaOpen(!isMediaOpen)
               setIsStickersOpen(false)
               setIsDiagramShapesOpen(false)
+              setIsToolboxOpen(false)
             }}
             isMediaOpen={isMediaOpen}
             onToggleStickers={() => {
               setIsStickersOpen(!isStickersOpen)
               setIsMediaOpen(false)
               setIsDiagramShapesOpen(false)
+              setIsToolboxOpen(false)
             }}
             isStickersOpen={isStickersOpen}
             onToggleDiagramShapes={() => {
               setIsDiagramShapesOpen(!isDiagramShapesOpen)
               setIsMediaOpen(false)
               setIsStickersOpen(false)
+              setIsToolboxOpen(false)
             }}
             isDiagramShapesOpen={isDiagramShapesOpen}
             onCloseSidePanels={() => {
               setIsMediaOpen(false)
               setIsStickersOpen(false)
               setIsDiagramShapesOpen(false)
+              setIsToolboxOpen(false)
             }}
-            onOpenToolbox={() => setIsToolboxOpen(true)}
+            isToolboxOpen={isToolboxOpen}
+            onToggleToolbox={() => {
+              setIsToolboxOpen(!isToolboxOpen)
+              setIsMediaOpen(false)
+              setIsStickersOpen(false)
+              setIsDiagramShapesOpen(false)
+            }}
+            onOpenToolbox={() => {
+              setIsToolboxOpen(true)
+              setIsMediaOpen(false)
+              setIsStickersOpen(false)
+              setIsDiagramShapesOpen(false)
+            }}
             activeToolboxTool={activeToolboxTool}
             onSelectToolboxTool={(id) => {
               setActiveToolboxTool(id || null)

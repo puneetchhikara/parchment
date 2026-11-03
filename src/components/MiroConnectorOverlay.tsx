@@ -97,7 +97,8 @@ export const MiroConnectorOverlay: React.FC<MiroConnectorOverlayProps> = ({ edit
       if (activeDragRef.current) return
 
       const selected = editor.getSelectedShapes()
-      if (selected.length !== 1 || selected[0].type === 'arrow') {
+      // Hide connector handles if not exactly 1 shape is selected, or if shape is an arrow or a table
+      if (selected.length !== 1 || selected[0].type === 'arrow' || selected[0].type === 'table') {
         setSelectedShape((prev) => (prev === null ? prev : null))
         setHandles((prev) => (prev.length === 0 ? prev : []))
         return
@@ -361,6 +362,10 @@ export const MiroConnectorOverlay: React.FC<MiroConnectorOverlayProps> = ({ edit
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        if (pickerState?.arrowId && editor) {
+          // If picker was cancelled, clean up dangling arrow
+          editor.deleteShapes([pickerState.arrowId])
+        }
         setPickerState(null)
       }
     }
@@ -368,7 +373,7 @@ export const MiroConnectorOverlay: React.FC<MiroConnectorOverlayProps> = ({ edit
       document.addEventListener('mousedown', handleOutsideClick)
       return () => document.removeEventListener('mousedown', handleOutsideClick)
     }
-  }, [pickerState])
+  }, [pickerState, editor])
 
   // Handle mousedown on a connector handle dot
   const handleDotMouseDown = (e: React.MouseEvent, handle: ConnectorHandle) => {
@@ -385,6 +390,7 @@ export const MiroConnectorOverlay: React.FC<MiroConnectorOverlayProps> = ({ edit
     }
 
     const arrowId = createShapeId()
+    const defaultArrowProps = (editor.getShapeUtil('arrow') as any)?.getDefaultProps?.() || {}
 
     // Create thin grey connector (size: 's', color: 'grey') with curved smooth arc
     editor.createShapes([
@@ -394,12 +400,21 @@ export const MiroConnectorOverlay: React.FC<MiroConnectorOverlayProps> = ({ edit
         x: startPagePt.x,
         y: startPagePt.y,
         props: {
+          ...defaultArrowProps,
           kind: 'arc',
           bend: 0,
           arrowheadStart: 'none',
           arrowheadEnd: 'arrow',
           color: 'grey', // Thin and grey!
           size: 's',     // 's' = thin stroke
+          dash: 'draw',
+          fill: 'none',
+          font: 'sans',
+          text: '',
+          labelColor: 'black',
+          labelPosition: 0.5,
+          scale: 1,
+          elbowMidPoint: 0.5,
           start: { x: 0, y: 0 },
           end: { x: 1, y: 1 },
         },

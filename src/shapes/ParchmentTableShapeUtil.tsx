@@ -175,7 +175,7 @@ export class ParchmentTableShapeUtil extends BaseBoxShapeUtil<TLTableShape> {
           </table>
         </div>
 
-        {/* Add Row Button at bottom */}
+        {/* Add Row Button at bottom-left corner */}
         {isSelected && (
           <button
             onClick={addRow}
@@ -183,21 +183,20 @@ export class ParchmentTableShapeUtil extends BaseBoxShapeUtil<TLTableShape> {
             title="Add row"
             style={{
               position: 'absolute',
-              bottom: '-24px',
-              left: '50%',
-              transform: 'translateX(-50%)',
+              bottom: '-28px',
+              left: '14px',
               backgroundColor: '#1a1815',
               color: '#ffffff',
-              border: 'none',
+              border: '1px solid rgba(255, 255, 255, 0.12)',
               borderRadius: '999px',
-              padding: '3px 10px',
+              padding: '4px 10px',
               fontSize: '11px',
               fontWeight: 600,
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
               cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.2)',
               zIndex: 10,
             }}
           >
@@ -205,7 +204,7 @@ export class ParchmentTableShapeUtil extends BaseBoxShapeUtil<TLTableShape> {
           </button>
         )}
 
-        {/* Add Column Button on right */}
+        {/* Add Column Button on top-right corner next to header */}
         {isSelected && (
           <button
             onClick={addCol}
@@ -213,26 +212,24 @@ export class ParchmentTableShapeUtil extends BaseBoxShapeUtil<TLTableShape> {
             title="Add column"
             style={{
               position: 'absolute',
-              right: '-24px',
-              top: '50%',
-              transform: 'translateY(-50%)',
+              right: '-32px',
+              top: '6px',
               backgroundColor: '#1a1815',
               color: '#ffffff',
-              border: 'none',
+              border: '1px solid rgba(255, 255, 255, 0.12)',
               borderRadius: '999px',
-              padding: '8px 4px',
+              padding: '4px 10px',
               fontSize: '11px',
               fontWeight: 600,
               display: 'flex',
-              flexDirection: 'column',
               alignItems: 'center',
-              gap: '2px',
+              gap: '4px',
               cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.2)',
               zIndex: 10,
             }}
           >
-            <Plus size={12} strokeWidth={2.5} />
+            <Plus size={12} strokeWidth={2.5} /> Col
           </button>
         )}
       </HTMLContainer>

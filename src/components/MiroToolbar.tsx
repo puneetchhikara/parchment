@@ -55,6 +55,8 @@ interface MiroToolbarProps {
   onCloseSidePanels?: () => void
   onOpenTemplates?: () => void
   onOpenToolbox?: () => void
+  onToggleToolbox?: () => void
+  isToolboxOpen?: boolean
   activeToolboxTool?: string | null
   onSelectToolboxTool?: (toolId: string) => void
 }
@@ -91,6 +93,8 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
   onCloseSidePanels,
   onOpenTemplates,
   onOpenToolbox,
+  onToggleToolbox,
+  isToolboxOpen = false,
   activeToolboxTool = null,
   onSelectToolboxTool,
 }) => {
@@ -747,17 +751,21 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
         )
       })}
 
-      {/* Toolbox Button: Opens Toolbox Drawer/Modal */}
+      {/* Toolbox Button: Opens Toolbox Side Panel */}
       <button
-        className="toolbar-btn"
+        className={`toolbar-btn ${isToolboxOpen ? 'active' : ''}`}
         title="Toolbox - Add or remove workspace tools"
         onClick={() => {
           setStickyFlyout(false)
           setShapesFlyout(false)
           setPenFlyout(false)
-          onOpenToolbox?.()
+          if (onToggleToolbox) {
+            onToggleToolbox()
+          } else if (onOpenToolbox) {
+            onOpenToolbox()
+          }
         }}
-        style={{ color: 'var(--accent-red, #c2410c)' }}
+        style={{ color: isToolboxOpen ? undefined : 'var(--accent-red, #c2410c)' }}
       >
         <Boxes size={16} strokeWidth={1.75} />
       </button>
