@@ -364,7 +364,7 @@ const TableComponent: React.FC<{
         </table>
       </div>
 
-      {/* Add Row Button at bottom */}
+      {/* Add Row Button at bottom (offset right so it does not collide with center connector handle) */}
       {isSelected && (
         <button
           type="button"
@@ -376,8 +376,7 @@ const TableComponent: React.FC<{
           style={{
             position: 'absolute',
             bottom: '-28px',
-            left: '50%',
-            transform: 'translateX(-50%)',
+            right: '16px',
             backgroundColor: '#1a1815',
             color: '#ffffff',
             border: '1px solid rgba(255, 255, 255, 0.15)',
@@ -398,7 +397,7 @@ const TableComponent: React.FC<{
         </button>
       )}
 
-      {/* Add Column Button on right */}
+      {/* Add Column Button on right (offset top so it does not collide with center connector handle) */}
       {isSelected && (
         <button
           type="button"
@@ -410,8 +409,7 @@ const TableComponent: React.FC<{
           style={{
             position: 'absolute',
             right: '-32px',
-            top: '50%',
-            transform: 'translateY(-50%)',
+            top: '12px',
             backgroundColor: '#1a1815',
             color: '#ffffff',
             border: '1px solid rgba(255, 255, 255, 0.15)',

@@ -2,78 +2,119 @@ import {
   AssetRecordType,
   createShapeId,
   type Editor,
+  type TLShapeId,
 } from 'tldraw'
 import { toRichText } from '@tldraw/tlschema'
-import { mapMiroColorToTldraw, convertMiroItemsToTldraw } from './miroConverter'
+import {
+  mapMiroColorToTldraw,
+  convertMiroItemsToTldraw,
+  resolveMiroExactColor,
+  getContrastTextColor,
+} from './miroConverter'
 import { isValidUrl, resolveLinkMetadata } from './linkPreviewEngine'
 import { triggerParchmentToast } from './parchmentClipboard'
 
 /**
- * Creates an image asset & shape from a data URL or image source URL
+ * Creates an image asset & shape from a data URL or image source URL.
+ * Robust cross-origin handling without CORS rejection and with timeout safety.
  */
 export async function createParchmentImageShape(
   editor: Editor,
   src: string,
   fileName = 'Pasted Image',
   mimeType = 'image/png',
-  center?: { x: number; y: number }
-): Promise<boolean> {
+  center?: { x: number; y: number },
+  options?: {
+    parentId?: TLShapeId
+    overrideW?: number
+    overrideH?: number
+    targetX?: number
+    targetY?: number
+  }
+): Promise<{ assetId: string; shapeId: TLShapeId } | null> {
   const c = center || editor.getViewportPageBounds().center
-  return new Promise((resolve) => {
+
+  // Resolve image dimensions with fallback timeout (never abort on CDN CORS)
+  const { w, h } = await new Promise<{ w: number; h: number }>((resolve) => {
+    if (options?.overrideW && options?.overrideH) {
+      return resolve({ w: options.overrideW, h: options.overrideH })
+    }
+
     const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => {
-      const naturalW = img.naturalWidth || 400
-      const naturalH = img.naturalHeight || 300
+    let resolved = false
+
+    const finish = (width: number, height: number) => {
+      if (resolved) return
+      resolved = true
       const maxDimension = 680
-      let w = naturalW
-      let h = naturalH
-      if (w > maxDimension || h > maxDimension) {
-        const ratio = Math.min(maxDimension / w, maxDimension / h)
-        w = Math.round(w * ratio)
-        h = Math.round(h * ratio)
+      let fw = width || 480
+      let fh = height || 360
+      if (fw > maxDimension || fh > maxDimension) {
+        const ratio = Math.min(maxDimension / fw, maxDimension / fh)
+        fw = Math.round(fw * ratio)
+        fh = Math.round(fh * ratio)
       }
-
-      const assetId = AssetRecordType.createId()
-      editor.createAssets([
-        {
-          id: assetId as any,
-          type: 'image',
-          typeName: 'asset',
-          props: {
-            name: fileName,
-            src,
-            w,
-            h,
-            mimeType,
-            isAnimated: mimeType === 'image/gif' || src.includes('.gif'),
-          },
-          meta: {},
-        },
-      ])
-
-      const shapeId = createShapeId()
-      editor.createShapes([
-        {
-          id: shapeId as any,
-          type: 'image',
-          x: c.x - w / 2,
-          y: c.y - h / 2,
-          props: {
-            assetId: assetId as any,
-            w,
-            h,
-          },
-        },
-      ])
-      editor.select(shapeId)
-      resolve(true)
+      resolve({ w: Math.max(fw, 100), h: Math.max(fh, 80) })
     }
+
+    // Safety timeout: if loading is slow or restricted, use sensible defaults
+    const timer = setTimeout(() => {
+      finish(480, 360)
+    }, 1200)
+
+    img.onload = () => {
+      clearTimeout(timer)
+      finish(img.naturalWidth, img.naturalHeight)
+    }
+
     img.onerror = () => {
-      resolve(false)
+      clearTimeout(timer)
+      // Even if new Image() fails to probe natural dimensions, create shape with defaults
+      finish(480, 360)
     }
+
+    // Notice: Do NOT set img.crossOrigin = 'anonymous' as it causes CORS failures on Miro/CDN image URLs
     img.src = src
   })
+
+  const assetId = AssetRecordType.createId()
+  editor.createAssets([
+    {
+      id: assetId as any,
+      type: 'image',
+      typeName: 'asset',
+      props: {
+        name: fileName,
+        src,
+        w,
+        h,
+        mimeType,
+        isAnimated: mimeType === 'image/gif' || src.includes('.gif'),
+      },
+      meta: {},
+    },
+  ])
+
+  const shapeId = createShapeId()
+  const posX = options?.targetX !== undefined ? options.targetX : c.x - w / 2
+  const posY = options?.targetY !== undefined ? options.targetY : c.y - h / 2
+
+  editor.createShapes([
+    {
+      id: shapeId as any,
+      type: 'image',
+      parentId: options?.parentId,
+      x: posX,
+      y: posY,
+      props: {
+        assetId: assetId as any,
+        w,
+        h,
+      },
+    },
+  ])
+
+  return { assetId: assetId as any, shapeId }
 }
 
 /**
@@ -187,7 +228,65 @@ export function createParchmentTableFromHtml(
 }
 
 /**
- * Main Universal Paste Handler for Miro elements (Images, Post-Its, Boards, Links, Tables)
+ * Extracts all valid image source URLs and dimensions from HTML Document
+ */
+function extractAllImagesFromHtml(
+  doc: Document
+): { src: string; w?: number; h?: number; alt?: string }[] {
+  const images: { src: string; w?: number; h?: number; alt?: string }[] = []
+  const seenSrc = new Set<string>()
+
+  // 1. All <img> tags
+  const imgEls = Array.from(doc.querySelectorAll('img'))
+  for (const img of imgEls) {
+    const src = img.getAttribute('src') || img.getAttribute('data-src') || ''
+    if (
+      src &&
+      !seenSrc.has(src) &&
+      (src.startsWith('data:image/') || src.startsWith('http') || src.startsWith('blob:'))
+    ) {
+      seenSrc.add(src)
+      const w = parseInt(img.getAttribute('width') || '0', 10) || undefined
+      const h = parseInt(img.getAttribute('height') || '0', 10) || undefined
+      images.push({ src, w, h, alt: img.getAttribute('alt') || undefined })
+    }
+  }
+
+  // 2. All [style*="background-image"]
+  const bgEls = Array.from(doc.querySelectorAll('[style*="background-image"]'))
+  for (const el of bgEls) {
+    const style = el.getAttribute('style') || ''
+    const match = style.match(/background-image:\s*url\(['"]?(.*?)['"]?\)/i)
+    if (match && match[1] && !seenSrc.has(match[1])) {
+      const src = match[1]
+      if (src.startsWith('data:image/') || src.startsWith('http') || src.startsWith('blob:')) {
+        seenSrc.add(src)
+        images.push({ src })
+      }
+    }
+  }
+
+  // 3. SVG <image> tags
+  const svgImages = Array.from(doc.querySelectorAll('image'))
+  for (const svgImg of svgImages) {
+    const href = svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href') || ''
+    if (
+      href &&
+      !seenSrc.has(href) &&
+      (href.startsWith('data:image/') || href.startsWith('http') || href.startsWith('blob:'))
+    ) {
+      seenSrc.add(href)
+      const w = parseInt(svgImg.getAttribute('width') || '0', 10) || undefined
+      const h = parseInt(svgImg.getAttribute('height') || '0', 10) || undefined
+      images.push({ src: href, w, h })
+    }
+  }
+
+  return images
+}
+
+/**
+ * Main Universal Paste Handler for Miro elements (Images, Frames, Sticky Notes, Boards, Tables)
  * Returns true if handled, false to allow native fallback.
  */
 export async function handleMiroUniversalPaste(
@@ -217,8 +316,17 @@ export async function handleMiroUniversalPaste(
       const reader = new FileReader()
       reader.onload = async () => {
         const dataUrl = reader.result as string
-        await createParchmentImageShape(editor, dataUrl, file.name || 'Pasted Image', file.type, center)
-        triggerParchmentToast('Pasted image', '🖼️')
+        const res = await createParchmentImageShape(
+          editor,
+          dataUrl,
+          file.name || 'Pasted Image',
+          file.type,
+          center
+        )
+        if (res) {
+          editor.select(res.shapeId)
+          triggerParchmentToast('Pasted image', '🖼️')
+        }
       }
       reader.readAsDataURL(file)
       return true
@@ -233,16 +341,27 @@ export async function handleMiroUniversalPaste(
     const reader = new FileReader()
     reader.onload = async () => {
       const dataUrl = reader.result as string
-      await createParchmentImageShape(editor, dataUrl, imageFile.name || 'Pasted Image', imageFile.type, center)
-      triggerParchmentToast('Pasted image', '🖼️')
+      const res = await createParchmentImageShape(
+        editor,
+        dataUrl,
+        imageFile.name || 'Pasted Image',
+        imageFile.type,
+        center
+      )
+      if (res) {
+        editor.select(res.shapeId)
+        triggerParchmentToast('Pasted image', '🖼️')
+      }
     }
     reader.readAsDataURL(imageFile)
     return true
   }
 
-  // 3. Miro JSON Payload detection (application/x-vnd.miro.widget-data or JSON in comments)
+  // 3. Miro Structured Data / JSON Payload detection
   try {
-    const miroJsonMatch = htmlText.match(/<!--\s*(\{.*"widgets".*\})\s*-->/s) || htmlText.match(/data-widget-data=["'](\{.*?\})["']/s)
+    const miroJsonMatch =
+      htmlText.match(/<!--\s*(\{.*"widgets".*\})\s*-->/s) ||
+      htmlText.match(/data-widget-data=["'](\{.*?\})["']/s)
     if (miroJsonMatch && miroJsonMatch[1]) {
       const parsed = JSON.parse(miroJsonMatch[1])
       const widgets = parsed.widgets || parsed.items || (Array.isArray(parsed) ? parsed : null)
@@ -287,46 +406,135 @@ export async function handleMiroUniversalPaste(
       }
     }
 
-    // 4c. Check for Images in HTML (<img> tag or style="background-image: ...")
-    const imgEl = doc.querySelector('img')
-    if (imgEl && imgEl.src) {
-      const src = imgEl.src
-      // If image is a data URL or valid http URL
-      if (src.startsWith('data:image/') || src.startsWith('http') || src.startsWith('blob:')) {
-        e.preventDefault()
-        e.stopPropagation()
-        const success = await createParchmentImageShape(editor, src, 'Pasted Image', 'image/png', center)
-        if (success) {
-          triggerParchmentToast('Pasted image', '🖼️')
+    // 4c. Check for Images in HTML (handles Miro Cmd+C on images and Frames containing images)
+    const extractedImages = extractAllImagesFromHtml(doc)
+    if (extractedImages.length > 0) {
+      e.preventDefault()
+      e.stopPropagation()
+
+      // Determine frame title:
+      // If plainText is short, non-URL text (e.g. "Industry Research"), or if frame element exists in doc
+      const isPlainTitle =
+        plainText &&
+        !isValidUrl(plainText) &&
+        plainText.length > 0 &&
+        plainText.length < 90 &&
+        !plainText.includes('\n')
+      const frameTitle =
+        (isPlainTitle ? plainText : '') ||
+        doc.querySelector('.frame-title, [class*="frame-title"], [data-type="frame"], h1, h2, h3, header')
+          ?.textContent?.trim() ||
+        ''
+
+      if (extractedImages.length > 1) {
+        // Multiple images copied (e.g. "Industry Research" frame with 4 images)
+        const imgW = 340
+        const imgH = 260
+        const gap = 20
+        const padX = 24
+        const padY = 56
+        const totalW = padX * 2 + extractedImages.length * imgW + (extractedImages.length - 1) * gap
+        const totalH = padY + imgH + 28
+        const frameX = center.x - totalW / 2
+        const frameY = center.y - totalH / 2
+
+        if (frameTitle) {
+          // Create Frame shape with original title
+          const frameId = createShapeId()
+          editor.createShapes([
+            {
+              id: frameId,
+              type: 'frame',
+              x: frameX,
+              y: frameY,
+              props: {
+                name: frameTitle,
+                w: totalW,
+                h: totalH,
+              },
+            },
+          ])
+
+          // Create all child images inside the frame
+          for (let i = 0; i < extractedImages.length; i++) {
+            const img = extractedImages[i]
+            const targetX = padX + i * (imgW + gap)
+            const targetY = padY
+            await createParchmentImageShape(
+              editor,
+              img.src,
+              img.alt || `Image ${i + 1}`,
+              'image/png',
+              undefined,
+              {
+                parentId: frameId,
+                targetX,
+                targetY,
+                overrideW: imgW,
+                overrideH: imgH,
+              }
+            )
+          }
+
+          editor.select(frameId)
+          triggerParchmentToast(
+            `Pasted frame "${frameTitle}" with ${extractedImages.length} images from Miro`,
+            '🖼️'
+          )
+          return true
+        } else {
+          // No frame title: arrange images horizontally side-by-side
+          const createdShapeIds: TLShapeId[] = []
+          for (let i = 0; i < extractedImages.length; i++) {
+            const img = extractedImages[i]
+            const targetX = center.x - totalW / 2 + i * (imgW + gap)
+            const targetY = center.y - imgH / 2
+            const res = await createParchmentImageShape(
+              editor,
+              img.src,
+              img.alt || `Image ${i + 1}`,
+              'image/png',
+              undefined,
+              {
+                targetX,
+                targetY,
+                overrideW: imgW,
+                overrideH: imgH,
+              }
+            )
+            if (res) createdShapeIds.push(res.shapeId)
+          }
+          if (createdShapeIds.length > 0) {
+            editor.setSelectedShapes(createdShapeIds)
+          }
+          triggerParchmentToast(`Pasted ${extractedImages.length} images from Miro`, '🖼️')
+          return true
+        }
+      } else {
+        // Single image copied (e.g. Cmd+C on "Booking Matrix" image widget)
+        const res = await createParchmentImageShape(
+          editor,
+          extractedImages[0].src,
+          extractedImages[0].alt || 'Pasted Image',
+          'image/png',
+          center
+        )
+        if (res) {
+          editor.select(res.shapeId)
+          triggerParchmentToast('Pasted image from Miro', '🖼️')
           return true
         }
       }
     }
 
-    const bgEl = doc.querySelector('[style*="background-image"]')
-    if (bgEl) {
-      const style = bgEl.getAttribute('style') || ''
-      const urlMatch = style.match(/background-image:\s*url\(['"]?(.*?)['"]?\)/i)
-      if (urlMatch && urlMatch[1]) {
-        e.preventDefault()
-        e.stopPropagation()
-        const success = await createParchmentImageShape(editor, urlMatch[1], 'Pasted Image', 'image/png', center)
-        if (success) {
-          triggerParchmentToast('Pasted image', '🖼️')
-          return true
-        }
-      }
-    }
-
-    // 4d. Check for Miro Post-Its / Sticky Notes
-    // Miro post-its have distinct background colors (rgb, hex) or classes / attributes
+    // 4d. Check for Miro Post-Its / Sticky Notes with exact color parity
     const candidateElements = Array.from(
       doc.querySelectorAll(
         '[data-widget-type*="sticky"], [data-type*="sticky"], .sticky-note, .miro-item, [data-color], div[style*="background"], p[style*="background"], article, section'
       )
     )
 
-    const foundStickies: { text: string; color: any }[] = []
+    const foundStickies: { text: string; exactHex: string; tldrawColor: any; textColor: string }[] = []
 
     for (const el of candidateElements) {
       const style = el.getAttribute('style') || ''
@@ -336,15 +544,19 @@ export async function handleMiroUniversalPaste(
       const text = (el.textContent || '').trim()
 
       if (colorRaw && text && text.length > 0 && text.length < 2500) {
-        const mappedColor = mapMiroColorToTldraw(colorRaw)
+        const exactHex = resolveMiroExactColor(colorRaw)
+        const tldrawColor = mapMiroColorToTldraw(exactHex)
+        const textColor = getContrastTextColor(exactHex)
         foundStickies.push({
           text,
-          color: mappedColor,
+          exactHex,
+          tldrawColor,
+          textColor,
         })
       }
     }
 
-    // If candidateElements did not find explicit colors, check SVG rects + text
+    // Fallback: SVG rects + text
     if (foundStickies.length === 0) {
       const svgGroups = Array.from(doc.querySelectorAll('g, svg'))
       for (const g of svgGroups) {
@@ -352,10 +564,14 @@ export async function handleMiroUniversalPaste(
         const textEl = g.querySelector('text')
         if (rect && textEl && textEl.textContent?.trim()) {
           const fill = rect.getAttribute('fill') || ''
-          const mappedColor = mapMiroColorToTldraw(fill)
+          const exactHex = resolveMiroExactColor(fill)
+          const tldrawColor = mapMiroColorToTldraw(exactHex)
+          const textColor = getContrastTextColor(exactHex)
           foundStickies.push({
             text: textEl.textContent.trim(),
-            color: mappedColor,
+            exactHex,
+            tldrawColor,
+            textColor,
           })
         }
       }
@@ -386,9 +602,13 @@ export async function handleMiroUniversalPaste(
           x: center.x - (cols * 220) / 2 + col * 230,
           y: center.y - (Math.ceil(uniqueStickies.length / cols) * 220) / 2 + row * 230,
           props: {
-            color: st.color || 'yellow',
+            color: st.tldrawColor || 'yellow',
             richText: toRichText(st.text),
             size: 'm',
+          },
+          meta: {
+            fillColor: st.exactHex,
+            textColor: st.textColor,
           },
         })
       })
@@ -396,7 +616,9 @@ export async function handleMiroUniversalPaste(
       editor.createShapes(shapesToCreate)
       editor.setSelectedShapes(shapesToCreate.map((s) => s.id))
       triggerParchmentToast(
-        shapesToCreate.length === 1 ? 'Pasted sticky note from Miro' : `Pasted ${shapesToCreate.length} sticky notes from Miro`,
+        shapesToCreate.length === 1
+          ? 'Pasted sticky note from Miro'
+          : `Pasted ${shapesToCreate.length} sticky notes from Miro`,
         '📝'
       )
       return true
@@ -416,7 +638,7 @@ export async function handleMiroUniversalPaste(
 
   // 5. Plain Text URLs & Fallbacks
   if (plainText) {
-    // 5a. Miro Board Link in plain text (e.g. https://miro.com/app/board/uXjVO...)
+    // 5a. Miro Board Link in plain text (e.g. https://miro.com/app/board/uXjVJ9ng_VE=/)
     const isMiroBoard =
       /miro\.com\/(?:app\/)?(?:board|live-embed)\/([^/?#]+)/i.test(plainText) ||
       (plainText.includes('miro.com') && plainText.includes('board'))
@@ -439,14 +661,15 @@ export async function handleMiroUniversalPaste(
     if (isDirectImage && (isValidUrl(plainText) || plainText.startsWith('data:image/'))) {
       e.preventDefault()
       e.stopPropagation()
-      const success = await createParchmentImageShape(
+      const res = await createParchmentImageShape(
         editor,
         plainText,
         'Pasted Image',
         plainText.toLowerCase().includes('.gif') ? 'image/gif' : 'image/jpeg',
         center
       )
-      if (success) {
+      if (res) {
+        editor.select(res.shapeId)
         triggerParchmentToast('Pasted image', '🖼️')
         return true
       }
@@ -470,31 +693,6 @@ export async function handleMiroUniversalPaste(
       const titleCandidate = plainText.replace(extractedUrl, '').trim()
       await createParchmentBookmarkCard(editor, extractedUrl, center, titleCandidate || undefined)
       triggerParchmentToast('Pasted bookmark card', '🔗')
-      return true
-    }
-
-    // 5e. Miro Post-It heuristic fallback:
-    // If the copied text came from Miro (detected via HTML containing 'miro' or 'rt-text'),
-    // create a note shape instead of generic plain text!
-    if (htmlText.includes('miro') || htmlText.includes('rt-text') || htmlText.includes('sticky')) {
-      e.preventDefault()
-      e.stopPropagation()
-      const shapeId = createShapeId()
-      editor.createShapes([
-        {
-          id: shapeId,
-          type: 'note',
-          x: center.x - 100,
-          y: center.y - 100,
-          props: {
-            color: 'yellow',
-            richText: toRichText(plainText),
-            size: 'm',
-          },
-        },
-      ])
-      editor.select(shapeId)
-      triggerParchmentToast('Pasted sticky note from Miro', '📝')
       return true
     }
   }

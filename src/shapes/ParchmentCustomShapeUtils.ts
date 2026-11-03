@@ -88,6 +88,8 @@ export class ParchmentNoteShapeUtil extends NoteShapeUtil {
     const nw = baseW * scale
     const clampedGrowY = Math.min(Math.max(shape.props.growY || 0, 0), 400)
     const nh = (200 + clampedGrowY) * scale
+    const customBg = (shape.meta as any)?.fillColor || (shape.meta as any)?.bg
+    const customTextColor = (shape.meta as any)?.textColor
 
     if (React.isValidElement(element)) {
       const children = React.Children.map((element.props as any)?.children, (child) => {
@@ -99,6 +101,14 @@ export class ParchmentNoteShapeUtil extends NoteShapeUtil {
               height: nh,
               maxHeight: nh,
               overflow: 'hidden',
+              ...(customBg && customBg !== 'transparent' ? {
+                backgroundColor: customBg,
+                background: customBg,
+              } : {}),
+              ...(customTextColor ? {
+                color: customTextColor,
+                '--color-text': customTextColor,
+              } : {}),
             },
           } as any)
         }

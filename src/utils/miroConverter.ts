@@ -23,6 +23,102 @@ function rgbStringToHex(str: string): string {
   return `${r}${g}${b}`
 }
 
+export const MIRO_EXACT_COLORS: Record<string, string> = {
+  yellow: '#FFF9B1',
+  lightyellow: '#FEFCE8',
+  brightyellow: '#FEF445',
+  deepyellow: '#F5D128',
+  gold: '#B45309',
+  blue: '#6CD8FA',
+  lightblue: '#BAE6FD',
+  cyan: '#6CD8FA',
+  sky: '#C0EBF9',
+  darkblue: '#1D4ED8',
+  navy: '#0F1D40',
+  green: '#D5F692',
+  lightgreen: '#BBF7D0',
+  mint: '#A7F3D0',
+  lime: '#A6CC33',
+  forestgreen: '#15803D',
+  pink: '#FFD2DF',
+  lightpink: '#FECDD3',
+  magenta: '#FF80BE',
+  red: '#F87171',
+  coral: '#F87171',
+  crimson: '#B91C1C',
+  violet: '#D0BFFF',
+  lightviolet: '#E9D5FF',
+  lavender: '#E9D5FF',
+  purple: '#8B5CF6',
+  deeppurple: '#6D28D9',
+  orange: '#FFDFA0',
+  lightorange: '#FED7AA',
+  peach: '#FED7AA',
+  tangerine: '#FB923C',
+  darkorange: '#9A3412',
+  gray: '#EEF0F2',
+  grey: '#EEF0F2',
+  lightgray: '#E5E7EB',
+  lightgrey: '#E5E7EB',
+  charcoal: '#4B5563',
+  black: '#1F2937',
+  white: '#FFFFFF',
+}
+
+/**
+ * Resolves any raw color string (hex, rgb, rgba, named Miro color) into an exact Miro hex color
+ */
+export function resolveMiroExactColor(colorRaw?: string): string {
+  if (!colorRaw) return '#FFF9B1' // Miro classic note yellow
+  const trimmed = colorRaw.trim()
+
+  // 1. Direct 6-digit or 8-digit hex
+  const hexMatch = trimmed.match(/^#?([a-fA-F0-9]{6}|[a-fA-F0-9]{8})$/)
+  if (hexMatch) {
+    return `#${hexMatch[1].substring(0, 6).toUpperCase()}`
+  }
+
+  // 2. 3-digit hex
+  const shortHexMatch = trimmed.match(/^#?([a-fA-F0-9]{3})$/)
+  if (shortHexMatch) {
+    const [r, g, b] = shortHexMatch[1].split('')
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase()
+  }
+
+  // 3. rgb(...) or rgba(...)
+  const rgbMatch = trimmed.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i)
+  if (rgbMatch) {
+    const r = parseInt(rgbMatch[1], 10).toString(16).padStart(2, '0')
+    const g = parseInt(rgbMatch[2], 10).toString(16).padStart(2, '0')
+    const b = parseInt(rgbMatch[3], 10).toString(16).padStart(2, '0')
+    return `#${r}${g}${b}`.toUpperCase()
+  }
+
+  // 4. Miro Named Colors
+  const clean = trimmed.toLowerCase().replace(/[-_\s]/g, '')
+  for (const [key, val] of Object.entries(MIRO_EXACT_COLORS)) {
+    if (clean.includes(key)) {
+      return val
+    }
+  }
+
+  return '#FFF9B1'
+}
+
+/**
+ * Calculates high-contrast text color ('#FFFFFF' or '#1F2937') for a background hex
+ */
+export function getContrastTextColor(hexColor: string): '#FFFFFF' | '#1F2937' {
+  if (!hexColor || hexColor === 'transparent') return '#1F2937'
+  const hex = hexColor.replace('#', '')
+  if (hex.length < 6) return '#1F2937'
+  const r = parseInt(hex.substring(0, 2), 16)
+  const g = parseInt(hex.substring(2, 4), 16)
+  const b = parseInt(hex.substring(4, 6), 16)
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000
+  return yiq < 140 ? '#FFFFFF' : '#1F2937'
+}
+
 /**
  * Maps Miro color strings to tldraw color styles
  */
@@ -42,7 +138,7 @@ export function mapMiroColorToTldraw(colorStr?: string): 'yellow' | 'light-green
   // Violet / Purple
   if (c.includes('violet') || c.includes('purple') || c.includes('be88c7') || c.includes('f3e8ff') || c.includes('fdf4ff') || c.includes('d0bfff') || c.includes('e5c0e6')) return 'light-violet'
   // Orange
-  if (c.includes('orange') || c.includes('ffedd5') || c.includes('fb923c') || c.includes('ff9d48') || c.includes('fff7ed') || c.includes('ffdfa0') || c.includes('fec868')) return 'orange'
+  if (c.includes('orange') || c.includes('ffedd5') || c.includes('fb923c') || c.includes('ff9d48') || c.includes('fff7ed') || c.includes('ffdfa0') || c.includes('fec868') || c.includes('fed7aa')) return 'orange'
   // Red
   if (c.includes('red') || c.includes('f87171')) return 'red'
   // Black / Dark
@@ -76,7 +172,10 @@ export function convertMiroItemsToTldraw(items: MiroWidgetData[]): TLShapePartia
 
     if (itemType === 'sticky_note' || itemType === 'sticky') {
       const text = stripHtml(item.data?.content || item.data?.text || '')
-      const color = mapMiroColorToTldraw(item.style?.fillColor || item.data?.format?.fillColor)
+      const rawColor = item.style?.fillColor || item.data?.format?.fillColor || (item as any)?.color
+      const exactHex = resolveMiroExactColor(rawColor)
+      const color = mapMiroColorToTldraw(exactHex)
+      const textColor = getContrastTextColor(exactHex)
       const isRectangular = Math.abs(width - height) > 20 || ((item.data as any)?.shape === 'rectangle')
 
       if (isRectangular) {
@@ -95,7 +194,7 @@ export function convertMiroItemsToTldraw(items: MiroWidgetData[]): TLShapePartia
             richText: toRichText(text || ' '),
             size: height < 140 || text.length > 50 ? 's' : 'm',
           },
-          meta: { isSticky: true },
+          meta: { isSticky: true, fillColor: exactHex, textColor },
         })
       } else {
         shapes.push({
@@ -107,6 +206,10 @@ export function convertMiroItemsToTldraw(items: MiroWidgetData[]): TLShapePartia
             color,
             richText: toRichText(text || ' '),
             size: width > 260 ? 'l' : width < 150 ? 's' : 'm',
+          },
+          meta: {
+            fillColor: exactHex,
+            textColor,
           },
         })
       }
