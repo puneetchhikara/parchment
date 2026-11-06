@@ -2357,12 +2357,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                         <span className="new-board-action-text">Blank board</span>
                       </div>
                     </button>
-                    {displayBoards.length === 0 && (
-                      <div className="clean-install-welcome-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '16px 20px', color: 'var(--ink-mute, #71717a)', fontSize: '13px', lineHeight: '1.5' }}>
-                        <span style={{ fontWeight: 600, color: 'var(--ink-primary, #18181b)', marginBottom: '4px' }}>Clean workspace ready</span>
-                        <span>Click &ldquo;Blank board&rdquo; to start creating, or connect Google Drive in Settings (⌘,) to sync your boards from other devices.</span>
-                      </div>
-                    )}
                   </>
                 )}
               </div>
