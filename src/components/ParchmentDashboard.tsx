@@ -445,6 +445,11 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
     }
     document.addEventListener('mousedown', handleClickOutside)
     document.addEventListener('keydown', handleKeyDown)
+    if (typeof window !== 'undefined') {
+      ;(window as any).__parchment_setNavTab = setNavTab
+      ;(window as any).__parchment_loadData = loadData
+      ;(window as any).__parchment_setIsOnboardingOpen = setIsOnboardingOpen
+    }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown)
@@ -1804,7 +1809,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                             }
                           }}
                         >
-                          Use template
+                          Use
                         </button>
                         <button
                           type="button"
@@ -1843,7 +1848,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                           }
                         }}
                       >
-                        Use template
+                        Use
                       </button>
                       <button
                         type="button"

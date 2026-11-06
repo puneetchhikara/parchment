@@ -96,6 +96,13 @@ export function App() {
   const [isDashboardView, setIsDashboardView] = useState(true)
   const [activeDashboardFolder, setActiveDashboardFolder] = useState('Personal')
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      ;(window as any).__parchment_setIsDashboardView = setIsDashboardView
+      ;(window as any).__parchment_setTitle = setTitle
+    }
+  }, [setTitle])
+
   // Board metadata ref for listener/unload auto-save flush
   const boardMetaRef = useRef({ title: 'Untitled Board', space: 'Personal' })
 
@@ -139,6 +146,13 @@ export function App() {
   const [isToolboxOpen, setIsToolboxOpen] = useState(false)
   const [activeToolboxTool, setActiveToolboxTool] = useState<string | null>(null)
   const [isAudioMemoOpen, setIsAudioMemoOpen] = useState(false)
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      ;(window as any).__parchment_setIsStickersOpen = setIsStickersOpen
+      ;(window as any).__parchment_setIsMediaOpen = setIsMediaOpen
+    }
+  }, [])
 
   // Save debounce timer ref
   const saveTimerRef = useRef<number | null>(null)
@@ -465,6 +479,10 @@ export function App() {
   // Callback when editor mounts
   const handleMount = useCallback((ed: Editor) => {
     setEditor(ed)
+    if (typeof window !== 'undefined') {
+      ;(window as any).__parchment_editor = ed
+      ;(window as any).__parchment_setTitle = setTitle
+    }
 
     // 1. Configure mouse wheel to zoom in and out and sync theme preference
     const resolvedTheme = getResolvedTheme()
