@@ -6281,7 +6281,7 @@ fn perform_clean_uninstall_cleanup(wipe_docs: bool) {
                 let _ = fs::remove_dir_all(&start_dir);
             }
         }
-        // Remove Windows Add/Remove Programs registration
+        // Remove Windows Add/Remove Programs registration and setup/app temp profiles
         let _ = Command::new("reg")
             .args([
                 "delete",
@@ -6289,6 +6289,12 @@ fn perform_clean_uninstall_cleanup(wipe_docs: bool) {
                 "/f",
             ])
             .output();
+        for prof in &["ParchmentSetupProfile", "ParchmentAppProfile"] {
+            let p = std::env::temp_dir().join(prof);
+            if p.exists() {
+                let _ = fs::remove_dir_all(&p);
+            }
+        }
     }
 }
 
@@ -6438,6 +6444,7 @@ const SETUP_WIZARD_HTML: &str = r####"<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="theme-color" content="#faf8f5" />
   <title>Install Parchment</title>
   <link rel="icon" type="image/png" href="/parchment_icon.png" />
   <style>
@@ -6865,13 +6872,17 @@ const SETUP_WIZARD_HTML: &str = r####"<!doctype html>
     }
 
     async function cancelSetup() {
-      try { await fetch('/api/setup/close', { method: 'POST' }); } catch {}
+      try { await fetch('/api/setup/close?explicit=1', { method: 'POST' }); } catch {}
       window.close();
     }
 
     window.addEventListener('beforeunload', () => {
       navigator.sendBeacon('/api/setup/close', '');
     });
+
+    setInterval(() => {
+      fetch('/api/setup/heartbeat', { cache: 'no-store' }).catch(() => {});
+    }, 2000);
 
     scanBoards();
   </script>
@@ -6955,62 +6966,75 @@ fn run_native_install_cli() {
         let should_exit = Arc::new(AtomicBool::new(false));
         let setup_url = format!("http://127.0.0.1:{}/", port);
 
-        // Pre-seed Edge profile so zero Edge sync/FRE modals ever appear during setup
-        let temp_profile = std::env::temp_dir().join("ParchmentAppProfile");
-        let default_profile_dir = temp_profile.join("Default");
-        let _ = fs::create_dir_all(&default_profile_dir);
-        let first_run_marker = temp_profile.join("First Run");
-        if !first_run_marker.exists() {
-            let _ = fs::write(&first_run_marker, b"");
-        }
-        let prefs_path = default_profile_dir.join("Preferences");
-        if !prefs_path.exists() {
-            let prefs_json = r#"{"browser":{"has_seen_welcome_page":true,"show_home_button":false},"signin":{"allowed":false,"allowed_on_next_startup":false},"sync":{"suppress_start":true},"edge":{"first_run_completed":true,"show_hub_apps_tower":false},"distribution":{"skip_first_run_ui":true,"do_not_create_desktop_shortcut":true}}"#;
-            let _ = fs::write(&prefs_path, prefs_json.as_bytes());
-        }
+        let cli_args: Vec<String> = std::env::args().collect();
+        let no_browser_port_file = cli_args
+            .iter()
+            .position(|a| a == "--setup-no-browser")
+            .and_then(|i| cli_args.get(i + 1))
+            .cloned();
 
-        let edge_exe = find_edge_path();
-        unsafe { AllowSetForegroundWindow(0xFFFFFFFF); }
-        let mut edge_child = Command::new(&edge_exe)
-            .arg(format!("--app={}", setup_url))
-            .arg("--new-window")
-            .arg("--window-size=560,640")
-            .arg(format!("--user-data-dir={}", temp_profile.display()))
-            .arg("--no-first-run")
-            .arg("--no-default-browser-check")
-            .arg("--disable-sync")
-            .arg("--no-service-autorun")
-            .arg("--disable-component-update")
-            .arg("--disable-background-networking")
-            .arg("--disable-features=Translate,msImplicitSignin,msEdgeAccountConsistency,msSignInConsistency,msEdgeFirstRunExperience,msUndersideButton")
-            .arg("--disable-extensions")
-            .arg("--force-light-mode")
-            .spawn()
-            .ok();
+        if let Some(ref pf) = no_browser_port_file {
+            let _ = fs::write(pf, port.to_string().as_bytes());
+        } else {
+            // Pre-seed dedicated ParchmentSetupProfile so Edge sync/FRE never runs
+            // and never collides with ParchmentAppProfile when Parchment.exe launches.
+            let temp_profile = std::env::temp_dir().join("ParchmentSetupProfile");
+            let default_profile_dir = temp_profile.join("Default");
+            let _ = fs::create_dir_all(&default_profile_dir);
+            let first_run_marker = temp_profile.join("First Run");
+            if !first_run_marker.exists() {
+                let _ = fs::write(&first_run_marker, b"");
+            }
+            let prefs_path = default_profile_dir.join("Preferences");
+            if !prefs_path.exists() {
+                let prefs_json = r#"{"browser":{"has_seen_welcome_page":true,"show_home_button":false},"signin":{"allowed":false,"allowed_on_next_startup":false},"sync":{"suppress_start":true},"edge":{"first_run_completed":true,"show_hub_apps_tower":false},"distribution":{"skip_first_run_ui":true,"do_not_create_desktop_shortcut":true}}"#;
+                let _ = fs::write(&prefs_path, prefs_json.as_bytes());
+            }
 
-        if let Some(ref c) = edge_child {
-            unsafe { AllowSetForegroundWindow(c.id()); }
-            thread::spawn(|| {
-                for _ in 0..100 {
-                    sleep_ms(30);
-                    if apply_native_window_action("theme", false) {
-                        break;
+            let edge_exe = find_edge_path();
+            unsafe { AllowSetForegroundWindow(0xFFFFFFFF); }
+            let edge_child = Command::new(&edge_exe)
+                .arg(format!("--app={}", setup_url))
+                .arg("--new-window")
+                .arg("--window-size=560,640")
+                .arg(format!("--user-data-dir={}", temp_profile.display()))
+                .arg("--no-first-run")
+                .arg("--no-default-browser-check")
+                .arg("--disable-sync")
+                .arg("--no-service-autorun")
+                .arg("--disable-component-update")
+                .arg("--disable-background-networking")
+                .arg("--disable-features=Translate,msImplicitSignin,msEdgeAccountConsistency,msSignInConsistency,msEdgeFirstRunExperience,msUndersideButton")
+                .arg("--disable-extensions")
+                .arg("--force-light-mode")
+                .spawn()
+                .ok();
+
+            if let Some(ref c) = edge_child {
+                unsafe { AllowSetForegroundWindow(c.id()); }
+                thread::spawn(|| {
+                    for _ in 0..100 {
+                        sleep_ms(30);
+                        if apply_native_window_action("theme", false) {
+                            break;
+                        }
                     }
-                }
-            });
+                });
+            }
         }
 
         let started_at = Instant::now();
+        let mut last_activity = Instant::now();
         while !should_exit.load(Ordering::SeqCst) {
-            if let Some(ref mut c) = edge_child {
-                if let Ok(Some(_)) = c.try_wait() {
-                    if started_at.elapsed() > Duration::from_secs(2) {
-                        break;
-                    }
-                }
+            if no_browser_port_file.is_none()
+                && started_at.elapsed() > Duration::from_secs(20)
+                && last_activity.elapsed() > Duration::from_secs(10)
+            {
+                break;
             }
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    last_activity = Instant::now();
                     let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                     let mut raw_buf: Vec<u8> = Vec::with_capacity(4096);
@@ -7092,6 +7116,9 @@ fn run_native_install_cli() {
                             let json = format!("{{\"path\":{}}}", serde_json_string(&picked));
                             let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", json.len(), json);
                             let _ = stream.write_all(resp.as_bytes());
+                        } else if path.starts_with("/api/setup/heartbeat") {
+                            let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+                            let _ = stream.write_all(resp.as_bytes());
                         } else if path == "/api/setup/install" && method == "POST" {
                             let inst_dir_s = extract_json_str_field(body, "installDir").unwrap_or_else(|| default_install_dir.clone());
                             let boards_dir_s = extract_json_str_field(body, "boardsDir").unwrap_or_else(|| default_boards_dir.clone());
@@ -7099,6 +7126,7 @@ fn run_native_install_cli() {
                             let make_start_menu = body.contains("\"startMenu\":true");
                             let launch_after = body.contains("\"launch\":true");
                             let start_fresh = body.contains("\"startFresh\":true");
+                            let skip_registry = body.contains("\"skipRegistry\":true");
 
                             let install_dir = PathBuf::from(&inst_dir_s);
                             let boards_dir = PathBuf::from(&boards_dir_s);
@@ -7189,14 +7217,16 @@ fn run_native_install_cli() {
                                 target_exe_str.replace('\'', "''"),
                                 target_exe_str.replace('\'', "''"),
                             ));
-                            let post_ps1 = std::env::temp_dir().join("parchment_setup_post.ps1");
-                            if fs::write(&post_ps1, ps_post.as_bytes()).is_ok() {
-                                use std::os::windows::process::CommandExt;
-                                let _ = Command::new("powershell")
-                                    .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &post_ps1.to_string_lossy()])
-                                    .creation_flags(0x08000000)
-                                    .output();
-                                let _ = fs::remove_file(&post_ps1);
+                            if !skip_registry {
+                                let post_ps1 = std::env::temp_dir().join("parchment_setup_post.ps1");
+                                if fs::write(&post_ps1, ps_post.as_bytes()).is_ok() {
+                                    use std::os::windows::process::CommandExt;
+                                    let _ = Command::new("powershell")
+                                        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &post_ps1.to_string_lossy()])
+                                        .creation_flags(0x08000000)
+                                        .output();
+                                    let _ = fs::remove_file(&post_ps1);
+                                }
                             }
 
                             if launch_after {
@@ -7205,10 +7235,12 @@ fn run_native_install_cli() {
                             let json = format!("{{\"ok\":true,\"launched\":{}}}", launch_after);
                             let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", json.len(), json);
                             let _ = stream.write_all(resp.as_bytes());
-                        } else if path == "/api/setup/close" {
+                        } else if path.starts_with("/api/setup/close") {
                             let resp = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
                             let _ = stream.write_all(resp.as_bytes());
-                            should_exit.store(true, Ordering::SeqCst);
+                            if path.contains("explicit=1") || started_at.elapsed() > Duration::from_secs(3) {
+                                should_exit.store(true, Ordering::SeqCst);
+                            }
                         } else {
                             let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
                         }
