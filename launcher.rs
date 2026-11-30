@@ -1278,7 +1278,7 @@ const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png")
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
 const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-BTuBq-KI.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-dZn3JHag.js");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-BO7pdxdB.js");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -6263,6 +6263,14 @@ fn perform_clean_uninstall_cleanup(wipe_docs: bool) {
                 let _ = fs::remove_dir_all(&start_dir);
             }
         }
+        // Remove Windows Add/Remove Programs registration
+        let _ = Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Parchment",
+                "/f",
+            ])
+            .output();
     }
 }
 
@@ -6279,7 +6287,9 @@ fn schedule_binary_self_removal_and_exit() -> ! {
         if let Ok(exe) = std::env::current_exe() {
             let exe_str = exe.to_string_lossy().to_string();
             let dir_str = exe.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
-            let is_installed_dir = dir_str.to_lowercase().contains("\\programs\\parchment");
+            let dir_lower = dir_str.to_lowercase();
+            let is_installed_dir = dir_lower.contains("\\programs\\parchment")
+                || (dir_lower.ends_with("\\parchment") && !dir_lower.contains("antigravity"));
             let cmd_line = if is_installed_dir {
                 format!("ping 127.0.0.1 -n 3 > NUL & del /F /Q \"{}\" & rmdir /S /Q \"{}\"", exe_str, dir_str)
             } else {
@@ -6405,46 +6415,45 @@ fn run_native_uninstall_cli(cli_args: &[String]) {
     schedule_binary_self_removal_and_exit();
 }
 
+#[cfg(target_os = "windows")]
+fn encode_utf16_le_base64(s: &str) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bytes = Vec::with_capacity(s.len() * 2);
+    for u in s.encode_utf16() {
+        bytes.push((u & 0xFF) as u8);
+        bytes.push(((u >> 8) & 0xFF) as u8);
+    }
+    let mut out = String::with_capacity(((bytes.len() + 2) / 3) * 4);
+    let mut i = 0;
+    while i < bytes.len() {
+        let b0 = bytes[i] as u32;
+        let b1 = if i + 1 < bytes.len() { bytes[i + 1] as u32 } else { 0 };
+        let b2 = if i + 2 < bytes.len() { bytes[i + 2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
+        out.push(if i + 1 < bytes.len() { TABLE[((n >> 6) & 0x3F) as usize] as char } else { '=' });
+        out.push(if i + 2 < bytes.len() { TABLE[(n & 0x3F) as usize] as char } else { '=' });
+        i += 3;
+    }
+    out
+}
+
 fn run_native_install_cli() {
     let default_root = read_custom_storage_root()
         .map(PathBuf::from)
         .unwrap_or_else(get_default_root_dir);
-    let (board_count, spaces) = count_existing_boards_in_dir(&default_root);
 
-    if board_count > 0 {
-        let root_display = default_root.to_string_lossy().to_string();
-        let spaces_summary = if spaces.is_empty() {
-            "your Parchment folder".to_string()
-        } else {
-            spaces.join(", ")
-        };
-        #[cfg(target_os = "windows")]
-        {
-            let ps_script = format!(
-                "Add-Type -AssemblyName System.Windows.Forms; $r = [System.Windows.Forms.MessageBox]::Show(\"Existing Parchment folder detected!`n`nFound {} board(s) in {} ({}).`n`nClick YES to continue with your existing boards.`nClick NO to archive old boards into .backups and start fresh.`nClick CANCEL to abort installation.\", 'Parchment Setup', 'YesNoCancel', 'Information'); Write-Output $r",
-                board_count,
-                root_display.replace('\'', "''"),
-                spaces_summary.replace('\'', "''")
-            );
-            let out = Command::new("powershell")
-                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
-                .output();
-            let chosen = out
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .unwrap_or_default();
-            if chosen == "Cancel" || chosen.is_empty() {
-                return;
-            }
-            if chosen == "No" {
-                let _ = archive_boards_for_fresh_start(&default_root);
-                if let Some(parent) = get_settings_path().parent() {
-                    let _ = fs::remove_dir_all(parent);
-                }
-            }
-        }
-        #[cfg(target_os = "macos")]
-        {
+    #[cfg(target_os = "macos")]
+    {
+        let (board_count, spaces) = count_existing_boards_in_dir(&default_root);
+        if board_count > 0 {
+            let root_display = default_root.to_string_lossy().to_string();
+            let spaces_summary = if spaces.is_empty() {
+                "your Parchment folder".to_string()
+            } else {
+                spaces.join(", ")
+            };
             let script = format!(
                 "button returned of (display dialog \"Existing Parchment folder detected!\\n\\nFound {} board(s) in {} ({}).\\n\\nContinue with your existing boards or archive them and start fresh?\" buttons {{\"Cancel\", \"Start Fresh\", \"Continue Existing\"}} default button \"Continue Existing\" with title \"Parchment Setup\")",
                 board_count,
@@ -6475,13 +6484,227 @@ fn run_native_install_cli() {
             std::env::var_os("LOCALAPPDATA"),
             std::env::var_os("APPDATA"),
         ) {
-            let install_dir = PathBuf::from(local_app_data).join("Programs").join("Parchment");
+            let default_install_dir = PathBuf::from(&local_app_data)
+                .join("Programs")
+                .join("Parchment")
+                .to_string_lossy()
+                .to_string();
+            let default_boards_dir = default_root.to_string_lossy().to_string();
+            let version_str = PARCHMENT_VERSION;
+
+            let ps_wizard = format!(
+                r###"
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
+
+[xml]$xaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Parchment Setup"
+        Width="540"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="#FAF8F5"
+        FontFamily="Segoe UI">
+  <Grid Margin="26,22,26,22">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,18">
+      <TextBlock Text="Install Parchment" FontSize="22" FontWeight="SemiBold" Foreground="#1A1815"/>
+      <TextBlock Text="Local-first infinite paper canvas · v{VERSION} · Free &amp; Private" FontSize="12.5" Foreground="#66615B" Margin="0,4,0,0"/>
+    </StackPanel>
+
+    <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#E5DFD0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+      <StackPanel>
+        <TextBlock Text="APP INSTALL LOCATION" FontSize="10.5" FontWeight="Bold" Foreground="#8A857B" Margin="0,0,0,6"/>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBox x:Name="txtInstallDir" Grid.Column="0" Padding="8,6" FontSize="12.5" Background="#FAF8F5" BorderBrush="#DCD6C7" BorderThickness="1" VerticalContentAlignment="Center"/>
+          <Button x:Name="btnBrowseInstall" Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Padding="12,6" FontSize="12" Background="#FFFFFF" BorderBrush="#DCD6C7" BorderThickness="1" Cursor="Hand"/>
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E5DFD0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+      <StackPanel>
+        <TextBlock Text="BOARDS STORAGE FOLDER (WHERE .PARCHMENT FILES LIVE)" FontSize="10.5" FontWeight="Bold" Foreground="#8A857B" Margin="0,0,0,6"/>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBox x:Name="txtBoardsDir" Grid.Column="0" Padding="8,6" FontSize="12.5" Background="#FAF8F5" BorderBrush="#DCD6C7" BorderThickness="1" VerticalContentAlignment="Center"/>
+          <Button x:Name="btnBrowseBoards" Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Padding="12,6" FontSize="12" Background="#FFFFFF" BorderBrush="#DCD6C7" BorderThickness="1" Cursor="Hand"/>
+        </Grid>
+        <TextBlock x:Name="lblBoardsStatus" FontSize="11.5" Foreground="#047857" Margin="0,7,0,0" TextWrapping="Wrap"/>
+        <CheckBox x:Name="chkStartFresh" Content="Archive existing boards into .backups and start with a clean workspace" FontSize="11.5" Foreground="#66615B" Margin="0,6,0,0" Visibility="Collapsed"/>
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="3" Background="#FFFFFF" BorderBrush="#E5DFD0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,18">
+      <StackPanel>
+        <TextBlock Text="OPTIONS" FontSize="10.5" FontWeight="Bold" Foreground="#8A857B" Margin="0,0,0,8"/>
+        <CheckBox x:Name="chkDesktop" Content="Create Desktop shortcut" IsChecked="True" FontSize="12.5" Foreground="#1A1815" Margin="0,0,0,6"/>
+        <CheckBox x:Name="chkStartMenu" Content="Create Start Menu shortcuts (includes Uninstaller)" IsChecked="True" FontSize="12.5" Foreground="#1A1815" Margin="0,0,0,6"/>
+        <CheckBox x:Name="chkLaunch" Content="Launch Parchment after installation" IsChecked="True" FontSize="12.5" Foreground="#1A1815"/>
+      </StackPanel>
+    </Border>
+
+    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="btnCancel" Content="Cancel" Width="92" Height="34" Margin="0,0,10,0" FontSize="13" Background="#FFFFFF" Foreground="#1A1815" BorderBrush="#DCD6C7" BorderThickness="1" Cursor="Hand"/>
+      <Button x:Name="btnInstall" Content="Install Parchment" Width="148" Height="34" FontSize="13" FontWeight="SemiBold" Background="#C2410C" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand"/>
+    </StackPanel>
+  </Grid>
+</Window>
+"@
+
+$reader = New-Object System.Xml.XmlNodeReader $xaml
+$win = [Windows.Markup.XamlReader]::Load($reader)
+
+$txtInstallDir = $win.FindName("txtInstallDir")
+$txtBoardsDir = $win.FindName("txtBoardsDir")
+$btnBrowseInstall = $win.FindName("btnBrowseInstall")
+$btnBrowseBoards = $win.FindName("btnBrowseBoards")
+$lblBoardsStatus = $win.FindName("lblBoardsStatus")
+$chkStartFresh = $win.FindName("chkStartFresh")
+$chkDesktop = $win.FindName("chkDesktop")
+$chkStartMenu = $win.FindName("chkStartMenu")
+$chkLaunch = $win.FindName("chkLaunch")
+$btnCancel = $win.FindName("btnCancel")
+$btnInstall = $win.FindName("btnInstall")
+
+$txtInstallDir.Text = "{INSTALL_DIR}"
+$txtBoardsDir.Text = "{BOARDS_DIR}"
+
+function Update-BoardsStatus {{
+  $p = $txtBoardsDir.Text.Trim()
+  if ([string]::IsNullOrWhiteSpace($p)) {{
+    $lblBoardsStatus.Text = "Please choose a valid boards folder."
+    $lblBoardsStatus.Foreground = "#B91C1C"
+    $chkStartFresh.Visibility = "Collapsed"
+    return
+  }}
+  if (Test-Path -LiteralPath $p) {{
+    $boards = Get-ChildItem -LiteralPath $p -Filter "*.parchment" -Recurse -ErrorAction SilentlyContinue | Where-Object {{ $_.FullName -notmatch '\\\.(backups|trash)\\' }}
+    $cnt = ($boards | Measure-Object).Count
+    if ($cnt -gt 0) {{
+      $lblBoardsStatus.Text = "Found $cnt existing board(s) — your existing boards will be preserved."
+      $lblBoardsStatus.Foreground = "#C2410C"
+      $chkStartFresh.Visibility = "Visible"
+      return
+    }}
+  }}
+  $lblBoardsStatus.Text = "A clean Parchment workspace will be created here."
+  $lblBoardsStatus.Foreground = "#047857"
+  $chkStartFresh.Visibility = "Collapsed"
+  $chkStartFresh.IsChecked = $false
+}}
+
+Update-BoardsStatus
+$txtBoardsDir.Add_TextChanged({{ Update-BoardsStatus }})
+
+$btnBrowseInstall.Add_Click({{
+  $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+  $dlg.Description = "Choose where to install Parchment"
+  $dlg.SelectedPath = $txtInstallDir.Text
+  if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
+    $chosen = $dlg.SelectedPath
+    if (-not $chosen.EndsWith("\Parchment")) {{ $chosen = Join-Path $chosen "Parchment" }}
+    $txtInstallDir.Text = $chosen
+  }}
+}})
+
+$btnBrowseBoards.Add_Click({{
+  $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+  $dlg.Description = "Choose where your Parchment boards should be stored"
+  if (Test-Path -LiteralPath $txtBoardsDir.Text) {{ $dlg.SelectedPath = $txtBoardsDir.Text }}
+  if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
+    $txtBoardsDir.Text = $dlg.SelectedPath
+    Update-BoardsStatus
+  }}
+}})
+
+$script:confirmed = $false
+$btnCancel.Add_Click({{ $win.Close() }})
+$btnInstall.Add_Click({{
+  if ([string]::IsNullOrWhiteSpace($txtInstallDir.Text) -or [string]::IsNullOrWhiteSpace($txtBoardsDir.Text)) {{
+    [System.Windows.MessageBox]::Show("Please specify both an Install location and a Boards folder.", "Parchment Setup", "OK", "Warning") | Out-Null
+    return
+  }}
+  $script:confirmed = $true
+  $win.Close()
+}})
+
+$win.ShowDialog() | Out-Null
+if ($script:confirmed) {{
+  Write-Output "OK"
+  Write-Output $txtInstallDir.Text.Trim()
+  Write-Output $txtBoardsDir.Text.Trim()
+  Write-Output $(if ($chkDesktop.IsChecked) {{ "1" }} else {{ "0" }})
+  Write-Output $(if ($chkStartMenu.IsChecked) {{ "1" }} else {{ "0" }})
+  Write-Output $(if ($chkLaunch.IsChecked) {{ "1" }} else {{ "0" }})
+  Write-Output $(if ($chkStartFresh.IsChecked) {{ "1" }} else {{ "0" }})
+}}
+"###,
+                VERSION = version_str,
+                INSTALL_DIR = default_install_dir.replace('"', "`\""),
+                BOARDS_DIR = default_boards_dir.replace('"', "`\""),
+            );
+
+            let encoded = encode_utf16_le_base64(&ps_wizard);
+            let out = Command::new("powershell")
+                .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-EncodedCommand", &encoded])
+                .output();
+
+            let stdout = out
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+                .unwrap_or_default();
+            let lines: Vec<String> = stdout
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect();
+
+            if lines.first().map(|s| s.as_str()) != Some("OK") || lines.len() < 7 {
+                return;
+            }
+
+            let install_dir = PathBuf::from(&lines[1]);
+            let boards_dir = PathBuf::from(&lines[2]);
+            let make_desktop = lines[3] == "1";
+            let make_start_menu = lines[4] == "1";
+            let launch_after = lines[5] == "1";
+            let start_fresh = lines[6] == "1";
+
             let _ = fs::create_dir_all(&install_dir);
             let target_exe = install_dir.join("Parchment.exe");
             if current_exe != target_exe {
                 let _ = fs::copy(&current_exe, &target_exe);
             }
+
+            let _ = fs::create_dir_all(&boards_dir);
+            if start_fresh {
+                let _ = archive_boards_for_fresh_start(&boards_dir);
+                if let Some(parent) = get_settings_path().parent() {
+                    let _ = fs::remove_dir_all(parent);
+                }
+            }
+            if boards_dir != get_default_root_dir() {
+                let _ = write_custom_storage_root(&boards_dir.to_string_lossy());
+            }
+
             let target_exe_str = target_exe.to_string_lossy().to_string();
+            let install_dir_str = install_dir.to_string_lossy().to_string();
             let desktop_lnk = get_user_home_dir().join("Desktop").join("Parchment.lnk");
             let start_menu_dir = PathBuf::from(app_data)
                 .join("Microsoft")
@@ -6489,35 +6712,61 @@ fn run_native_install_cli() {
                 .join("Start Menu")
                 .join("Programs")
                 .join("Parchment");
-            let _ = fs::create_dir_all(&start_menu_dir);
+            if make_start_menu {
+                let _ = fs::create_dir_all(&start_menu_dir);
+            }
             let start_lnk = start_menu_dir.join("Parchment.lnk");
             let uninstall_lnk = start_menu_dir.join("Uninstall Parchment.lnk");
 
-            let ps_shortcuts = format!(
-                "$ws = New-Object -ComObject WScript.Shell; \
-                foreach ($p in @('{}', '{}')) {{ \
-                  $s = $ws.CreateShortcut($p); \
-                  $s.TargetPath = '{}'; \
-                  $s.WorkingDirectory = '{}'; \
-                  $s.Save(); \
-                }}; \
-                $u = $ws.CreateShortcut('{}'); \
-                $u.TargetPath = '{}'; \
-                $u.Arguments = '--uninstall'; \
-                $u.WorkingDirectory = '{}'; \
-                $u.Save()",
-                desktop_lnk.to_string_lossy().replace('\'', "''"),
-                start_lnk.to_string_lossy().replace('\'', "''"),
+            let mut ps_shortcuts = String::from("$ws = New-Object -ComObject WScript.Shell; ");
+            if make_desktop {
+                ps_shortcuts.push_str(&format!(
+                    "$d = $ws.CreateShortcut('{}'); $d.TargetPath = '{}'; $d.WorkingDirectory = '{}'; $d.Save(); ",
+                    desktop_lnk.to_string_lossy().replace('\'', "''"),
+                    target_exe_str.replace('\'', "''"),
+                    install_dir_str.replace('\'', "''"),
+                ));
+            }
+            if make_start_menu {
+                ps_shortcuts.push_str(&format!(
+                    "$s = $ws.CreateShortcut('{}'); $s.TargetPath = '{}'; $s.WorkingDirectory = '{}'; $s.Save(); ",
+                    start_lnk.to_string_lossy().replace('\'', "''"),
+                    target_exe_str.replace('\'', "''"),
+                    install_dir_str.replace('\'', "''"),
+                ));
+                ps_shortcuts.push_str(&format!(
+                    "$u = $ws.CreateShortcut('{}'); $u.TargetPath = '{}'; $u.Arguments = '--uninstall'; $u.WorkingDirectory = '{}'; $u.Save(); ",
+                    uninstall_lnk.to_string_lossy().replace('\'', "''"),
+                    target_exe_str.replace('\'', "''"),
+                    install_dir_str.replace('\'', "''"),
+                ));
+            }
+            // Register in Windows Installed Apps (HKCU Uninstall)
+            ps_shortcuts.push_str(&format!(
+                "$reg = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Parchment'; \
+                New-Item -Path $reg -Force | Out-Null; \
+                Set-ItemProperty -Path $reg -Name 'DisplayName' -Value 'Parchment'; \
+                Set-ItemProperty -Path $reg -Name 'DisplayVersion' -Value '{}'; \
+                Set-ItemProperty -Path $reg -Name 'Publisher' -Value 'Parchment'; \
+                Set-ItemProperty -Path $reg -Name 'DisplayIcon' -Value '{}'; \
+                Set-ItemProperty -Path $reg -Name 'InstallLocation' -Value '{}'; \
+                Set-ItemProperty -Path $reg -Name 'UninstallString' -Value '\"{}\" --uninstall'; \
+                Set-ItemProperty -Path $reg -Name 'NoModify' -Value 1 -Type DWord; \
+                Set-ItemProperty -Path $reg -Name 'NoRepair' -Value 1 -Type DWord;",
+                version_str,
                 target_exe_str.replace('\'', "''"),
-                install_dir.to_string_lossy().replace('\'', "''"),
-                uninstall_lnk.to_string_lossy().replace('\'', "''"),
+                install_dir_str.replace('\'', "''"),
                 target_exe_str.replace('\'', "''"),
-                install_dir.to_string_lossy().replace('\'', "''"),
-            );
+            ));
+
+            let encoded_post = encode_utf16_le_base64(&ps_shortcuts);
             let _ = Command::new("powershell")
-                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_shortcuts])
+                .args(["-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", &encoded_post])
                 .output();
-            let _ = Command::new(&target_exe).spawn();
+
+            if launch_after {
+                let _ = Command::new(&target_exe).spawn();
+            }
             return;
         }
     }
@@ -6529,7 +6778,12 @@ fn main() {
         run_native_uninstall_cli(&cli_args);
         return;
     }
-    if cli_args.iter().any(|a| a == "--install") {
+    let is_setup_exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()))
+        .map(|name| name.contains("setup") || name.contains("installer"))
+        .unwrap_or(false);
+    if cli_args.iter().any(|a| a == "--install") || is_setup_exe {
         run_native_install_cli();
         return;
     }

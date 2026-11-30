@@ -35,6 +35,37 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
   const [ftuxStatus, setFtuxStatus] = useState<FtuxStatus | null>(null)
   const [existingChoice, setExistingChoice] = useState<'continue' | 'fresh'>('continue')
   const [isApplyingChoice, setIsApplyingChoice] = useState(false)
+  const [isPickingFolder, setIsPickingFolder] = useState(false)
+
+  const handleChangeStorageFolder = async () => {
+    setIsPickingFolder(true)
+    try {
+      const res = await fetch('/api/pick-folder', { method: 'POST' })
+      if (res.ok) {
+        const data = await res.json()
+        const chosen = data?.path
+        if (chosen) {
+          const saveRes = await fetch('/api/settings/storage', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ storageRoot: chosen }),
+          })
+          if (saveRes.ok) {
+            const ftuxRes = await fetch('/api/system/ftux-status')
+            if (ftuxRes.ok) {
+              const updated: FtuxStatus = await ftuxRes.json()
+              setFtuxStatus(updated)
+              if (updated.hasExistingData && updated.existingBoardsCount > 0) {
+                setStep(0)
+              }
+            }
+          }
+        }
+      }
+    } catch {} finally {
+      setIsPickingFolder(false)
+    }
+  }
 
   const defaultStorage = ftuxStatus?.storageRoot || (isMacPlatform()
     ? '~/Parchment'
@@ -291,13 +322,35 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                 padding: '14px 16px',
                 marginTop: '8px',
               }}>
-                <div style={{ fontSize: '0.72rem', color: '#8a857b', fontWeight: 600, marginBottom: '4px' }}>
-                  DEFAULT STORAGE DIRECTORY
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontSize: '0.72rem', color: '#8a857b', fontWeight: 600, marginBottom: '4px' }}>
+                      STORAGE DIRECTORY
+                    </div>
+                    <div style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: '0.86rem', color: '#1a1815', fontWeight: 600, wordBreak: 'break-all' }}>
+                      {defaultStorage}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleChangeStorageFolder}
+                    disabled={isPickingFolder}
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #dcd6c7',
+                      backgroundColor: '#faf8f5',
+                      color: '#1a1815',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: isPickingFolder ? 'wait' : 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {isPickingFolder ? 'Choosing...' : 'Change Folder...'}
+                  </button>
                 </div>
-                <div style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: '0.88rem', color: '#1a1815', fontWeight: 600 }}>
-                  {defaultStorage}
-                </div>
-                <div style={{ marginTop: '8px', display: 'flex', gap: '6px' }}>
+                <div style={{ marginTop: '10px', display: 'flex', gap: '6px' }}>
                   <span style={{ fontSize: '0.68rem', padding: '2px 8px', borderRadius: '999px', background: '#ecfdf5', color: '#047857', fontWeight: 600 }}>
                     LOCAL JSON
                   </span>
