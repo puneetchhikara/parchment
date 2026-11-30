@@ -6434,27 +6434,444 @@ fn run_native_uninstall_cli(cli_args: &[String]) {
 }
 
 #[cfg(target_os = "windows")]
-fn encode_utf16_le_base64(s: &str) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut bytes = Vec::with_capacity(s.len() * 2);
-    for u in s.encode_utf16() {
-        bytes.push((u & 0xFF) as u8);
-        bytes.push(((u >> 8) & 0xFF) as u8);
+const SETUP_WIZARD_HTML: &str = r####"<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Install Parchment</title>
+  <link rel="icon" type="image/png" href="/parchment_icon.png" />
+  <style>
+    :root {
+      --bg: #faf8f5;
+      --card: #ffffff;
+      --border: #e5dfd0;
+      --border-strong: #d4cbb8;
+      --ink: #1a1815;
+      --muted: #66615b;
+      --soft: #8a857b;
+      --accent: #c2410c;
+      --accent-hover: #9a3412;
+      --green: #047857;
+      --green-bg: #ecfdf5;
     }
-    let mut out = String::with_capacity(((bytes.len() + 2) / 3) * 4);
-    let mut i = 0;
-    while i < bytes.len() {
-        let b0 = bytes[i] as u32;
-        let b1 = if i + 1 < bytes.len() { bytes[i + 1] as u32 } else { 0 };
-        let b2 = if i + 2 < bytes.len() { bytes[i + 2] as u32 } else { 0 };
-        let n = (b0 << 16) | (b1 << 8) | b2;
-        out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
-        out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
-        out.push(if i + 1 < bytes.len() { TABLE[((n >> 6) & 0x3F) as usize] as char } else { '=' });
-        out.push(if i + 2 < bytes.len() { TABLE[(n & 0x3F) as usize] as char } else { '=' });
-        i += 3;
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      height: 100%;
     }
-    out
+    .shell {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 26px 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 100%;
+    }
+    .hero {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 4px;
+    }
+    .hero-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      box-shadow: 0 6px 18px rgba(26,24,21,0.12);
+      flex-shrink: 0;
+    }
+    .hero h1 {
+      margin: 0;
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .hero-sub {
+      margin-top: 3px;
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #f3ede2;
+      color: #5c5449;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 3px rgba(26,24,21,0.03);
+    }
+    .label {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--soft);
+      margin-bottom: 8px;
+    }
+    .path-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .path-input {
+      flex: 1;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 12px;
+      outline: none;
+    }
+    .path-input:focus {
+      border-color: var(--accent);
+      background: #ffffff;
+    }
+    .btn-browse {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-browse:hover { background: #f6f2ea; border-color: #bfb49f; }
+    .status-line {
+      margin-top: 8px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--green);
+      font-weight: 500;
+    }
+    .status-line.warn { color: var(--accent); }
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .toggle-row small {
+      display: block;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .switch {
+      position: relative;
+      width: 38px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #d6cfc0;
+      border-radius: 999px;
+      transition: 0.2s;
+    }
+    .slider:before {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 3px;
+      top: 3px;
+      background: #ffffff;
+      border-radius: 50%;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+      transition: 0.2s;
+    }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider:before { transform: translateX(16px); }
+    .footer {
+      margin-top: auto;
+      padding-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .footer-note {
+      font-size: 11.5px;
+      color: var(--soft);
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+    .btn-secondary {
+      height: 38px;
+      padding: 0 16px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background: #f6f2ea; }
+    .btn-primary {
+      height: 38px;
+      padding: 0 22px;
+      border-radius: 9px;
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(194,65,12,0.25);
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active { transform: translateY(1px); }
+    .progress-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      padding: 26px 20px;
+      text-align: center;
+    }
+    .progress-track {
+      height: 7px;
+      background: #ebe4d6;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 20%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="hero">
+      <img class="hero-icon" src="/parchment_icon.png" alt="Parchment" />
+      <div>
+        <h1>Install Parchment</h1>
+        <div class="hero-sub">
+          <span class="pill">v__VERSION__</span>
+          <span>Offline-first spatial canvas · Free &amp; Private</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="formView" style="display:flex; flex-direction:column; gap:12px;">
+      <div class="card">
+        <div class="label">Application Folder</div>
+        <div class="path-row">
+          <input id="installDir" class="path-input" type="text" value="__INSTALL_DIR__" />
+          <button class="btn-browse" type="button" onclick="pickFolder('install')">Browse…</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label">Boards Storage Folder (Where .parchment Files Live)</div>
+        <div class="path-row">
+          <input id="boardsDir" class="path-input" type="text" value="__BOARDS_DIR__" oninput="scanBoards()" />
+          <button class="btn-browse" type="button" onclick="pickFolder('boards')">Browse…</button>
+        </div>
+        <div id="boardsStatus" class="status-line">Checking folder…</div>
+        <div id="freshRow" class="toggle-row hidden" style="margin-top:10px; padding-top:10px; border-top:1px solid #f0ebe0;">
+          <div>
+            <span>Archive existing boards &amp; start fresh</span>
+            <small>Safely moves existing boards into <code>.backups/</code></small>
+          </div>
+          <label class="switch">
+            <input id="startFresh" type="checkbox" />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label">Preferences</div>
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <div>
+              <span>Create Desktop shortcut</span>
+              <small>Quick launch Parchment from your Desktop</small>
+            </div>
+            <span class="switch"><input id="mkDesktop" type="checkbox" checked /><span class="slider"></span></span>
+          </label>
+          <label class="toggle-row">
+            <div>
+              <span>Add to Start Menu &amp; Apps list</span>
+              <small>Includes a clean Uninstaller in Windows Settings</small>
+            </div>
+            <span class="switch"><input id="mkStartMenu" type="checkbox" checked /><span class="slider"></span></span>
+          </label>
+          <label class="toggle-row">
+            <div>
+              <span>Launch Parchment after setup</span>
+              <small>Open your workspace immediately when ready</small>
+            </div>
+            <span class="switch"><input id="launchAfter" type="checkbox" checked /><span class="slider"></span></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="footer">
+        <div class="footer-note">Zero telemetry · 100% local files</div>
+        <div class="actions">
+          <button class="btn-secondary" type="button" onclick="cancelSetup()">Cancel</button>
+          <button class="btn-primary" type="button" onclick="runInstall()">Install Parchment</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="progressView" class="card progress-wrap">
+      <div style="font-family: Georgia, serif; font-size: 19px; font-weight: 700;" id="progTitle">Installing Parchment…</div>
+      <div class="progress-track"><div id="progBar" class="progress-bar"></div></div>
+      <div style="font-size: 12.5px; color: var(--muted);" id="progMsg">Copying application files…</div>
+      <div id="doneActions" class="hidden" style="margin-top: 8px; display:flex; justify-content:center; gap:10px;">
+        <button class="btn-primary" type="button" onclick="cancelSetup()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function scanBoards() {
+      const dir = document.getElementById('boardsDir').value.trim();
+      const el = document.getElementById('boardsStatus');
+      const freshRow = document.getElementById('freshRow');
+      if (!dir) {
+        el.className = 'status-line warn';
+        el.textContent = 'Please choose a valid boards folder.';
+        freshRow.classList.add('hidden');
+        return;
+      }
+      try {
+        const res = await fetch('/api/setup/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: dir })
+        });
+        const data = await res.json();
+        if (data.count > 0) {
+          el.className = 'status-line warn';
+          el.textContent = `Found ${data.count} existing board${data.count === 1 ? '' : 's'} — your boards will be preserved.`;
+          freshRow.classList.remove('hidden');
+        } else {
+          el.className = 'status-line';
+          el.textContent = '✓ Clean Parchment workspace ready here.';
+          freshRow.classList.add('hidden');
+          document.getElementById('startFresh').checked = false;
+        }
+      } catch {}
+    }
+
+    async function pickFolder(kind) {
+      const res = await fetch('/api/setup/pick-folder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind })
+      });
+      const data = await res.json();
+      if (data.path) {
+        if (kind === 'install') {
+          let p = data.path;
+          if (!p.toLowerCase().endsWith('\\parchment')) p += '\\Parchment';
+          document.getElementById('installDir').value = p;
+        } else {
+          document.getElementById('boardsDir').value = data.path;
+          scanBoards();
+        }
+      }
+    }
+
+    async function runInstall() {
+      const installDir = document.getElementById('installDir').value.trim();
+      const boardsDir = document.getElementById('boardsDir').value.trim();
+      if (!installDir || !boardsDir) return;
+      document.getElementById('formView').classList.add('hidden');
+      const pv = document.getElementById('progressView');
+      pv.style.display = 'flex';
+      document.getElementById('progBar').style.width = '55%';
+      document.getElementById('progMsg').textContent = 'Creating shortcuts & registering with Windows…';
+
+      const res = await fetch('/api/setup/install', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          installDir,
+          boardsDir,
+          desktop: document.getElementById('mkDesktop').checked,
+          startMenu: document.getElementById('mkStartMenu').checked,
+          launch: document.getElementById('launchAfter').checked,
+          startFresh: document.getElementById('startFresh').checked
+        })
+      });
+      const data = await res.json();
+      document.getElementById('progBar').style.width = '100%';
+      document.getElementById('progTitle').textContent = 'Parchment is installed!';
+      document.getElementById('progMsg').textContent = data.launched
+        ? 'Launching Parchment now…'
+        : 'You can open Parchment anytime from your Desktop or Start Menu.';
+      setTimeout(() => cancelSetup(), data.launched ? 900 : 1800);
+    }
+
+    async function cancelSetup() {
+      try { await fetch('/api/setup/close', { method: 'POST' }); } catch {}
+      window.close();
+    }
+
+    window.addEventListener('beforeunload', () => {
+      navigator.sendBeacon('/api/setup/close', '');
+    });
+
+    scanBoards();
+  </script>
+</body>
+</html>
+"####;
+
+#[cfg(target_os = "windows")]
+fn html_escape_attr(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn run_native_install_cli() {
@@ -6497,295 +6914,250 @@ fn run_native_install_cli() {
 
     #[cfg(target_os = "windows")]
     {
-        if let (Ok(current_exe), Some(local_app_data), Some(app_data)) = (
+        let (Ok(current_exe), Some(local_app_data), Some(app_data)) = (
             std::env::current_exe(),
             std::env::var_os("LOCALAPPDATA"),
             std::env::var_os("APPDATA"),
-        ) {
-            let default_install_dir = PathBuf::from(&local_app_data)
-                .join("Programs")
-                .join("Parchment")
-                .to_string_lossy()
-                .to_string();
-            let default_boards_dir = default_root.to_string_lossy().to_string();
-            let version_str = PARCHMENT_VERSION;
+        ) else {
+            return;
+        };
 
-            let ps_wizard = format!(
-                r###"
-Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
+        let default_install_dir = PathBuf::from(&local_app_data)
+            .join("Programs")
+            .join("Parchment")
+            .to_string_lossy()
+            .to_string();
+        let default_boards_dir = default_root.to_string_lossy().to_string();
 
-[xml]$xaml = @"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Parchment Setup"
-        Width="540"
-        SizeToContent="Height"
-        WindowStartupLocation="CenterScreen"
-        ResizeMode="NoResize"
-        Background="#FAF8F5"
-        FontFamily="Segoe UI">
-  <Grid Margin="26,22,26,22">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
+        let listener = match TcpListener::bind("127.0.0.1:0") {
+            Ok(l) => l,
+            Err(_) => return,
+        };
+        let port = match listener.local_addr() {
+            Ok(a) => a.port(),
+            Err(_) => return,
+        };
+        let _ = listener.set_nonblocking(true);
 
-    <StackPanel Grid.Row="0" Margin="0,0,0,18">
-      <TextBlock Text="Install Parchment" FontSize="22" FontWeight="SemiBold" Foreground="#1A1815"/>
-      <TextBlock Text="Local-first infinite paper canvas · v{VERSION} · Free &amp; Private" FontSize="12.5" Foreground="#66615B" Margin="0,4,0,0"/>
-    </StackPanel>
+        let should_exit = Arc::new(AtomicBool::new(false));
+        let setup_url = format!("http://127.0.0.1:{}/", port);
 
-    <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#E5DFD0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
-      <StackPanel>
-        <TextBlock Text="APP INSTALL LOCATION" FontSize="10.5" FontWeight="Bold" Foreground="#8A857B" Margin="0,0,0,6"/>
-        <Grid>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
-          <TextBox x:Name="txtInstallDir" Grid.Column="0" Padding="8,6" FontSize="12.5" Background="#FAF8F5" BorderBrush="#DCD6C7" BorderThickness="1" VerticalContentAlignment="Center"/>
-          <Button x:Name="btnBrowseInstall" Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Padding="12,6" FontSize="12" Background="#FFFFFF" BorderBrush="#DCD6C7" BorderThickness="1" Cursor="Hand"/>
-        </Grid>
-      </StackPanel>
-    </Border>
+        // Pre-seed Edge profile so zero Edge sync/FRE modals ever appear during setup
+        let temp_profile = std::env::temp_dir().join("ParchmentAppProfile");
+        let default_profile_dir = temp_profile.join("Default");
+        let _ = fs::create_dir_all(&default_profile_dir);
+        let first_run_marker = temp_profile.join("First Run");
+        if !first_run_marker.exists() {
+            let _ = fs::write(&first_run_marker, b"");
+        }
+        let prefs_path = default_profile_dir.join("Preferences");
+        if !prefs_path.exists() {
+            let prefs_json = r#"{"browser":{"has_seen_welcome_page":true,"show_home_button":false},"signin":{"allowed":false,"allowed_on_next_startup":false},"sync":{"suppress_start":true},"edge":{"first_run_completed":true,"show_hub_apps_tower":false},"distribution":{"skip_first_run_ui":true,"do_not_create_desktop_shortcut":true}}"#;
+            let _ = fs::write(&prefs_path, prefs_json.as_bytes());
+        }
 
-    <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E5DFD0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
-      <StackPanel>
-        <TextBlock Text="BOARDS STORAGE FOLDER (WHERE .PARCHMENT FILES LIVE)" FontSize="10.5" FontWeight="Bold" Foreground="#8A857B" Margin="0,0,0,6"/>
-        <Grid>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
-          <TextBox x:Name="txtBoardsDir" Grid.Column="0" Padding="8,6" FontSize="12.5" Background="#FAF8F5" BorderBrush="#DCD6C7" BorderThickness="1" VerticalContentAlignment="Center"/>
-          <Button x:Name="btnBrowseBoards" Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Padding="12,6" FontSize="12" Background="#FFFFFF" BorderBrush="#DCD6C7" BorderThickness="1" Cursor="Hand"/>
-        </Grid>
-        <TextBlock x:Name="lblBoardsStatus" FontSize="11.5" Foreground="#047857" Margin="0,7,0,0" TextWrapping="Wrap"/>
-        <CheckBox x:Name="chkStartFresh" Content="Archive existing boards into .backups and start with a clean workspace" FontSize="11.5" Foreground="#66615B" Margin="0,6,0,0" Visibility="Collapsed"/>
-      </StackPanel>
-    </Border>
+        let edge_exe = find_edge_path();
+        unsafe { AllowSetForegroundWindow(0xFFFFFFFF); }
+        let mut edge_child = Command::new(&edge_exe)
+            .arg(format!("--app={}", setup_url))
+            .arg("--new-window")
+            .arg("--window-size=600,690")
+            .arg(format!("--user-data-dir={}", temp_profile.display()))
+            .arg("--no-first-run")
+            .arg("--no-default-browser-check")
+            .arg("--disable-sync")
+            .arg("--no-service-autorun")
+            .arg("--disable-component-update")
+            .arg("--disable-background-networking")
+            .arg("--disable-features=Translate,msImplicitSignin,msEdgeAccountConsistency,msSignInConsistency,msEdgeFirstRunExperience,msUndersideButton")
+            .arg("--disable-extensions")
+            .arg("--force-light-mode")
+            .spawn()
+            .ok();
 
-    <Border Grid.Row="3" Background="#FFFFFF" BorderBrush="#E5DFD0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,18">
-      <StackPanel>
-        <TextBlock Text="OPTIONS" FontSize="10.5" FontWeight="Bold" Foreground="#8A857B" Margin="0,0,0,8"/>
-        <CheckBox x:Name="chkDesktop" Content="Create Desktop shortcut" IsChecked="True" FontSize="12.5" Foreground="#1A1815" Margin="0,0,0,6"/>
-        <CheckBox x:Name="chkStartMenu" Content="Create Start Menu shortcuts (includes Uninstaller)" IsChecked="True" FontSize="12.5" Foreground="#1A1815" Margin="0,0,0,6"/>
-        <CheckBox x:Name="chkLaunch" Content="Launch Parchment after installation" IsChecked="True" FontSize="12.5" Foreground="#1A1815"/>
-      </StackPanel>
-    </Border>
+        if let Some(ref c) = edge_child {
+            unsafe { AllowSetForegroundWindow(c.id()); }
+            thread::spawn(|| {
+                for _ in 0..40 {
+                    sleep_ms(30);
+                    if apply_native_window_action("theme", false) {
+                        break;
+                    }
+                }
+            });
+        }
 
-    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
-      <Button x:Name="btnCancel" Content="Cancel" Width="92" Height="34" Margin="0,0,10,0" FontSize="13" Background="#FFFFFF" Foreground="#1A1815" BorderBrush="#DCD6C7" BorderThickness="1" Cursor="Hand"/>
-      <Button x:Name="btnInstall" Content="Install Parchment" Width="148" Height="34" FontSize="13" FontWeight="SemiBold" Background="#C2410C" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand"/>
-    </StackPanel>
-  </Grid>
-</Window>
-"@
-
-$reader = New-Object System.Xml.XmlNodeReader $xaml
-$win = [Windows.Markup.XamlReader]::Load($reader)
-
-$txtInstallDir = $win.FindName("txtInstallDir")
-$txtBoardsDir = $win.FindName("txtBoardsDir")
-$btnBrowseInstall = $win.FindName("btnBrowseInstall")
-$btnBrowseBoards = $win.FindName("btnBrowseBoards")
-$lblBoardsStatus = $win.FindName("lblBoardsStatus")
-$chkStartFresh = $win.FindName("chkStartFresh")
-$chkDesktop = $win.FindName("chkDesktop")
-$chkStartMenu = $win.FindName("chkStartMenu")
-$chkLaunch = $win.FindName("chkLaunch")
-$btnCancel = $win.FindName("btnCancel")
-$btnInstall = $win.FindName("btnInstall")
-
-$txtInstallDir.Text = "{INSTALL_DIR}"
-$txtBoardsDir.Text = "{BOARDS_DIR}"
-
-function Update-BoardsStatus {{
-  $p = $txtBoardsDir.Text.Trim()
-  if ([string]::IsNullOrWhiteSpace($p)) {{
-    $lblBoardsStatus.Text = "Please choose a valid boards folder."
-    $lblBoardsStatus.Foreground = "#B91C1C"
-    $chkStartFresh.Visibility = "Collapsed"
-    return
-  }}
-  if (Test-Path -LiteralPath $p) {{
-    $boards = Get-ChildItem -LiteralPath $p -Filter "*.parchment" -Recurse -ErrorAction SilentlyContinue | Where-Object {{ $_.FullName -notmatch '\\\.(backups|trash)\\' }}
-    $cnt = ($boards | Measure-Object).Count
-    if ($cnt -gt 0) {{
-      $lblBoardsStatus.Text = "Found $cnt existing board(s) — your existing boards will be preserved."
-      $lblBoardsStatus.Foreground = "#C2410C"
-      $chkStartFresh.Visibility = "Visible"
-      return
-    }}
-  }}
-  $lblBoardsStatus.Text = "A clean Parchment workspace will be created here."
-  $lblBoardsStatus.Foreground = "#047857"
-  $chkStartFresh.Visibility = "Collapsed"
-  $chkStartFresh.IsChecked = $false
-}}
-
-Update-BoardsStatus
-$txtBoardsDir.Add_TextChanged({{ Update-BoardsStatus }})
-
-$btnBrowseInstall.Add_Click({{
-  $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-  $dlg.Description = "Choose where to install Parchment"
-  $dlg.SelectedPath = $txtInstallDir.Text
-  if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
-    $chosen = $dlg.SelectedPath
-    if (-not $chosen.EndsWith("\Parchment")) {{ $chosen = Join-Path $chosen "Parchment" }}
-    $txtInstallDir.Text = $chosen
-  }}
-}})
-
-$btnBrowseBoards.Add_Click({{
-  $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-  $dlg.Description = "Choose where your Parchment boards should be stored"
-  if (Test-Path -LiteralPath $txtBoardsDir.Text) {{ $dlg.SelectedPath = $txtBoardsDir.Text }}
-  if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
-    $txtBoardsDir.Text = $dlg.SelectedPath
-    Update-BoardsStatus
-  }}
-}})
-
-$script:confirmed = $false
-$btnCancel.Add_Click({{ $win.Close() }})
-$btnInstall.Add_Click({{
-  if ([string]::IsNullOrWhiteSpace($txtInstallDir.Text) -or [string]::IsNullOrWhiteSpace($txtBoardsDir.Text)) {{
-    [System.Windows.MessageBox]::Show("Please specify both an Install location and a Boards folder.", "Parchment Setup", "OK", "Warning") | Out-Null
-    return
-  }}
-  $script:confirmed = $true
-  $win.Close()
-}})
-
-$win.ShowDialog() | Out-Null
-if ($script:confirmed) {{
-  Write-Output "OK"
-  Write-Output $txtInstallDir.Text.Trim()
-  Write-Output $txtBoardsDir.Text.Trim()
-  Write-Output $(if ($chkDesktop.IsChecked) {{ "1" }} else {{ "0" }})
-  Write-Output $(if ($chkStartMenu.IsChecked) {{ "1" }} else {{ "0" }})
-  Write-Output $(if ($chkLaunch.IsChecked) {{ "1" }} else {{ "0" }})
-  Write-Output $(if ($chkStartFresh.IsChecked) {{ "1" }} else {{ "0" }})
-}}
-"###,
-                VERSION = version_str,
-                INSTALL_DIR = default_install_dir.replace('"', "`\""),
-                BOARDS_DIR = default_boards_dir.replace('"', "`\""),
-            );
-
-            let encoded = encode_utf16_le_base64(&ps_wizard);
-            let out = Command::new("powershell")
-                .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-EncodedCommand", &encoded])
-                .output();
-
-            let stdout = out
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-                .unwrap_or_default();
-            let lines: Vec<String> = stdout
-                .lines()
-                .map(|l| l.trim().to_string())
-                .filter(|l| !l.is_empty())
-                .collect();
-
-            if lines.first().map(|s| s.as_str()) != Some("OK") || lines.len() < 7 {
-                return;
-            }
-
-            let install_dir = PathBuf::from(&lines[1]);
-            let boards_dir = PathBuf::from(&lines[2]);
-            let make_desktop = lines[3] == "1";
-            let make_start_menu = lines[4] == "1";
-            let launch_after = lines[5] == "1";
-            let start_fresh = lines[6] == "1";
-
-            let _ = fs::create_dir_all(&install_dir);
-            let target_exe = install_dir.join("Parchment.exe");
-            if current_exe != target_exe {
-                let _ = fs::copy(&current_exe, &target_exe);
-            }
-
-            let _ = fs::create_dir_all(&boards_dir);
-            if start_fresh {
-                let _ = archive_boards_for_fresh_start(&boards_dir);
-                if let Some(parent) = get_settings_path().parent() {
-                    let _ = fs::remove_dir_all(parent);
+        let started_at = Instant::now();
+        while !should_exit.load(Ordering::SeqCst) {
+            if let Some(ref mut c) = edge_child {
+                if let Ok(Some(_)) = c.try_wait() {
+                    if started_at.elapsed() > Duration::from_secs(2) {
+                        break;
+                    }
                 }
             }
-            if boards_dir != get_default_root_dir() {
-                let _ = write_custom_storage_root(&boards_dir.to_string_lossy());
-            }
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let mut buf = [0u8; 16384];
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+                    if let Ok(n) = stream.read(&mut buf) {
+                        if n > 0 {
+                            let req = String::from_utf8_lossy(&buf[..n]);
+                            let first_line = req.lines().next().unwrap_or("");
+                            let mut parts = first_line.split_whitespace();
+                            let method = parts.next().unwrap_or("GET");
+                            let path = parts.next().unwrap_or("/");
+                            let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
 
-            let target_exe_str = target_exe.to_string_lossy().to_string();
-            let install_dir_str = install_dir.to_string_lossy().to_string();
-            let desktop_lnk = get_user_home_dir().join("Desktop").join("Parchment.lnk");
-            let start_menu_dir = PathBuf::from(app_data)
-                .join("Microsoft")
-                .join("Windows")
-                .join("Start Menu")
-                .join("Programs")
-                .join("Parchment");
-            if make_start_menu {
-                let _ = fs::create_dir_all(&start_menu_dir);
-            }
-            let start_lnk = start_menu_dir.join("Parchment.lnk");
-            let uninstall_lnk = start_menu_dir.join("Uninstall Parchment.lnk");
+                            if path == "/" && method == "GET" {
+                                let html = SETUP_WIZARD_HTML
+                                    .replace("__VERSION__", PARCHMENT_VERSION)
+                                    .replace("__INSTALL_DIR__", &html_escape_attr(&default_install_dir))
+                                    .replace("__BOARDS_DIR__", &html_escape_attr(&default_boards_dir));
+                                let resp = format!(
+                                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                    html.len(), html
+                                );
+                                let _ = stream.write_all(resp.as_bytes());
+                            } else if path == "/parchment_icon.png" && method == "GET" {
+                                let header = format!(
+                                    "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                    EMBEDDED_PARCHMENT_ICON.len()
+                                );
+                                let _ = stream.write_all(header.as_bytes());
+                                let _ = stream.write_all(EMBEDDED_PARCHMENT_ICON);
+                            } else if path == "/api/setup/scan" && method == "POST" {
+                                let scan_path = extract_json_str_field(body, "path").unwrap_or_default();
+                                let (count, _) = if scan_path.is_empty() { (0, vec![]) } else { count_existing_boards_in_dir(&PathBuf::from(&scan_path)) };
+                                let json = format!("{{\"count\":{}}}", count);
+                                let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", json.len(), json);
+                                let _ = stream.write_all(resp.as_bytes());
+                            } else if path == "/api/setup/pick-folder" && method == "POST" {
+                                use std::os::windows::process::CommandExt;
+                                let script = "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.TopMost = $true; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Choose folder for Parchment'; $d.ShowNewFolderButton = $true; if ($d.ShowDialog($f) -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }";
+                                let picked = Command::new("powershell")
+                                    .args(["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", script])
+                                    .creation_flags(0x08000000)
+                                    .output()
+                                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                                    .unwrap_or_default();
+                                let json = format!("{{\"path\":{}}}", serde_json_string(&picked));
+                                let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", json.len(), json);
+                                let _ = stream.write_all(resp.as_bytes());
+                            } else if path == "/api/setup/install" && method == "POST" {
+                                let inst_dir_s = extract_json_str_field(body, "installDir").unwrap_or_else(|| default_install_dir.clone());
+                                let boards_dir_s = extract_json_str_field(body, "boardsDir").unwrap_or_else(|| default_boards_dir.clone());
+                                let make_desktop = body.contains("\"desktop\":true");
+                                let make_start_menu = body.contains("\"startMenu\":true");
+                                let launch_after = body.contains("\"launch\":true");
+                                let start_fresh = body.contains("\"startFresh\":true");
 
-            let mut ps_shortcuts = String::from("$ws = New-Object -ComObject WScript.Shell; ");
-            if make_desktop {
-                ps_shortcuts.push_str(&format!(
-                    "$d = $ws.CreateShortcut('{}'); $d.TargetPath = '{}'; $d.WorkingDirectory = '{}'; $d.Save(); ",
-                    desktop_lnk.to_string_lossy().replace('\'', "''"),
-                    target_exe_str.replace('\'', "''"),
-                    install_dir_str.replace('\'', "''"),
-                ));
-            }
-            if make_start_menu {
-                ps_shortcuts.push_str(&format!(
-                    "$s = $ws.CreateShortcut('{}'); $s.TargetPath = '{}'; $s.WorkingDirectory = '{}'; $s.Save(); ",
-                    start_lnk.to_string_lossy().replace('\'', "''"),
-                    target_exe_str.replace('\'', "''"),
-                    install_dir_str.replace('\'', "''"),
-                ));
-                ps_shortcuts.push_str(&format!(
-                    "$u = $ws.CreateShortcut('{}'); $u.TargetPath = '{}'; $u.Arguments = '--uninstall'; $u.WorkingDirectory = '{}'; $u.Save(); ",
-                    uninstall_lnk.to_string_lossy().replace('\'', "''"),
-                    target_exe_str.replace('\'', "''"),
-                    install_dir_str.replace('\'', "''"),
-                ));
-            }
-            // Register in Windows Installed Apps (HKCU Uninstall)
-            ps_shortcuts.push_str(&format!(
-                "$reg = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Parchment'; \
-                New-Item -Path $reg -Force | Out-Null; \
-                Set-ItemProperty -Path $reg -Name 'DisplayName' -Value 'Parchment'; \
-                Set-ItemProperty -Path $reg -Name 'DisplayVersion' -Value '{}'; \
-                Set-ItemProperty -Path $reg -Name 'Publisher' -Value 'Parchment'; \
-                Set-ItemProperty -Path $reg -Name 'DisplayIcon' -Value '{}'; \
-                Set-ItemProperty -Path $reg -Name 'InstallLocation' -Value '{}'; \
-                Set-ItemProperty -Path $reg -Name 'UninstallString' -Value '\"{}\" --uninstall'; \
-                Set-ItemProperty -Path $reg -Name 'NoModify' -Value 1 -Type DWord; \
-                Set-ItemProperty -Path $reg -Name 'NoRepair' -Value 1 -Type DWord;",
-                version_str,
-                target_exe_str.replace('\'', "''"),
-                install_dir_str.replace('\'', "''"),
-                target_exe_str.replace('\'', "''"),
-            ));
+                                let install_dir = PathBuf::from(&inst_dir_s);
+                                let boards_dir = PathBuf::from(&boards_dir_s);
+                                let _ = fs::create_dir_all(&install_dir);
+                                let target_exe = install_dir.join("Parchment.exe");
+                                if current_exe != target_exe {
+                                    let _ = fs::copy(&current_exe, &target_exe);
+                                }
+                                let _ = fs::create_dir_all(&boards_dir);
+                                if start_fresh {
+                                    let _ = archive_boards_for_fresh_start(&boards_dir);
+                                    if let Some(parent) = get_settings_path().parent() {
+                                        let _ = fs::remove_dir_all(parent);
+                                    }
+                                }
+                                if boards_dir != get_default_root_dir() {
+                                    let _ = write_custom_storage_root(&boards_dir.to_string_lossy());
+                                }
 
-            let encoded_post = encode_utf16_le_base64(&ps_shortcuts);
-            let _ = Command::new("powershell")
-                .args(["-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", &encoded_post])
-                .output();
+                                let exe_kb = fs::metadata(&target_exe).map(|m| (m.len() / 1024).max(1)).unwrap_or(10000);
+                                let target_exe_str = target_exe.to_string_lossy().to_string();
+                                let install_dir_str = install_dir.to_string_lossy().to_string();
+                                let desktop_lnk = get_user_home_dir().join("Desktop").join("Parchment.lnk");
+                                let start_menu_dir = PathBuf::from(&app_data)
+                                    .join("Microsoft").join("Windows").join("Start Menu").join("Programs").join("Parchment");
+                                if make_start_menu {
+                                    let _ = fs::create_dir_all(&start_menu_dir);
+                                }
+                                let start_lnk = start_menu_dir.join("Parchment.lnk");
+                                let uninstall_lnk = start_menu_dir.join("Uninstall Parchment.lnk");
 
-            if launch_after {
-                let _ = Command::new(&target_exe).spawn();
+                                let mut ps_post = String::from("$ws = New-Object -ComObject WScript.Shell; ");
+                                if make_desktop {
+                                    ps_post.push_str(&format!(
+                                        "$d = $ws.CreateShortcut('{}'); $d.TargetPath = '{}'; $d.IconLocation = '{},0'; $d.WorkingDirectory = '{}'; $d.Save(); ",
+                                        desktop_lnk.to_string_lossy().replace('\'', "''"),
+                                        target_exe_str.replace('\'', "''"),
+                                        target_exe_str.replace('\'', "''"),
+                                        install_dir_str.replace('\'', "''"),
+                                    ));
+                                }
+                                if make_start_menu {
+                                    ps_post.push_str(&format!(
+                                        "$s = $ws.CreateShortcut('{}'); $s.TargetPath = '{}'; $s.IconLocation = '{},0'; $s.WorkingDirectory = '{}'; $s.Save(); ",
+                                        start_lnk.to_string_lossy().replace('\'', "''"),
+                                        target_exe_str.replace('\'', "''"),
+                                        target_exe_str.replace('\'', "''"),
+                                        install_dir_str.replace('\'', "''"),
+                                    ));
+                                    ps_post.push_str(&format!(
+                                        "$u = $ws.CreateShortcut('{}'); $u.TargetPath = '{}'; $u.Arguments = '--uninstall'; $u.IconLocation = '{},0'; $u.WorkingDirectory = '{}'; $u.Save(); ",
+                                        uninstall_lnk.to_string_lossy().replace('\'', "''"),
+                                        target_exe_str.replace('\'', "''"),
+                                        target_exe_str.replace('\'', "''"),
+                                        install_dir_str.replace('\'', "''"),
+                                    ));
+                                }
+                                ps_post.push_str(&format!(
+                                    "$reg = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Parchment'; \
+                                    New-Item -Path $reg -Force | Out-Null; \
+                                    Set-ItemProperty -Path $reg -Name 'DisplayName' -Value 'Parchment'; \
+                                    Set-ItemProperty -Path $reg -Name 'DisplayVersion' -Value '{}'; \
+                                    Set-ItemProperty -Path $reg -Name 'Publisher' -Value 'Parchment'; \
+                                    Set-ItemProperty -Path $reg -Name 'DisplayIcon' -Value '{},0'; \
+                                    Set-ItemProperty -Path $reg -Name 'InstallLocation' -Value '{}'; \
+                                    Set-ItemProperty -Path $reg -Name 'InstallDate' -Value (Get-Date -Format 'yyyyMMdd'); \
+                                    Set-ItemProperty -Path $reg -Name 'EstimatedSize' -Value {} -Type DWord; \
+                                    Set-ItemProperty -Path $reg -Name 'URLInfoAbout' -Value 'https://parchment-c8k.pages.dev'; \
+                                    Set-ItemProperty -Path $reg -Name 'HelpLink' -Value 'https://parchment-c8k.pages.dev/docs/'; \
+                                    Set-ItemProperty -Path $reg -Name 'UninstallString' -Value '\"{}\" --uninstall'; \
+                                    Set-ItemProperty -Path $reg -Name 'QuietUninstallString' -Value '\"{}\" --uninstall --keep-boards'; \
+                                    Set-ItemProperty -Path $reg -Name 'NoModify' -Value 1 -Type DWord; \
+                                    Set-ItemProperty -Path $reg -Name 'NoRepair' -Value 1 -Type DWord;",
+                                    PARCHMENT_VERSION,
+                                    target_exe_str.replace('\'', "''"),
+                                    install_dir_str.replace('\'', "''"),
+                                    exe_kb,
+                                    target_exe_str.replace('\'', "''"),
+                                    target_exe_str.replace('\'', "''"),
+                                ));
+                                use std::os::windows::process::CommandExt;
+                                let _ = Command::new("powershell")
+                                    .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps_post])
+                                    .creation_flags(0x08000000)
+                                    .output();
+
+                                if launch_after {
+                                    let _ = Command::new(&target_exe).spawn();
+                                }
+                                let json = format!("{{\"ok\":true,\"launched\":{}}}", launch_after);
+                                let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", json.len(), json);
+                                let _ = stream.write_all(resp.as_bytes());
+                            } else if path == "/api/setup/close" {
+                                let resp = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+                                let _ = stream.write_all(resp.as_bytes());
+                                should_exit.store(true, Ordering::SeqCst);
+                            } else {
+                                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+                            }
+                        }
+                    }
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    sleep_ms(30);
+                }
+                Err(_) => break,
             }
-            return;
         }
     }
 }

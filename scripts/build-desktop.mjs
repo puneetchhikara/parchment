@@ -93,14 +93,45 @@ if (isWin) {
     PATH: [...extraPaths, process.env.PATH].join(';'),
   }
 
-  // Compile Windows PE icon resource if Parchment.ico exists
+  // Compile Windows PE icon + VERSIONINFO resource if Parchment.ico exists
   const icoPath = path.join(rootDir, 'Parchment.ico')
   const rcPath = path.join(rootDir, 'Parchment.rc')
   const resPath = path.join(rootDir, 'Parchment.res')
   let linkArg = ''
   if (fs.existsSync(icoPath)) {
     try {
-      fs.writeFileSync(rcPath, 'MAINICON ICON "Parchment.ico"\n')
+      const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8'))
+      const verParts = (pkg.version || '1.0.0').split('.').map((n) => parseInt(n, 10) || 0)
+      while (verParts.length < 4) verParts.push(0)
+      const verComma = verParts.slice(0, 4).join(',')
+      const verDot = verParts.slice(0, 4).join('.')
+      const rcContent = [
+        'MAINICON ICON "Parchment.ico"',
+        '1 VERSIONINFO',
+        `FILEVERSION ${verComma}`,
+        `PRODUCTVERSION ${verComma}`,
+        'BEGIN',
+        '  BLOCK "StringFileInfo"',
+        '  BEGIN',
+        '    BLOCK "040904B0"',
+        '    BEGIN',
+        '      VALUE "CompanyName", "Parchment\\0"',
+        '      VALUE "FileDescription", "Parchment — Local-First Spatial Canvas\\0"',
+        `      VALUE "FileVersion", "${verDot}\\0"`,
+        '      VALUE "InternalName", "Parchment\\0"',
+        '      VALUE "OriginalFilename", "Parchment.exe\\0"',
+        '      VALUE "ProductName", "Parchment\\0"',
+        `      VALUE "ProductVersion", "${verDot}\\0"`,
+        '    END',
+        '  END',
+        '  BLOCK "VarFileInfo"',
+        '  BEGIN',
+        '    VALUE "Translation", 0x409, 1200',
+        '  END',
+        'END',
+        '',
+      ].join('\n')
+      fs.writeFileSync(rcPath, rcContent)
       execSync('llvm-windres Parchment.rc -O coff -o Parchment.res', { cwd: rootDir, env })
       if (fs.existsSync(resPath)) {
         linkArg = '-C link-arg=Parchment.res '
