@@ -4,11 +4,16 @@
   "min_schema_version": 2,
   "breaking": false,
   "breaking_notice": "",
-  "release_url": "https://github.com/puneetchhikara/parchment/releases/tag/v1.0.0",
+  "release_url": "https://parchment-c8k.pages.dev/updates.html",
   "notes": [
     "In-app auto-updater with SHA-256 verification and automatic pre-update board backup",
     "Consistent Day and Night Post-it colors across all 27 Designer Templates",
     "Settings and Update Available controls accessible from the main menu and top bar"
   ],
-  "platforms": {}
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://parchment-c8k.pages.dev/assets/Parchment-windows-x64.exe",
+      "sha256": "a5537badb9a3593ad78d9fcbc5d2a2cdc109384eae25d596ba98ddb73c119040"
+    }
+  }
 }
