@@ -1,5 +1,6 @@
 import { type Editor, type TLShapeId, type TLShape, exportAs } from 'tldraw'
 import type { ParchmentBoardData } from '../types/parchment'
+import { inlineLocalAssetsForExport } from './assetStorage'
 
 const STORAGE_KEY = 'parchment_active_board_v1'
 const TITLE_STORAGE_KEY = 'parchment_active_title_v1'
@@ -21,6 +22,15 @@ export function sanitizeSnapshot(snapshot: any): any {
 
         // Filter out any corrupt or broken error shapes
         if (rec.typeName === 'shape' && (rec.type === 'error' || rec.type === 'unknown')) {
+          continue
+        }
+
+        // Strip legacy decorative rotated template stickers from existing saved boards
+        if (
+          rec.typeName === 'shape' &&
+          rec.type === 'note' &&
+          (rec.meta?.templateRole === 'sticker' || rec.meta?.sticker === true)
+        ) {
           continue
         }
 
@@ -483,6 +493,9 @@ export async function generateBoardThumbnail(editor: Editor): Promise<string | n
     const contentShapeIds = allShapeIds.filter((id) => {
       const s = editor.getShape(id)
       if (!s) return false
+      if ((s.meta as any)?.templateRole === 'sticker' || (s.meta as any)?.sticker === true) {
+        return false
+      }
       const w = (s.props as any)?.w || 0
       const h = (s.props as any)?.h || 0
       if (w > 5000 && h < 400) return false
@@ -707,7 +720,7 @@ export function loadBoardFromLocalStorage(): { title: string; snapshot: any } | 
     if (!raw) return null
     const data: ParchmentBoardData = JSON.parse(raw)
     return {
-      title: data.title || 'Untitled Board',
+      title: data.title || 'Untitled Parchment 1',
       snapshot: data.snapshot ? sanitizeSnapshot(data.snapshot) : null,
     }
   } catch (err) {
@@ -719,8 +732,9 @@ export function loadBoardFromLocalStorage(): { title: string; snapshot: any } | 
 /**
  * Downloads current board as a local `.parchment` file
  */
-export function exportBoardAsFile(editor: Editor, title: string) {
-  const snapshot = editor.getSnapshot()
+export async function exportBoardAsFile(editor: Editor, title: string) {
+  const rawSnapshot = editor.getSnapshot()
+  const snapshot = await inlineLocalAssetsForExport(rawSnapshot)
   const data: ParchmentBoardData = {
     version: '1.0.0',
     title,

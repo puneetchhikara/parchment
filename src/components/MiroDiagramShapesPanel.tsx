@@ -1,11 +1,16 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import type { Editor } from 'tldraw'
-import { createShapeId, GeoShapeGeoStyle } from 'tldraw'
-import { toRichText } from '@tldraw/tlschema'
 import {
-  X,
-  Workflow,
-} from 'lucide-react'
+  createShapeId,
+  GeoShapeGeoStyle,
+  ArrowShapeArrowheadEndStyle,
+  ArrowShapeArrowheadStartStyle,
+  ArrowShapeKindStyle,
+  DefaultColorStyle,
+  DefaultSizeStyle,
+} from 'tldraw'
+import { toRichText } from '@tldraw/tlschema'
+import { X, Sparkles, Maximize2, Minimize2 } from 'lucide-react'
 
 interface MiroDiagramShapesPanelProps {
   editor: Editor | null
@@ -18,15 +23,80 @@ export interface DiagramShapeItem {
   id: string
   name: string
   category: 'basic' | 'flowchart'
-  geoKey: string // TLDraw geo name or custom shape type
+  geoKey: string
   svgPath: React.ReactNode
   defaultW?: number
   defaultH?: number
   customLabel?: string
 }
 
+interface ConnectorPreset {
+  id: string
+  name: string
+  kind: 'elbow' | 'arc' | 'straight' | 'bi' | 'line'
+  svg: React.ReactNode
+}
+
+const CONNECTOR_PRESETS: ConnectorPreset[] = [
+  {
+    id: 'conn-elbow',
+    name: '90° Elbow',
+    kind: 'elbow',
+    svg: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="5" cy="6" r="2" fill="#D97706" fillOpacity="0.28" />
+        <path d="M7 6H12V18H19" />
+        <polyline points="16.5 15 19.5 18 16.5 21" />
+      </svg>
+    ),
+  },
+  {
+    id: 'conn-arc',
+    name: 'Curved Flow',
+    kind: 'arc',
+    svg: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 18C6 8 15 7 19 8" />
+        <polyline points="16.5 5 19.5 8 16 10.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'conn-straight',
+    name: 'Straight Arrow',
+    kind: 'straight',
+    svg: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="4" y1="18" x2="19" y2="5" />
+        <polyline points="13 5 19 5 19 11" />
+      </svg>
+    ),
+  },
+  {
+    id: 'conn-bi',
+    name: 'Two-Way',
+    kind: 'bi',
+    svg: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="4" y1="12" x2="20" y2="12" />
+        <polyline points="7.5 8.5 4 12 7.5 15.5" />
+        <polyline points="16.5 8.5 20 12 16.5 15.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'conn-line',
+    name: 'Plain Line',
+    kind: 'line',
+    svg: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+        <line x1="4" y1="18" x2="20" y2="6" />
+      </svg>
+    ),
+  },
+]
+
 const DIAGRAM_SHAPES: DiagramShapeItem[] = [
-  // --- Basic Shapes ---
   {
     id: 'basic-rectangle',
     name: 'Rectangle',
@@ -34,25 +104,25 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     geoKey: 'rectangle',
     defaultW: 160,
     defaultH: 100,
-    svgPath: <rect x="3" y="5" width="18" height="14" rx="1" fill="none" stroke="currentColor" strokeWidth="1.8" />,
-  },
-  {
-    id: 'basic-rounded-rectangle',
-    name: 'Rounded Rectangle',
-    category: 'basic',
-    geoKey: 'rectangle',
-    defaultW: 160,
-    defaultH: 100,
-    svgPath: <rect x="3" y="5" width="18" height="14" rx="4" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <rect x="3" y="5" width="18" height="14" rx="1.5" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-oval',
-    name: 'Oval / Circle',
+    name: 'Circle / Oval',
     category: 'basic',
     geoKey: 'ellipse',
     defaultW: 130,
     defaultH: 130,
-    svgPath: <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <circle cx="12" cy="12" r="8" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
+  },
+  {
+    id: 'basic-diamond',
+    name: 'Diamond',
+    category: 'basic',
+    geoKey: 'diamond',
+    defaultW: 140,
+    defaultH: 120,
+    svgPath: <polygon points="12,3 21,12 12,21 3,12" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-triangle',
@@ -61,25 +131,16 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     geoKey: 'triangle',
     defaultW: 140,
     defaultH: 120,
-    svgPath: <polygon points="12,4 21,19 3,19" fill="none" stroke="currentColor" strokeWidth="1.8" />,
-  },
-  {
-    id: 'basic-diamond',
-    name: 'Diamond / Rhombus',
-    category: 'basic',
-    geoKey: 'diamond',
-    defaultW: 140,
-    defaultH: 120,
-    svgPath: <polygon points="12,3 21,12 12,21 3,12" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="12,4 21,19 3,19" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-speech-bubble',
-    name: 'Speech Bubble',
+    name: 'Callout',
     category: 'basic',
     geoKey: 'cloud',
     defaultW: 160,
     defaultH: 110,
-    svgPath: <path d="M4 6h16a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-4 3v-3H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <path d="M4 6h16a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-4 3v-3H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-parallelogram',
@@ -88,7 +149,7 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     geoKey: 'rhombus',
     defaultW: 160,
     defaultH: 100,
-    svgPath: <polygon points="7,5 22,5 17,19 2,19" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="7,5 22,5 17,19 2,19" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-star',
@@ -97,34 +158,25 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     geoKey: 'star',
     defaultW: 130,
     defaultH: 130,
-    svgPath: <polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9" fill="rgba(217,119,6,0.14)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-arrow-right',
-    name: 'Right Arrow',
+    name: 'Right Block',
     category: 'basic',
     geoKey: 'arrow-right',
     defaultW: 170,
     defaultH: 80,
-    svgPath: <polygon points="4,9 14,9 14,5 22,12 14,19 14,15 4,15" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="4,9 14,9 14,5 22,12 14,19 14,15 4,15" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-arrow-left',
-    name: 'Left Arrow',
+    name: 'Left Block',
     category: 'basic',
     geoKey: 'arrow-left',
     defaultW: 170,
     defaultH: 80,
-    svgPath: <polygon points="20,9 10,9 10,5 2,12 10,19 10,15 20,15" fill="none" stroke="currentColor" strokeWidth="1.8" />,
-  },
-  {
-    id: 'basic-arrow-bidirectional',
-    name: 'Bidirectional Arrow',
-    category: 'basic',
-    geoKey: 'arrow-right',
-    defaultW: 180,
-    defaultH: 80,
-    svgPath: <polygon points="2,12 7,6 7,9 17,9 17,6 22,12 17,18 17,15 7,15 7,18" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="20,9 10,9 10,5 2,12 10,19 10,15 20,15" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-pentagon',
@@ -133,7 +185,7 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     geoKey: 'pentagon',
     defaultW: 130,
     defaultH: 120,
-    svgPath: <polygon points="12,3 21,9 18,20 6,20 3,9" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="12,3 21,9 18,20 6,20 3,9" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-hexagon',
@@ -142,7 +194,7 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     geoKey: 'hexagon',
     defaultW: 140,
     defaultH: 120,
-    svgPath: <polygon points="7,4 17,4 22,12 17,20 7,20 2,12" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="7,4 17,4 22,12 17,20 7,20 2,12" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-octagon',
@@ -151,7 +203,7 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     geoKey: 'octagon',
     defaultW: 130,
     defaultH: 130,
-    svgPath: <polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-trapezoid',
@@ -160,7 +212,7 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     geoKey: 'trapezoid',
     defaultW: 160,
     defaultH: 100,
-    svgPath: <polygon points="6,5 18,5 22,19 2,19" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="6,5 18,5 22,19 2,19" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-cloud',
@@ -169,28 +221,17 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     geoKey: 'cloud',
     defaultW: 160,
     defaultH: 110,
-    svgPath: <path d="M17.5 19H6.5a4.5 4.5 0 0 1-1.2-8.8A6 6 0 0 1 16.8 8a5 5 0 0 1 4.7 6.2A3.5 3.5 0 0 1 17.5 19z" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <path d="M17.5 19H6.5a4.5 4.5 0 0 1-1.2-8.8A6 6 0 0 1 16.8 8a5 5 0 0 1 4.7 6.2A3.5 3.5 0 0 1 17.5 19z" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'basic-cross',
-    name: 'Cross',
+    name: 'Cross Box',
     category: 'basic',
     geoKey: 'x-box',
     defaultW: 120,
     defaultH: 120,
-    svgPath: <polygon points="9,3 15,3 15,9 21,9 21,15 15,15 15,21 9,21 9,15 3,15 3,9 9,9" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="9,3 15,3 15,9 21,9 21,15 15,15 15,21 9,21 9,15 3,15 3,9 9,9" fill="rgba(217,119,6,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
-  {
-    id: 'basic-cylinder',
-    name: 'Cylinder / Database',
-    category: 'basic',
-    geoKey: 'oval',
-    defaultW: 130,
-    defaultH: 150,
-    svgPath: <g fill="none" stroke="currentColor" strokeWidth="1.8"><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6" /></g>,
-  },
-
-  // --- Flowchart Shapes ---
   {
     id: 'flow-process',
     name: 'Process',
@@ -199,7 +240,7 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     defaultW: 160,
     defaultH: 90,
     customLabel: 'Process',
-    svgPath: <rect x="3" y="6" width="18" height="12" rx="1" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <rect x="3" y="6" width="18" height="12" rx="1" fill="rgba(194,65,12,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'flow-decision',
@@ -209,45 +250,27 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     defaultW: 140,
     defaultH: 120,
     customLabel: 'Decision',
-    svgPath: <polygon points="12,3 21,12 12,21 3,12" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="12,3 21,12 12,21 3,12" fill="rgba(194,65,12,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'flow-terminator',
-    name: 'Terminator (Start / End)',
+    name: 'Start / End',
     category: 'flowchart',
     geoKey: 'oval',
     defaultW: 150,
     defaultH: 70,
     customLabel: 'Start / End',
-    svgPath: <rect x="3" y="6" width="18" height="12" rx="6" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <rect x="3" y="6" width="18" height="12" rx="6" fill="rgba(194,65,12,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'flow-data',
-    name: 'Data (Input / Output)',
+    name: 'Data I/O',
     category: 'flowchart',
     geoKey: 'rhombus',
     defaultW: 160,
     defaultH: 90,
     customLabel: 'Data',
-    svgPath: <polygon points="7,5 22,5 17,19 2,19" fill="none" stroke="currentColor" strokeWidth="1.8" />,
-  },
-  {
-    id: 'flow-predefined',
-    name: 'Predefined Process',
-    category: 'flowchart',
-    geoKey: 'rectangle',
-    defaultW: 160,
-    defaultH: 90,
-    svgPath: <g fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="6" width="18" height="12" /><line x1="7" y1="6" x2="7" y2="18" /><line x1="17" y1="6" x2="17" y2="18" /></g>,
-  },
-  {
-    id: 'flow-document',
-    name: 'Document',
-    category: 'flowchart',
-    geoKey: 'rectangle',
-    defaultW: 150,
-    defaultH: 100,
-    svgPath: <path d="M4 4h16v13c-4-2-8 2-12 0s-4 0-4 0V4z" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="7,5 22,5 17,19 2,19" fill="rgba(194,65,12,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
   {
     id: 'flow-database',
@@ -256,43 +279,21 @@ const DIAGRAM_SHAPES: DiagramShapeItem[] = [
     geoKey: 'oval',
     defaultW: 130,
     defaultH: 140,
-    svgPath: <g fill="none" stroke="currentColor" strokeWidth="1.8"><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6" /><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" /></g>,
+    svgPath: (
+      <g fill="rgba(194,65,12,0.1)" stroke="currentColor" strokeWidth="1.8">
+        <ellipse cx="12" cy="6" rx="8" ry="3" />
+        <path d="M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6" />
+      </g>
+    ),
   },
   {
     id: 'flow-preparation',
-    name: 'Preparation',
+    name: 'Prep Hex',
     category: 'flowchart',
     geoKey: 'hexagon',
     defaultW: 150,
     defaultH: 80,
-    svgPath: <polygon points="7,5 17,5 22,12 17,19 7,19 2,12" fill="none" stroke="currentColor" strokeWidth="1.8" />,
-  },
-  {
-    id: 'flow-merge',
-    name: 'Merge / Or',
-    category: 'flowchart',
-    geoKey: 'triangle',
-    defaultW: 110,
-    defaultH: 110,
-    svgPath: <polygon points="12,20 21,5 3,5" fill="none" stroke="currentColor" strokeWidth="1.8" />,
-  },
-  {
-    id: 'flow-display',
-    name: 'Display',
-    category: 'flowchart',
-    geoKey: 'rectangle',
-    defaultW: 150,
-    defaultH: 90,
-    svgPath: <path d="M6 5h13a4 4 0 0 1 0 14H6l-3-7 3-7z" fill="none" stroke="currentColor" strokeWidth="1.8" />,
-  },
-  {
-    id: 'flow-delay',
-    name: 'Delay',
-    category: 'flowchart',
-    geoKey: 'rectangle',
-    defaultW: 150,
-    defaultH: 90,
-    svgPath: <path d="M4 5h10a7 7 0 0 1 0 14H4V5z" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+    svgPath: <polygon points="7,5 17,5 22,12 17,19 7,19 2,12" fill="rgba(194,65,12,0.12)" stroke="currentColor" strokeWidth="1.8" />,
   },
 ]
 
@@ -302,24 +303,57 @@ export const MiroDiagramShapesPanel: React.FC<MiroDiagramShapesPanelProps> = ({
   onClose,
   onSelectShape,
 }) => {
-  const [activeCategory, setActiveCategory] = useState<'all' | 'basic' | 'flowchart'>('all')
+  const [activeCategory, setActiveCategory] = useState<'all' | 'connectors' | 'basic' | 'flowchart'>('all')
+  const [activeConnId, setActiveConnId] = useState<string>('conn-elbow')
+  const [isExpanded, setIsExpanded] = useState(false)
+  const trayRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (trayRef.current && !trayRef.current.contains(e.target as Node)) {
+        if ((e.target as HTMLElement)?.closest('.miro-toolbar-container')) return
+        onClose()
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [isOpen, onClose])
 
   const filteredShapes = useMemo(() => {
+    if (activeCategory === 'connectors') return []
     if (activeCategory === 'all') return DIAGRAM_SHAPES
     return DIAGRAM_SHAPES.filter((s) => s.category === activeCategory)
   }, [activeCategory])
 
-  const basicShapesList = useMemo(() => {
-    return filteredShapes.filter((s) => s.category === 'basic')
-  }, [filteredShapes])
-
-  const flowchartShapesList = useMemo(() => {
-    return filteredShapes.filter((s) => s.category === 'flowchart')
-  }, [filteredShapes])
-
   if (!isOpen) return null
 
-  // Activate shape tool for click-to-draw on canvas
+  const handleSelectConnectorPreset = (preset: ConnectorPreset) => {
+    if (!editor) return
+    setActiveConnId(preset.id)
+    if (preset.kind === 'line') {
+      editor.setStyleForNextShapes(ArrowShapeArrowheadEndStyle, 'none')
+      editor.setStyleForNextShapes(ArrowShapeArrowheadStartStyle, 'none')
+      editor.setStyleForNextShapes(DefaultColorStyle, 'grey')
+      editor.setStyleForNextShapes(DefaultSizeStyle, 's')
+      editor.setCurrentTool('line')
+      return
+    }
+    editor.setStyleForNextShapes(ArrowShapeKindStyle, preset.kind === 'elbow' ? 'elbow' : 'arc')
+    editor.setStyleForNextShapes(ArrowShapeArrowheadStartStyle, preset.kind === 'bi' ? 'arrow' : 'none')
+    editor.setStyleForNextShapes(ArrowShapeArrowheadEndStyle, 'arrow')
+    editor.setStyleForNextShapes(DefaultColorStyle, 'grey')
+    editor.setStyleForNextShapes(DefaultSizeStyle, 's')
+    editor.setCurrentTool('arrow')
+  }
+
   const handleShapeClick = (shape: DiagramShapeItem) => {
     if (!editor) return
     editor.setStyleForNextShapes(GeoShapeGeoStyle, shape.geoKey as any)
@@ -327,7 +361,6 @@ export const MiroDiagramShapesPanel: React.FC<MiroDiagramShapesPanelProps> = ({
     onSelectShape?.(shape.geoKey)
   }
 
-  // Double click quickly inserts shape into center of screen
   const handleShapeDoubleClick = (shape: DiagramShapeItem) => {
     if (!editor) return
     const center = editor.getViewportPageBounds().center
@@ -354,11 +387,9 @@ export const MiroDiagramShapesPanel: React.FC<MiroDiagramShapesPanelProps> = ({
     editor.select(id)
   }
 
-  // Generates a starter 3-node flowchart diagram connected with arrows
   const handleCreateStarterDiagram = () => {
     if (!editor) return
     const center = editor.getViewportPageBounds().center
-
     const startId = createShapeId()
     const processId = createShapeId()
     const decisionId = createShapeId()
@@ -369,7 +400,6 @@ export const MiroDiagramShapesPanel: React.FC<MiroDiagramShapesPanelProps> = ({
     const centerY = center.y - 45
 
     editor.createShapes([
-      // 1. Start node
       {
         id: startId as any,
         type: 'geo',
@@ -380,11 +410,10 @@ export const MiroDiagramShapesPanel: React.FC<MiroDiagramShapesPanelProps> = ({
           w: 130,
           h: 70,
           richText: toRichText('Start'),
-          color: 'light-blue',
-          fill: 'solid',
+          color: 'orange',
+          fill: 'semi',
         },
       },
-      // 2. Process node
       {
         id: processId as any,
         type: 'geo',
@@ -395,11 +424,10 @@ export const MiroDiagramShapesPanel: React.FC<MiroDiagramShapesPanelProps> = ({
           w: 150,
           h: 90,
           richText: toRichText('Step 1: Process'),
-          color: 'light-green',
-          fill: 'solid',
+          color: 'yellow',
+          fill: 'semi',
         },
       },
-      // 3. Decision node
       {
         id: decisionId as any,
         type: 'geo',
@@ -410,8 +438,8 @@ export const MiroDiagramShapesPanel: React.FC<MiroDiagramShapesPanelProps> = ({
           w: 140,
           h: 110,
           richText: toRichText('Valid?'),
-          color: 'orange',
-          fill: 'solid',
+          color: 'green',
+          fill: 'semi',
         },
       },
     ])
@@ -421,144 +449,119 @@ export const MiroDiagramShapesPanel: React.FC<MiroDiagramShapesPanelProps> = ({
   }
 
   return (
-    <div className="miro-diagram-panel">
-      {/* 1. Clean Header */}
-      <div className="diagram-panel-header">
-        <div className="diagram-panel-title-wrap">
-          <Workflow size={19} className="diagram-icon-accent" />
-          <span className="diagram-panel-title-text">Diagramming shapes</span>
+    <div
+      className={`studio-bottom-tray shapes-bottom-tray ${isExpanded ? 'is-expanded' : ''}`}
+      ref={trayRef}
+      role="dialog"
+      aria-label="Shapes and Connectors"
+    >
+      {/* Compact Header: Category Tabs | Starter Flow + Expand + Close */}
+      <div className="tray-header-row">
+        <div className="tray-segmented-pills" role="tablist" aria-label="Shape Categories">
+          {[
+            { id: 'all', label: 'All' },
+            { id: 'connectors', label: 'Connectors' },
+            { id: 'basic', label: 'Basic & Callouts' },
+            { id: 'flowchart', label: 'Flowchart' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`tray-pill-btn ${activeCategory === tab.id ? 'active' : ''}`}
+              onClick={() => setActiveCategory(tab.id as any)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
-        <button
-          className="diagram-panel-close-btn"
-          title="Close Diagramming Shapes"
-          onClick={onClose}
-        >
-          <X size={18} />
-        </button>
+
+        <div className="tray-header-right">
+          <button
+            type="button"
+            className="tray-action-chip"
+            onClick={handleCreateStarterDiagram}
+            title="Insert starter 3-step flowchart onto canvas"
+          >
+            <Sparkles size={13} />
+            <span>Starter Flow</span>
+          </button>
+          <button
+            type="button"
+            className={`tray-filter-btn tray-expand-btn ${isExpanded ? 'active' : ''}`}
+            onClick={() => setIsExpanded((v) => !v)}
+            title={isExpanded ? 'Collapse tray' : 'Expand tray to browse more'}
+          >
+            {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
+          <button type="button" className="tray-close-btn" onClick={onClose} title="Close (Esc)">
+            <X size={16} />
+          </button>
+        </div>
       </div>
 
-      {/* 2. Category Tabs Filter */}
-      <div className="diagram-category-tabs">
-        <button
-          className={`diagram-cat-tab ${activeCategory === 'all' ? 'active' : ''}`}
-          onClick={() => setActiveCategory('all')}
-        >
-          All
-        </button>
-        <button
-          className={`diagram-cat-tab ${activeCategory === 'basic' ? 'active' : ''}`}
-          onClick={() => setActiveCategory('basic')}
-        >
-          Basic Shapes
-        </button>
-        <button
-          className={`diagram-cat-tab ${activeCategory === 'flowchart' ? 'active' : ''}`}
-          onClick={() => setActiveCategory('flowchart')}
-        >
-          Flowchart
-        </button>
-      </div>
-
-      {/* 4. Shapes Content Area */}
-      <div className="diagram-shapes-content">
-        {/* Section: Basic Shapes */}
-        {basicShapesList.length > 0 && (
-          <div className="diagram-section">
-            <div className="diagram-section-header">
-              <span className="diagram-section-title">Basic Shapes</span>
-              <span className="diagram-section-count">{basicShapesList.length}</span>
-            </div>
-            <div className="diagram-shapes-grid">
-              {basicShapesList.map((shape) => (
-                <button
-                  key={shape.id}
-                  className="diagram-shape-cell"
-                  title={`${shape.name} (Click to select tool, Double-click to insert, or Drag onto board)`}
-                  draggable={true}
-                  onDragStart={(e) => {
-                    const data = JSON.stringify({
-                      type: 'geo',
-                      geo: shape.geoKey,
-                      w: shape.defaultW || 150,
-                      h: shape.defaultH || 100,
-                    })
-                    e.dataTransfer.setData('application/parchment-tool', data)
-                    e.dataTransfer.effectAllowed = 'copy'
-                  }}
-                  onClick={() => handleShapeClick(shape)}
-                  onDoubleClick={() => handleShapeDoubleClick(shape)}
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="diagram-shape-svg"
-                    width="24"
-                    height="24"
-                  >
-                    {shape.svgPath}
-                  </svg>
-                  <span className="diagram-shape-label">{shape.name}</span>
-                </button>
-              ))}
-            </div>
+      {/* Compact 2-Row Horizontal Tray Content */}
+      {(activeCategory === 'all' || activeCategory === 'connectors') && (
+        <div className="tray-connectors-strip">
+          <span className="tray-mini-label">CONNECTORS</span>
+          <div className="tray-connectors-list">
+            {CONNECTOR_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className={`tray-connector-chip ${activeConnId === preset.id ? 'active' : ''}`}
+                onClick={() => handleSelectConnectorPreset(preset)}
+                title={`Draw ${preset.name}`}
+              >
+                {preset.svg}
+                <span>{preset.name}</span>
+              </button>
+            ))}
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Section: Flowchart */}
-        {flowchartShapesList.length > 0 && (
-          <div className="diagram-section">
-            <div className="diagram-section-header">
-              <span className="diagram-section-title">Flowchart</span>
-              <span className="diagram-section-count">{flowchartShapesList.length}</span>
-            </div>
-            <div className="diagram-shapes-grid">
-              {flowchartShapesList.map((shape) => (
-                <button
-                  key={shape.id}
-                  className="diagram-shape-cell"
-                  title={`${shape.name} (Click to select tool, Double-click to insert, or Drag onto board)`}
-                  draggable={true}
-                  onDragStart={(e) => {
-                    const data = JSON.stringify({
-                      type: 'geo',
-                      geo: shape.geoKey,
-                      w: shape.defaultW || 150,
-                      h: shape.defaultH || 100,
-                      label: shape.customLabel || '',
-                    })
-                    e.dataTransfer.setData('application/parchment-tool', data)
-                    e.dataTransfer.effectAllowed = 'copy'
-                  }}
-                  onClick={() => handleShapeClick(shape)}
-                  onDoubleClick={() => handleShapeDoubleClick(shape)}
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="diagram-shape-svg"
-                    width="24"
-                    height="24"
-                  >
-                    {shape.svgPath}
-                  </svg>
-                  <span className="diagram-shape-label">{shape.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-      </div>
-
-      {/* 5. Footer Actions matching Miro Screenshot */}
-      <div className="diagram-panel-footer">
-        <button
-          className="btn-create-diagram"
-          onClick={handleCreateStarterDiagram}
-          title="Insert starter diagram flow onto board"
+      {filteredShapes.length > 0 && (
+        <div
+          className="tray-hscroll-strip"
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.currentTarget.scrollLeft += e.deltaY
+            }
+          }}
         >
-          <Workflow size={17} />
-          <span>Create diagram</span>
-        </button>
-      </div>
+          <div className="tray-shapes-hgrid">
+            {filteredShapes.map((shape) => (
+              <button
+                key={shape.id}
+                type="button"
+                className="tray-shape-tile"
+                title={`${shape.name} — Click to draw, double-click or drag onto canvas`}
+                draggable={true}
+                onDragStart={(e) => {
+                  const data = JSON.stringify({
+                    type: 'geo',
+                    geo: shape.geoKey,
+                    w: shape.defaultW || 150,
+                    h: shape.defaultH || 100,
+                    label: shape.customLabel || '',
+                  })
+                  e.dataTransfer.setData('application/parchment-tool', data)
+                  e.dataTransfer.effectAllowed = 'copy'
+                }}
+                onClick={() => handleShapeClick(shape)}
+                onDoubleClick={() => handleShapeDoubleClick(shape)}
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20">
+                  {shape.svgPath}
+                </svg>
+                <span>{shape.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
+
+export default MiroDiagramShapesPanel

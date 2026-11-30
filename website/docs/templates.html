@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>27 Designer Templates &amp; Miro Import — Parchment Docs</title>
+    <meta name="description" content="Complete catalog of Parchment's 27 Designer Templates across 6 design thinking stages, plus Miro .rtb import and Cmd+V paste." />
+    <link rel="icon" type="image/png" href="../assets/parchment_icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./docs.css" />
+  </head>
+  <body>
+    <header class="docs-topbar">
+      <div class="docs-topbar-inner">
+        <div class="docs-brand-group">
+          <button type="button" class="docs-menu-toggle" id="docsMenuToggle" aria-label="Toggle Navigation">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <a href="../index.html" class="docs-brand-link">
+            <img src="../assets/parchment_icon.png" width="28" height="28" alt="Parchment" />
+            <span class="docs-brand-name">Parchment</span>
+          </a>
+          <a href="./index.html" class="docs-pill-tag">Docs</a>
+        </div>
+        <div class="docs-search-wrap">
+          <div class="docs-search-box">
+            <svg class="docs-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="docsSearchInput" class="docs-search-input" placeholder="Search guides, MCP tools, shortcuts..." autocomplete="off" />
+            <span class="docs-search-kbd">⌘K</span>
+          </div>
+          <div id="docsSearchResults" class="docs-search-results"></div>
+        </div>
+        <div class="docs-topbar-actions">
+          <a href="../index.html" class="docs-nav-link">Home</a>
+          <a href="../pricing.html" class="docs-nav-link">Pricing</a>
+          <a href="../updates.html" class="docs-nav-link">Updates</a>
+          <a href="../download.html" class="docs-cta-btn">Try Free</a>
+        </div>
+      </div>
+    </header>
+
+    <div id="docsSidebarBackdrop" class="docs-sidebar-backdrop"></div>
+
+    <div class="docs-shell">
+      <aside id="docsSidebar" class="docs-sidebar" aria-label="Documentation Navigation">
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Start Here</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./index.html" class="docs-sidebar-link">Overview</a></li>
+            <li><a href="./getting-started.html" class="docs-sidebar-link">Getting Started &amp; Install</a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Canvas &amp; Studio UI</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./studio-tools.html" class="docs-sidebar-link">Studio Dock &amp; Cursors</a></li>
+            <li><a href="./creative-library.html" class="docs-sidebar-link">Creative Library &amp; Toolbox</a></li>
+            <li><a href="./templates.html" class="docs-sidebar-link active" aria-current="page">27 Templates &amp; Miro Import</a></li>
+            <li><a href="./focus-ambience.html" class="docs-sidebar-link">Focus Timer &amp; Ambience</a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">AI &amp; Agentic Workflows</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./mcp-server.html" class="docs-sidebar-link">Local MCP Server <span class="docs-link-badge">New</span></a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Data &amp; Reference</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./storage-backups.html" class="docs-sidebar-link">Storage, Backups &amp; Sync</a></li>
+            <li><a href="./shortcuts.html" class="docs-sidebar-link">Keyboard Shortcuts</a></li>
+          </ul>
+        </div>
+      </aside>
+
+      <main class="docs-main">
+        <article class="docs-article">
+          <div class="docs-breadcrumb">
+            <a href="./index.html">Docs</a>
+            <span>/</span>
+            <span>Canvas &amp; Studio UI</span>
+          </div>
+
+          <h1>27 Designer Templates &amp; Miro Import</h1>
+          <p class="docs-lead">
+            Drop structured product, UX research, strategy, and wireframing frameworks straight onto your canvas using the unified Templates bottom tray — or import existing boards directly from Miro.
+          </p>
+
+          <h2 id="how-to-insert">Inserting Templates on Canvas</h2>
+          <ul>
+            <li><strong>On an active board:</strong> Click the <strong>Templates for Designers</strong> button in the Studio Dock to open the compact bottom tray. Filter by stage (<code>All</code>, <code>Empathize</code>, <code>Define</code>, <code>Ideate</code>, <code>Prototype</code>, <code>Test</code>, <code>Share</code>), search by keyword, or expand the drawer, then click any card to spawn editable vector frames, zones, and starter Post-its.</li>
+            <li><strong>From the Dashboard:</strong> Pick a framework when creating a new board to initialize a complete canvas with a matching board title.</li>
+            <li><strong>Via MCP Agents:</strong> Agents can drop any framework below using <a href="./mcp-server.html"><code>insert_template</code></a> with its exact <code>template_id</code>.</li>
+          </ul>
+
+          <h2 id="catalog">Complete Catalog of 27 Templates</h2>
+          <div class="docs-table-wrap">
+            <table class="docs-table">
+              <thead>
+                <tr>
+                  <th>Stage</th>
+                  <th>Template Name</th>
+                  <th>MCP <code>template_id</code></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><span class="docs-badge">Empathize</span></td><td>User Persona Profile</td><td><code>user_persona</code></td></tr>
+                <tr><td><span class="docs-badge">Empathize</span></td><td>Empathy Map</td><td><code>empathy_map</code></td></tr>
+                <tr><td><span class="docs-badge">Empathize</span></td><td>Customer Journey Map</td><td><code>journey_map</code></td></tr>
+                <tr><td><span class="docs-badge">Empathize</span></td><td>Stakeholder Map</td><td><code>stakeholder_map</code></td></tr>
+                <tr><td><span class="docs-badge">Empathize</span></td><td>Interview Planner</td><td><code>interview_planner</code></td></tr>
+
+                <tr><td><span class="docs-badge amber">Define</span></td><td>Double Diamond Framework</td><td><code>double_diamond</code></td></tr>
+                <tr><td><span class="docs-badge amber">Define</span></td><td>Affinity Diagram</td><td><code>affinity_diagram</code></td></tr>
+                <tr><td><span class="docs-badge amber">Define</span></td><td>Five Whys Root Cause</td><td><code>five_whys</code></td></tr>
+                <tr><td><span class="docs-badge amber">Define</span></td><td>Fishbone (Ishikawa) Diagram</td><td><code>fishbone_diagram</code></td></tr>
+                <tr><td><span class="docs-badge amber">Define</span></td><td>SWOT Analysis Matrix</td><td><code>swot_analysis</code></td></tr>
+                <tr><td><span class="docs-badge amber">Define</span></td><td>Point of View (POV) Statement</td><td><code>pov_statement</code></td></tr>
+
+                <tr><td><span class="docs-badge green">Ideate</span></td><td>Crazy Eights Sprint</td><td><code>crazy_eights</code></td></tr>
+                <tr><td><span class="docs-badge green">Ideate</span></td><td>SCAMPER Creative Ideation</td><td><code>scamper</code></td></tr>
+                <tr><td><span class="docs-badge green">Ideate</span></td><td>Six Thinking Hats</td><td><code>six_thinking_hats</code></td></tr>
+                <tr><td><span class="docs-badge green">Ideate</span></td><td>Reverse Brainstorming</td><td><code>reverse_brainstorm</code></td></tr>
+                <tr><td><span class="docs-badge green">Ideate</span></td><td>Lotus Diagram Idea Expansion</td><td><code>lotus_diagram</code></td></tr>
+
+                <tr><td><span class="docs-badge">Prototype</span></td><td>Mobile Wireframe Flow</td><td><code>wireframe_flow</code></td></tr>
+                <tr><td><span class="docs-badge">Prototype</span></td><td>Value Proposition Canvas</td><td><code>value_prop_canvas</code></td></tr>
+                <tr><td><span class="docs-badge">Prototype</span></td><td>Mood Board &amp; Visual Direction</td><td><code>mood_board</code></td></tr>
+                <tr><td><span class="docs-badge">Prototype</span></td><td>5-Day Design Sprint Plan</td><td><code>design_sprint_planning</code></td></tr>
+
+                <tr><td><span class="docs-badge amber">Test</span></td><td>Feedback Capture Grid</td><td><code>feedback_capture_grid</code></td></tr>
+                <tr><td><span class="docs-badge amber">Test</span></td><td>PMI Chart (Plus, Minus, Interesting)</td><td><code>pmi_chart</code></td></tr>
+                <tr><td><span class="docs-badge amber">Test</span></td><td>2x2 Priority Matrix (Impact vs Effort)</td><td><code>priority_matrix</code></td></tr>
+                <tr><td><span class="docs-badge amber">Test</span></td><td>Decision Matrix (Scoring)</td><td><code>decision_matrix</code></td></tr>
+                <tr><td><span class="docs-badge amber">Test</span></td><td>Sprint Retrospective</td><td><code>retrospective</code></td></tr>
+
+                <tr><td><span class="docs-badge green">Share</span></td><td>Storyboard Narrative Sequence</td><td><code>storyboard</code></td></tr>
+                <tr><td><span class="docs-badge green">Share</span></td><td>Portfolio Case Study Reflection</td><td><code>portfolio_review</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="miro-import">Importing From Miro (.rtb &amp; Live Paste)</h2>
+          <ul>
+            <li><strong>Drag &amp; Drop Miro <code>.rtb</code> Archives:</strong> Drop a Miro board backup directly onto Parchment (or open the Importer modal) to translate frames, stickies, pastel color palettes, shapes, and connectors into native offline Parchment elements.</li>
+            <li><strong>Copy &amp; Paste from Miro:</strong> Select stickies or cards inside Miro in your browser, press <span class="docs-kbd">⌘C</span>, switch to Parchment, and press <span class="docs-kbd">⌘V</span> — layout, colors, and proportions are reconciled automatically.</li>
+          </ul>
+
+          <div class="docs-pager">
+            <a class="docs-pager-link" href="./creative-library.html">
+              <span class="docs-pager-dir">← Previous</span>
+              <span class="docs-pager-title">Creative Library &amp; Toolbox</span>
+            </a>
+            <a class="docs-pager-link next" href="./focus-ambience.html">
+              <span class="docs-pager-dir">Next →</span>
+              <span class="docs-pager-title">Focus Timer &amp; Ambience</span>
+            </a>
+          </div>
+        </article>
+      </main>
+
+      <aside class="docs-toc" aria-label="On This Page">
+        <div class="docs-toc-title">On This Page</div>
+        <ul id="docsTocList" class="docs-toc-list"></ul>
+      </aside>
+    </div>
+
+    <script src="./docs.js"></script>
+  </body>
+</html>

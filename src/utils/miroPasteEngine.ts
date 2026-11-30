@@ -153,35 +153,33 @@ export async function createParchmentBookmarkCard(
             type: 'bookmark',
             typeName: 'asset',
             props: {
-              title: meta.title,
-              description: meta.description,
-              image: meta.image,
-              favicon: meta.favicon,
+              title: String(meta.title || meta.domain || 'Web Link'),
+              description: String(meta.description || ''),
+              image: String(meta.image || ''),
+              favicon: String(meta.favicon || ''),
               src: safeUrl,
             },
             meta: {
-              domain: meta.domain,
+              domain: String(meta.domain || 'web'),
             },
           },
         ])
       }
 
-      // 2. Create shape
+      // 2. Create shape (omit undefined meta keys for strict tldraw JsonObject validation)
       editor.createShapes([
         {
           id: shapeId as any,
           type: 'bookmark',
           x: c.x - 170,
-          y: c.y - 175,
+          y: c.y - 150,
           props: {
             assetId: assetId as any,
             url: safeUrl,
             w: 340,
-            h: 360,
+            h: 300,
           },
-          meta: {
-            isVideo: meta.isVideo,
-          },
+          meta: meta.isVideo ? { isVideo: true } : {},
         },
       ])
 
@@ -666,6 +664,7 @@ export async function handleMiroUniversalPaste(
     if (linkEl && linkEl.href && isValidUrl(linkEl.href)) {
       e.preventDefault()
       e.stopPropagation()
+      e.stopImmediatePropagation()
       const title = linkEl.textContent?.trim() || undefined
       await createParchmentBookmarkCard(editor, linkEl.href, center, title)
       triggerParchmentToast('Pasted link card', '🔗')
@@ -680,6 +679,7 @@ export async function handleMiroUniversalPaste(
     if (normalizedUrl) {
       e.preventDefault()
       e.stopPropagation()
+      e.stopImmediatePropagation()
 
       // 5a. Miro Board Link in plain text (e.g. https://miro.com/app/board/uXjVJ9ng_VE=/)
       const isMiroBoard =
@@ -725,6 +725,7 @@ export async function handleMiroUniversalPaste(
     if (urlInText && urlInText[0] && isValidUrl(urlInText[0])) {
       e.preventDefault()
       e.stopPropagation()
+      e.stopImmediatePropagation()
       const extractedUrl = normalizeUrlCandidate(urlInText[0]) || urlInText[0]
       const titleCandidate = plainText.replace(urlInText[0], '').trim()
       await createParchmentBookmarkCard(editor, extractedUrl, center, titleCandidate || undefined)

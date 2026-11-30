@@ -13,6 +13,7 @@
 
 import { isMacPlatform } from './platform'
 import { fetchSpacesAndBoards } from './spacesManager'
+import { collectReferencedAssetFilenames } from './assetStorage'
 
 export type CloudSyncProvider = 'google-drive' | 'icloud'
 
@@ -555,18 +556,56 @@ export async function unpackSeedBoardsLocally(): Promise<boolean> {
 }
 
 // Google Drive API REST helpers
-async function getOrCreateGoogleDriveFolder(token: string, folderName = 'Parchment'): Promise<string | null> {
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let value = bytes
+  let unitIdx = 0
+  while (value >= 1024 && unitIdx < units.length - 1) {
+    value /= 1024
+    unitIdx += 1
+  }
+  const decimals = unitIdx === 0 ? 0 : value >= 10 ? 1 : 2
+  return `${parseFloat(value.toFixed(decimals))} ${units[unitIdx]}`
+}
+
+async function findGoogleDriveFolder(
+  token: string,
+  folderName = 'Parchment',
+  parentId?: string
+): Promise<{ id: string | null; unauthorized?: boolean }> {
   try {
-    const q = `name = '${folderName}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+    let q = `name = '${folderName}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+    if (parentId) {
+      q += ` and '${parentId}' in parents`
+    }
     const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id, name)`, {
       headers: { Authorization: `Bearer ${token}` }
     })
+    if (searchRes.status === 401) {
+      return { id: null, unauthorized: true }
+    }
     if (searchRes.ok) {
       const data = await searchRes.json()
       if (data.files && data.files.length > 0) {
-        return data.files[0].id
+        return { id: data.files[0].id }
       }
     }
+  } catch (err) {
+    console.warn('Could not find Google Drive folder:', err)
+  }
+  return { id: null }
+}
+
+async function getOrCreateGoogleDriveFolder(
+  token: string,
+  folderName = 'Parchment',
+  parentId?: string
+): Promise<string | null> {
+  try {
+    const found = await findGoogleDriveFolder(token, folderName, parentId)
+    if (found.id) return found.id
+    if (found.unauthorized) return null
     // Create folder if not found
     const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
       method: 'POST',
@@ -576,7 +615,8 @@ async function getOrCreateGoogleDriveFolder(token: string, folderName = 'Parchme
       },
       body: JSON.stringify({
         name: folderName,
-        mimeType: 'application/vnd.google-apps.folder'
+        mimeType: 'application/vnd.google-apps.folder',
+        ...(parentId ? { parents: [parentId] } : {}),
       })
     })
     if (createRes.ok) {
@@ -589,20 +629,32 @@ async function getOrCreateGoogleDriveFolder(token: string, folderName = 'Parchme
   return null
 }
 
-async function listGoogleDriveFiles(token: string, folderId: string): Promise<Array<{ id: string; name: string; modifiedTime: string }>> {
+async function listGoogleDriveFiles(
+  token: string,
+  folderId: string
+): Promise<Array<{ id: string; name: string; mimeType?: string; modifiedTime: string; size?: string }>> {
+  const results: Array<{ id: string; name: string; mimeType?: string; modifiedTime: string; size?: string }> = []
   try {
     const q = `'${folderId}' in parents and trashed = false`
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&pageSize=500&fields=files(id, name, modifiedTime)`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-    if (res.ok) {
+    let pageToken: string | undefined = undefined
+    for (let page = 0; page < 5; page++) {
+      const pageParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&pageSize=1000&fields=nextPageToken,files(id, name, mimeType, modifiedTime, size)${pageParam}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+      if (!res.ok) break
       const data = await res.json()
-      return data.files || []
+      if (Array.isArray(data.files)) {
+        results.push(...data.files)
+      }
+      if (!data.nextPageToken) break
+      pageToken = data.nextPageToken
     }
   } catch (err) {
     console.warn('Could not list Google Drive files:', err)
   }
-  return []
+  return results
 }
 
 async function uploadFileToGoogleDrive(token: string, folderId: string, name: string, content: string, existingId?: string): Promise<string | null> {
@@ -639,6 +691,51 @@ async function uploadFileToGoogleDrive(token: string, folderId: string, name: st
     }
   } catch (err) {
     console.warn(`Failed to upload ${name} to Google Drive:`, err)
+  }
+  return null
+}
+
+async function uploadBinaryToGoogleDrive(
+  token: string,
+  folderId: string,
+  name: string,
+  bytes: ArrayBuffer,
+  mimeType: string,
+  existingId?: string
+): Promise<string | null> {
+  try {
+    const boundary = '-------314159265358979323846'
+    const metadata = {
+      name,
+      parents: existingId ? undefined : [folderId],
+    }
+    const preamble =
+      `--${boundary}\r\n` +
+      `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+      `${JSON.stringify(metadata)}\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Type: ${mimeType || 'application/octet-stream'}\r\n\r\n`
+    const epilogue = `\r\n--${boundary}--`
+    const bodyBlob = new Blob([preamble, bytes, epilogue])
+
+    const url = existingId
+      ? `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=multipart`
+      : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`
+
+    const res = await fetch(url, {
+      method: existingId ? 'PATCH' : 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`,
+      },
+      body: bodyBlob,
+    })
+    if (res.ok) {
+      const data = await res.json()
+      return data.id
+    }
+  } catch (err) {
+    console.warn(`Failed to upload binary asset ${name} to Google Drive:`, err)
   }
   return null
 }
@@ -687,45 +784,196 @@ export async function executeDriveSync(options?: {
       const folderId = await getOrCreateGoogleDriveFolder(settings.accessToken!, settings.targetFolderName || 'Parchment')
       if (folderId) {
         saveDriveSyncSettings({ targetFolderId: folderId })
-        const driveFiles = await listGoogleDriveFiles(settings.accessToken!, folderId)
+        const [driveFiles, assetsFolderId] = await Promise.all([
+          listGoogleDriveFiles(settings.accessToken!, folderId),
+          getOrCreateGoogleDriveFolder(settings.accessToken!, '.assets', folderId),
+        ])
+        const driveAssetFiles = assetsFolderId
+          ? await listGoogleDriveFiles(settings.accessToken!, assetsFolderId)
+          : []
 
-        // 1. Inbound Pull from Google Drive
+        // Discover locally cached content-addressed .assets/
+        const localAssetNames = new Set<string>()
+        try {
+          const localAssetsRes = await fetch('/api/assets')
+          if (localAssetsRes.ok) {
+            const localAssetsJson = await localAssetsRes.json()
+            for (const a of localAssetsJson?.assets || []) {
+              if (a?.filename) localAssetNames.add(a.filename)
+            }
+          }
+        } catch {}
+
+        const localByKey = new Map<string, (typeof boards)[number]>()
+        const localByTitle = new Map<string, (typeof boards)[number]>()
+        for (const lb of boards) {
+          localByKey.set(`${lb.space}::${lb.title}`, lb)
+          if (!localByTitle.has(lb.title)) localByTitle.set(lb.title, lb)
+        }
+        const justPulledKeys = new Set<string>()
+
+        const parseRemoteBoardName = (rawName: string): { space?: string; title: string } => {
+          const stem = rawName.replace(/\.parchment$/i, '')
+          const sepIdx = stem.indexOf('___')
+          if (sepIdx > 0) {
+            return { space: stem.slice(0, sepIdx), title: stem.slice(sepIdx + 3) }
+          }
+          return { title: stem }
+        }
+
+        // 1. Inbound Pull from Google Drive (pull .assets/ first so boards render immediately)
         if (direction === 'both' || direction === 'pull') {
-          for (const df of driveFiles) {
-            if (df.name.endsWith('.parchment')) {
-              options?.onProgress?.(`Downloading ${df.name}...`)
+          for (const af of driveAssetFiles) {
+            if (af.mimeType === 'application/vnd.google-apps.folder') continue
+            if (!localAssetNames.has(af.name)) {
+              options?.onProgress?.(`Downloading asset ${af.name.slice(0, 12)}...`)
               try {
-                const dlRes = await fetch(`https://www.googleapis.com/drive/v3/files/${df.id}?alt=media`, {
-                  headers: { Authorization: `Bearer ${settings.accessToken}` }
+                const assetDl = await fetch(`https://www.googleapis.com/drive/v3/files/${af.id}?alt=media`, {
+                  headers: { Authorization: `Bearer ${settings.accessToken}` },
                 })
-                if (dlRes.ok) {
-                  const contentText = await dlRes.text()
-                  await fetch('/api/boards/save', {
+                if (assetDl.ok) {
+                  const buf = await assetDl.arrayBuffer()
+                  const putRes = await fetch(`/api/assets/put?name=${encodeURIComponent(af.name)}`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: contentText,
+                    body: buf,
                   })
-                  pulled++
+                  if (putRes.ok) {
+                    localAssetNames.add(af.name)
+                  }
                 }
               } catch (e) {
-                console.warn(`Error pulling ${df.name}:`, e)
+                console.warn(`Error pulling asset ${af.name}:`, e)
               }
+            }
+          }
+
+          for (const df of driveFiles) {
+            if (df.mimeType === 'application/vnd.google-apps.folder') continue
+            if (!df.name.endsWith('.parchment')) continue
+            const remoteMs = Date.parse(df.modifiedTime || '') || 0
+            const parsedName = parseRemoteBoardName(df.name)
+            const quickLocal = parsedName.space
+              ? localByKey.get(`${parsedName.space}::${parsedName.title}`)
+              : localByTitle.get(parsedName.title)
+            if (quickLocal) {
+              const localMs = Date.parse(quickLocal.updatedAt || '') || 0
+              if (localMs > 0 && remoteMs > 0 && localMs >= remoteMs - 2000) {
+                continue
+              }
+            }
+
+            options?.onProgress?.(`Downloading ${df.name}...`)
+            try {
+              const dlRes = await fetch(`https://www.googleapis.com/drive/v3/files/${df.id}?alt=media`, {
+                headers: { Authorization: `Bearer ${settings.accessToken}` },
+              })
+              if (dlRes.ok) {
+                const contentText = await dlRes.text()
+                let parsedRemote: any = null
+                try {
+                  parsedRemote = JSON.parse(contentText)
+                } catch {}
+                const targetSpace = String(parsedRemote?.space || parsedName.space || 'Personal').trim() || 'Personal'
+                const targetTitle = String(parsedRemote?.title || parsedName.title).trim() || parsedName.title
+                const exactLocal = localByKey.get(`${targetSpace}::${targetTitle}`)
+                if (exactLocal) {
+                  const exactLocalMs = Date.parse(exactLocal.updatedAt || '') || 0
+                  const bodyMs = Date.parse(parsedRemote?.updatedAt || '') || remoteMs
+                  if (exactLocalMs > 0 && bodyMs > 0 && exactLocalMs >= bodyMs - 2000) {
+                    continue
+                  }
+                  await createPreSyncBackup(targetSpace, targetTitle)
+                }
+
+                const saveRes = await fetch('/api/boards/save', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'X-Parchment-Force': '1',
+                  },
+                  body: contentText,
+                })
+                if (saveRes.ok) {
+                  justPulledKeys.add(`${targetSpace}::${targetTitle}`)
+                  pulled++
+                }
+              }
+            } catch (e) {
+              console.warn(`Error pulling ${df.name}:`, e)
             }
           }
         }
 
-        // 2. Outbound Push to Google Drive
+        // 2. Outbound Push to Google Drive (sync referenced .assets/ then newer .parchment files)
         if (direction === 'both' || direction === 'push') {
+          const driveAssetNames = new Set(driveAssetFiles.map((f) => f.name))
+
           for (const b of boards) {
-            const fileName = `${b.title}.parchment`
-            const existingDf = driveFiles.find(f => f.name === fileName)
-            options?.onProgress?.(`Uploading ${b.title}...`)
+            if (justPulledKeys.has(`${b.space}::${b.title}`)) {
+              continue
+            }
+            const canonicalName = `${b.space}___${b.title}.parchment`
+            const legacyName = `${b.title}.parchment`
+            const existingDf = driveFiles.find((f) => f.name === canonicalName || f.name === legacyName)
+            const uploadName = existingDf?.name || canonicalName
+
+            options?.onProgress?.(`Checking ${b.space}/${b.title}...`)
             try {
-              const bRes = await fetch(`/api/boards/load?space=${encodeURIComponent(b.space)}&title=${encodeURIComponent(b.title)}`)
+              const bRes = await fetch(
+                `/api/board?space=${encodeURIComponent(b.space)}&title=${encodeURIComponent(b.title)}`
+              )
               if (bRes.ok) {
                 const bContent = await bRes.text()
-                await uploadFileToGoogleDrive(settings.accessToken!, folderId, fileName, bContent, existingDf?.id)
-                pushed++
+                let assetUploaded = false
+
+                if (assetsFolderId) {
+                  try {
+                    const parsedBoard = JSON.parse(bContent)
+                    const referencedAssets = collectReferencedAssetFilenames(parsedBoard)
+                    for (const assetName of referencedAssets) {
+                      if (!driveAssetNames.has(assetName)) {
+                        options?.onProgress?.(`Syncing media ${assetName.slice(0, 12)}...`)
+                        const localRes = await fetch(`/api/assets/${encodeURIComponent(assetName)}`)
+                        if (localRes.ok) {
+                          const buf = await localRes.arrayBuffer()
+                          const mime = localRes.headers.get('Content-Type') || 'application/octet-stream'
+                          const uploadedId = await uploadBinaryToGoogleDrive(
+                            settings.accessToken!,
+                            assetsFolderId,
+                            assetName,
+                            buf,
+                            mime
+                          )
+                          if (uploadedId) {
+                            driveAssetNames.add(assetName)
+                            assetUploaded = true
+                          }
+                        }
+                      }
+                    }
+                  } catch {}
+                }
+
+                const localMs = Date.parse(b.updatedAt || '') || 0
+                const remoteMs = existingDf ? Date.parse(existingDf.modifiedTime || '') || 0 : 0
+                const shouldUploadBoard =
+                  !existingDf || remoteMs === 0 || (localMs > 0 && localMs > remoteMs + 2000)
+
+                if (shouldUploadBoard) {
+                  options?.onProgress?.(`Uploading ${b.title}...`)
+                  const uploadedBoardId = await uploadFileToGoogleDrive(
+                    settings.accessToken!,
+                    folderId,
+                    uploadName,
+                    bContent,
+                    existingDf?.id
+                  )
+                  if (uploadedBoardId || assetUploaded) {
+                    pushed++
+                  }
+                } else if (assetUploaded) {
+                  pushed++
+                }
               }
             } catch (e) {
               console.warn(`Error pushing ${b.title}:`, e)
@@ -809,5 +1057,245 @@ export async function executeDriveSync(options?: {
       })
     } catch {}
     return { success: false, pulled, pushed, error: errorMsg }
+  }
+}
+
+export interface DriveStorageFileEntry {
+  id: string
+  name: string
+  bytes: number
+  modifiedTime: string
+  kind: 'board' | 'asset' | 'other'
+}
+
+export interface DriveStorageUsage {
+  connected: boolean
+  authExpired?: boolean
+  folderFound: boolean
+  folderName: string
+  folderId: string | null
+  totalDriveBytes: number
+  boardsBytes: number
+  boardsCount: number
+  assetsBytes: number
+  assetsCount: number
+  quotaLimitBytes: number | null
+  quotaUsedBytes: number | null
+  quotaUsedInDriveBytes: number | null
+  files: DriveStorageFileEntry[]
+  checkedAt: string
+  error?: string
+}
+
+/**
+ * Read-only inspection of how much space Parchment boards and .assets/ occupy on Google Drive,
+ * plus the user's overall Google Drive quota (via `/drive/v3/about`). Never creates folders.
+ */
+export async function fetchGoogleDriveStorageUsage(): Promise<DriveStorageUsage> {
+  const settings = getDriveSyncSettings()
+  const folderName = settings.targetFolderName || 'Parchment'
+  const checkedAt = new Date().toISOString()
+  const isConnectedAccount = Boolean(settings.userEmail || settings.accessToken)
+  const isRealToken = Boolean(settings.accessToken && !settings.accessToken.startsWith('token_'))
+
+  if (!settings.accessToken || !isRealToken) {
+    return {
+      connected: false,
+      folderFound: false,
+      folderName,
+      folderId: null,
+      totalDriveBytes: 0,
+      boardsBytes: 0,
+      boardsCount: 0,
+      assetsBytes: 0,
+      assetsCount: 0,
+      quotaLimitBytes: null,
+      quotaUsedBytes: null,
+      quotaUsedInDriveBytes: null,
+      files: [],
+      checkedAt,
+      error: isConnectedAccount && !isRealToken
+        ? 'Reconnect with Google OAuth to inspect live Drive storage.'
+        : undefined,
+    }
+  }
+
+  const token = settings.accessToken
+  let quotaLimitBytes: number | null = null
+  let quotaUsedBytes: number | null = null
+  let quotaUsedInDriveBytes: number | null = null
+
+  try {
+    const aboutRes = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (aboutRes.status === 401) {
+      return {
+        connected: true,
+        authExpired: true,
+        folderFound: false,
+        folderName,
+        folderId: null,
+        totalDriveBytes: 0,
+        boardsBytes: 0,
+        boardsCount: 0,
+        assetsBytes: 0,
+        assetsCount: 0,
+        quotaLimitBytes: null,
+        quotaUsedBytes: null,
+        quotaUsedInDriveBytes: null,
+        files: [],
+        checkedAt,
+        error: 'Google Drive session expired (401). Please reconnect Google Drive.',
+      }
+    }
+    if (aboutRes.ok) {
+      const aboutData = await aboutRes.json()
+      const q = aboutData?.storageQuota
+      if (q) {
+        const limitNum = Number(q.limit)
+        const usageNum = Number(q.usage)
+        const inDriveNum = Number(q.usageInDrive)
+        if (Number.isFinite(limitNum) && limitNum > 0) quotaLimitBytes = limitNum
+        if (Number.isFinite(usageNum) && usageNum >= 0) quotaUsedBytes = usageNum
+        if (Number.isFinite(inDriveNum) && inDriveNum >= 0) quotaUsedInDriveBytes = inDriveNum
+      }
+    }
+
+    const rootFolder = await findGoogleDriveFolder(token, folderName)
+    if (rootFolder.unauthorized) {
+      return {
+        connected: true,
+        authExpired: true,
+        folderFound: false,
+        folderName,
+        folderId: null,
+        totalDriveBytes: 0,
+        boardsBytes: 0,
+        boardsCount: 0,
+        assetsBytes: 0,
+        assetsCount: 0,
+        quotaLimitBytes,
+        quotaUsedBytes,
+        quotaUsedInDriveBytes,
+        files: [],
+        checkedAt,
+        error: 'Google Drive session expired (401). Please reconnect Google Drive.',
+      }
+    }
+
+    if (!rootFolder.id) {
+      return {
+        connected: true,
+        folderFound: false,
+        folderName,
+        folderId: null,
+        totalDriveBytes: 0,
+        boardsBytes: 0,
+        boardsCount: 0,
+        assetsBytes: 0,
+        assetsCount: 0,
+        quotaLimitBytes,
+        quotaUsedBytes,
+        quotaUsedInDriveBytes,
+        files: [],
+        checkedAt,
+      }
+    }
+
+    const folderId = rootFolder.id
+    const [rootFiles, assetsFolder] = await Promise.all([
+      listGoogleDriveFiles(token, folderId),
+      findGoogleDriveFolder(token, '.assets', folderId),
+    ])
+    const assetFiles = assetsFolder.id
+      ? await listGoogleDriveFiles(token, assetsFolder.id)
+      : []
+
+    let boardsBytes = 0
+    let boardsCount = 0
+    let otherBytes = 0
+    let assetsBytes = 0
+    let assetsCount = 0
+    const files: DriveStorageFileEntry[] = []
+
+    for (const f of rootFiles) {
+      if (f.mimeType === 'application/vnd.google-apps.folder') continue
+      const bytes = Math.max(0, Number(f.size) || 0)
+      const isManifest = f.name === 'parchment_sync_manifest.json'
+      const isBoard = !isManifest && (f.name.endsWith('.parchment') || f.name.endsWith('.json'))
+      if (isBoard) {
+        boardsCount += 1
+        boardsBytes += bytes
+        files.push({
+          id: f.id,
+          name: f.name,
+          bytes,
+          modifiedTime: f.modifiedTime || '',
+          kind: 'board',
+        })
+      } else {
+        otherBytes += bytes
+        files.push({
+          id: f.id,
+          name: f.name,
+          bytes,
+          modifiedTime: f.modifiedTime || '',
+          kind: 'other',
+        })
+      }
+    }
+
+    for (const af of assetFiles) {
+      if (af.mimeType === 'application/vnd.google-apps.folder') continue
+      const bytes = Math.max(0, Number(af.size) || 0)
+      assetsCount += 1
+      assetsBytes += bytes
+      files.push({
+        id: af.id,
+        name: `.assets/${af.name}`,
+        bytes,
+        modifiedTime: af.modifiedTime || '',
+        kind: 'asset',
+      })
+    }
+
+    files.sort((a, b) => b.bytes - a.bytes || a.name.localeCompare(b.name))
+    const totalDriveBytes = boardsBytes + assetsBytes + otherBytes
+
+    return {
+      connected: true,
+      folderFound: true,
+      folderName,
+      folderId,
+      totalDriveBytes,
+      boardsBytes,
+      boardsCount,
+      assetsBytes,
+      assetsCount,
+      quotaLimitBytes,
+      quotaUsedBytes,
+      quotaUsedInDriveBytes,
+      files,
+      checkedAt,
+    }
+  } catch (err: any) {
+    return {
+      connected: true,
+      folderFound: false,
+      folderName,
+      folderId: null,
+      totalDriveBytes: 0,
+      boardsBytes: 0,
+      boardsCount: 0,
+      assetsBytes: 0,
+      assetsCount: 0,
+      quotaLimitBytes,
+      quotaUsedBytes,
+      quotaUsedInDriveBytes,
+      files: [],
+      checkedAt,
+      error: err?.message || 'Failed to inspect Google Drive usage',
+    }
   }
 }

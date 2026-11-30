@@ -30,10 +30,14 @@ import {
   Table as TableIcon,
   Plus,
   Minus,
+  Palette,
+  Sparkles,
 } from 'lucide-react'
 import { exportAs } from 'tldraw'
 import { toRichText } from '@tldraw/tlschema'
 import { smartCopySelection, triggerParchmentToast } from '../utils/parchmentClipboard'
+import { ICON_COLORS } from '../utils/iconLibrary'
+import { urlToOfflineDataUrl } from '../utils/offlineAssetManager'
 import {
   MIRO_FONTS,
   MIRO_COLOR_GRID,
@@ -45,7 +49,6 @@ import {
 
 interface MiroContextToolbarProps {
   editor: Editor | null
-  onOpenCopilot?: () => void
 }
 
 export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
@@ -79,6 +82,7 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
   // Link edit prompt state
   const [isEditingLink, setIsEditingLink] = useState(false)
   const [linkInputVal, setLinkInputVal] = useState('')
+  const [svgColorMenuOpen, setSvgColorMenuOpen] = useState(false)
 
   const toolbarRef = useRef<HTMLDivElement>(null)
 
@@ -100,6 +104,7 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
     setArrowStrokeMenuOpen(false)
     setTableThemeMenuOpen(false)
     setTableMoreMenuOpen(false)
+    setSvgColorMenuOpen(false)
   }
 
   // Update position based on selection with viewport collision clamping and flipping
@@ -107,10 +112,25 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
     if (!editor) return
 
     const updatePosition = () => {
+      const toolId = editor.getCurrentToolId()
+      const isDrawingOrPointerBusy =
+        toolId === 'draw' ||
+        toolId === 'highlight' ||
+        toolId === 'eraser' ||
+        toolId === 'laser' ||
+        editor.inputs.isDragging ||
+        editor.inputs.isPointing
+
+      if (isDrawingOrPointerBusy) {
+        setToolbarPos(null)
+        closeAllMenus()
+        return
+      }
+
       const selected = editor.getSelectedShapes()
       setSelectedShapes(selected)
 
-      if (selected.length === 0) {
+      if (selected.length === 0 || (selected.length === 1 && selected[0].type === 'draw')) {
         setToolbarPos(null)
         closeAllMenus()
         return
@@ -1155,6 +1175,209 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
       }
     }
 
+    const isEmojiImage =
+      Boolean((primaryShape.meta as any)?.isEmoji) ||
+      (primaryShape.meta as any)?.gifSource === 'noto-emoji' ||
+      String(imageName).startsWith('Emoji ') ||
+      String(assetProps.src || '').includes('notoemoji')
+
+    const isSvgAsset =
+      !isEmojiImage &&
+      (assetProps.mimeType === 'image/svg+xml' ||
+        String(assetProps.src || '').startsWith('data:image/svg+xml'))
+
+    const isEmojiMotionActive =
+      isEmojiImage &&
+      (Boolean(assetProps.isAnimated) ||
+        Boolean((primaryShape.meta as any)?.kineticMotion) ||
+        Boolean((primaryShape.meta as any)?.isPlaying && (primaryShape.meta as any)?.gifSource === 'noto-emoji'))
+
+    const handleToggleEmojiMotion = async () => {
+      const meta = (primaryShape.meta || {}) as Record<string, any>
+      const rawChar =
+        meta.emojiChar ||
+        (String(imageName).startsWith('Emoji ') ? String(imageName).replace(/^Emoji\s+/, '').trim() : '')
+
+      if (isEmojiMotionActive) {
+        // Turn motion OFF -> restore crisp static vector emoji if we have emojiChar
+        if (rawChar && asset) {
+          const emojiSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><text x="50" y="74" font-size="70" text-anchor="middle" font-family="'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif">${rawChar}</text></svg>`
+          const staticSrc = `data:image/svg+xml;utf8,${encodeURIComponent(emojiSvg)}`
+          editor.updateAssets([
+            {
+              id: asset.id,
+              type: 'image',
+              props: {
+                ...asset.props,
+                src: staticSrc,
+                mimeType: 'image/svg+xml',
+                isAnimated: false,
+              },
+            },
+          ])
+        }
+        editor.updateShape({
+          id: primaryShape.id,
+          type: 'image',
+          meta: {
+            ...meta,
+            isEmoji: true,
+            emojiChar: rawChar || meta.emojiChar,
+            isGif: false,
+            isPlaying: false,
+            kineticMotion: false,
+          },
+        })
+        return
+      }
+
+      // Turn motion ON -> try Google Noto Animated Emoji CDN first; fall back to kinetic float
+      if (rawChar && asset) {
+        const fullCp = Array.from(String(rawChar))
+          .map((ch) => ch.codePointAt(0)?.toString(16).toLowerCase())
+          .filter(Boolean)
+          .join('_')
+        const noFe0fCp = fullCp.replace(/_?fe0f/g, '')
+        const candidates = Array.from(new Set([fullCp, noFe0fCp].filter(Boolean)))
+
+        for (const cp of candidates) {
+          const gifUrl = `https://fonts.gstatic.com/s/e/notoemoji/latest/${cp}/512.gif`
+          try {
+            const res = await fetch(gifUrl, { method: 'HEAD', mode: 'cors' })
+            if (res.ok) {
+              editor.updateAssets([
+                {
+                  id: asset.id,
+                  type: 'image',
+                  props: {
+                    ...asset.props,
+                    src: gifUrl,
+                    mimeType: 'image/gif',
+                    isAnimated: true,
+                  },
+                },
+              ])
+              editor.updateShape({
+                id: primaryShape.id,
+                type: 'image',
+                meta: {
+                  ...meta,
+                  isEmoji: true,
+                  emojiChar: rawChar,
+                  isGif: true,
+                  isPlaying: true,
+                  gifSource: 'noto-emoji',
+                  originalSrc: gifUrl,
+                  stillSrc: gifUrl,
+                  kineticMotion: false,
+                },
+              })
+              urlToOfflineDataUrl(gifUrl).then((dataUrl) => {
+                if (dataUrl && dataUrl.startsWith('data:image/gif')) {
+                  editor.updateAssets([
+                    {
+                      id: asset.id,
+                      type: 'image',
+                      props: { ...editor.getAsset(asset.id)?.props, src: dataUrl },
+                    },
+                  ])
+                }
+              })
+              return
+            }
+          } catch {
+            // Try next candidate or kinetic fallback
+          }
+        }
+      }
+
+      // Fallback kinetic motion for any emoji without a Noto GIF
+      editor.updateShape({
+        id: primaryShape.id,
+        type: 'image',
+        meta: {
+          ...meta,
+          isEmoji: true,
+          emojiChar: rawChar || meta.emojiChar,
+          kineticMotion: true,
+        },
+      })
+    }
+
+    const isDarkTheme =
+      typeof document !== 'undefined' &&
+      (document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.body.classList.contains('dark-theme'))
+
+    const resolveSvgColor = (c: string) =>
+      c === 'default' ? (isDarkTheme ? '#fafaf9' : '#1c1917') : c
+
+    const currentSvgColor = resolveSvgColor((primaryShape.meta as any)?.strokeColor || 'default')
+
+    const recolorSvgDataUrl = (src: string, hexColor: string, prevColor?: string): string => {
+      const commaIdx = src.indexOf(',')
+      if (commaIdx === -1) return src
+      const prefix = src.slice(0, commaIdx + 1)
+      const payload = src.slice(commaIdx + 1)
+      let decoded = payload
+      try {
+        decoded = prefix.includes(';base64') ? atob(payload) : decodeURIComponent(payload)
+      } catch {
+        decoded = payload
+      }
+      const prevEscaped =
+        prevColor && /^#[0-9a-fA-F]{3,8}$/.test(prevColor)
+          ? `|${prevColor.replace('#', '\\#')}`
+          : ''
+      const fillRegex = new RegExp(
+        `fill="(#1c1917|#1f2937|#0f172a|#000000|#000|#f8fafc|#fafaf9|#ef4444|#f59e0b|#22c55e|#3b82f6|#8b5cf6|#ec4899|currentColor${prevEscaped})"`,
+        'gi'
+      )
+      const updated = decoded
+        .replace(/stroke="([^"]*)"/g, (_, val) =>
+          val === 'none' ? 'stroke="none"' : `stroke="${hexColor}"`
+        )
+        .replace(fillRegex, `fill="${hexColor}"`)
+        .replace(/color="([^"]*)"/g, `color="${hexColor}"`)
+        .replace(/currentColor/gi, hexColor)
+      return `data:image/svg+xml;utf8,${encodeURIComponent(updated)}`
+    }
+
+    const handleApplySvgColor = (swatch: string) => {
+      const resolved = resolveSvgColor(swatch)
+      const assetUpdates: any[] = []
+      const shapeUpdates: any[] = []
+
+      selectedShapes.forEach((sh) => {
+        if (sh.type !== 'image') return
+        const aId = (sh.props as any)?.assetId
+        const a = aId ? editor.getAsset(aId) : null
+        const rawSrc = (a?.props as any)?.src
+        if (a && typeof rawSrc === 'string' && rawSrc.startsWith('data:image/svg+xml')) {
+          assetUpdates.push({
+            id: a.id,
+            type: 'image',
+            props: {
+              ...a.props,
+              src: recolorSvgDataUrl(rawSrc, resolved, (sh.meta as any)?.strokeColor),
+            },
+          })
+          shapeUpdates.push({
+            id: sh.id,
+            type: 'image',
+            meta: {
+              ...sh.meta,
+              strokeColor: resolved,
+            },
+          })
+        }
+      })
+
+      if (assetUpdates.length > 0) editor.updateAssets(assetUpdates)
+      if (shapeUpdates.length > 0) editor.updateShapes(shapeUpdates)
+      setSvgColorMenuOpen(false)
+    }
+
     return (
       <div
         ref={toolbarRef}
@@ -1178,6 +1401,61 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
         </div>
 
         <div className="context-toolbar-divider" />
+
+        {/* Emoji Motion Toggle (Noto Animated GIF or Kinetic Bounce) */}
+        {isEmojiImage && (
+          <button
+            type="button"
+            className={`context-btn context-motion-btn ${isEmojiMotionActive ? 'active' : ''}`}
+            title={isEmojiMotionActive ? 'Disable emoji motion' : 'Animate emoji'}
+            onClick={handleToggleEmojiMotion}
+          >
+            <Sparkles size={14} />
+            <span style={{ fontSize: '12px', fontWeight: 600 }}>Motion</span>
+          </button>
+        )}
+
+        {/* SVG Icon / Sketch Stroke Color Picker */}
+        {isSvgAsset && (
+          <div className="context-item-wrapper svg-color-wrapper">
+            <button
+              type="button"
+              className={`context-btn context-svg-color-btn ${svgColorMenuOpen ? 'active' : ''}`}
+              title="Change Icon / Sketch Stroke Color"
+              onClick={() => {
+                const next = !svgColorMenuOpen
+                closeAllMenus()
+                setSvgColorMenuOpen(next)
+              }}
+            >
+              <Palette size={15} />
+              <span
+                className="svg-stroke-dot"
+                style={{ backgroundColor: currentSvgColor }}
+              />
+            </button>
+
+            {svgColorMenuOpen && (
+              <div className="context-dropdown svg-color-popover">
+                <div className="svg-color-swatches-row">
+                  {ICON_COLORS.map((c) => {
+                    const swatchBg = resolveSvgColor(c)
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        className={`svg-color-swatch ${currentSvgColor === swatchBg ? 'active' : ''}`}
+                        style={{ backgroundColor: swatchBg }}
+                        title={c === 'default' ? 'Default Ink' : c}
+                        onClick={() => handleApplySvgColor(c)}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Replace / Swap Image */}
         <button

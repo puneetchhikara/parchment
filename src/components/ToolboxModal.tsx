@@ -10,7 +10,10 @@ import {
   Columns3,
   FileText,
   Check,
-  Plus,
+  Pin,
+  Heart,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react'
 import { TOOLBOX_CATALOG } from '../types/toolbox'
 import type { ToolboxCategory } from '../types/toolbox'
@@ -36,6 +39,8 @@ function getToolIcon(iconName: string, size = 16) {
       return <Columns3 size={size} strokeWidth={1.85} />
     case 'FileText':
       return <FileText size={size} strokeWidth={1.85} />
+    case 'Heart':
+      return <Heart size={size} strokeWidth={1.85} />
     default:
       return <Boxes size={size} strokeWidth={1.85} />
   }
@@ -44,6 +49,7 @@ function getToolIcon(iconName: string, size = 16) {
 export const ToolboxModal: React.FC<ToolboxModalProps> = ({ isOpen, onClose, onSelectTool }) => {
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState<ToolboxCategory>('all')
+  const [isExpanded, setIsExpanded] = useState(false)
   const [enabledIds, setEnabledIds] = useState<string[]>(getEnabledToolboxIds())
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -61,7 +67,8 @@ export const ToolboxModal: React.FC<ToolboxModalProps> = ({ isOpen, onClose, onS
     const handleClickOutside = (e: MouseEvent) => {
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
         // If clicking on toolbar buttons that toggle the panel, ignore here
-        if ((e.target as HTMLElement)?.closest('.miro-toolbar-container')) return
+        const el = e.target as HTMLElement | null
+        if (el?.closest('.miro-toolbar-container') || el?.closest('.studio-bottom-tray')) return
         onClose()
       }
     }
@@ -92,140 +99,120 @@ export const ToolboxModal: React.FC<ToolboxModalProps> = ({ isOpen, onClose, onS
   })
 
   return (
-    <div className="miro-toolbox-panel" ref={panelRef}>
-      {/* Panel Header matching Stickers & Media Panels */}
-      <div className="panel-header">
-        <div className="panel-title-wrap">
-          <Boxes size={18} className="panel-icon-accent" style={{ color: '#ea580c' }} />
-          <span className="panel-title-text">Toolbox</span>
-        </div>
-        <button className="panel-close-btn" onClick={onClose} title="Close Toolbox (Esc)">
-          <X size={17} />
-        </button>
-      </div>
-
-      {/* Search Input Box */}
-      <div className="panel-search-box">
-        <Search size={15} className="search-icon" />
-        <input
-          type="text"
-          className="search-input"
-          placeholder="Search tools & extensions..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          autoFocus
-        />
-        {search && (
-          <button
-            className="search-clear-btn"
-            onClick={() => setSearch('')}
-            title="Clear search"
-          >
-            <X size={14} />
-          </button>
-        )}
-      </div>
-
-      {/* Category Tabs Row */}
-      <div className="toolbox-tabs-row">
-        {[
-          { id: 'all', label: 'All' },
-          { id: 'utilities', label: 'Utilities' },
-          { id: 'media', label: 'Media & Voice' },
-          { id: 'organization', label: 'Workflow' },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            className={`toolbox-tab-btn ${activeCategory === tab.id ? 'active' : ''}`}
-            onClick={() => setActiveCategory(tab.id as ToolboxCategory)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Scrollable Tool Cards List */}
-      <div className="toolbox-content-scroll">
-        {filteredTools.map((tool) => {
-          const isEnabled = enabledIds.includes(tool.id)
-
-          return (
-            <div
-              key={tool.id}
-              className={`toolbox-tool-card ${isEnabled ? 'enabled' : ''}`}
+    <div
+      className={`studio-bottom-tray toolbox-bottom-tray ${isExpanded ? 'is-expanded' : ''}`}
+      ref={panelRef}
+    >
+      <div className="tray-header-row">
+        <div className="tray-segmented-pills" role="tablist" aria-label="Toolbox Categories">
+          {[
+            { id: 'all', label: 'All' },
+            { id: 'utilities', label: 'Utilities' },
+            { id: 'media', label: 'Media & Voice' },
+            { id: 'organization', label: 'Workflow' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`tray-pill-btn ${activeCategory === tab.id ? 'active' : ''}`}
+              onClick={() => setActiveCategory(tab.id as ToolboxCategory)}
             >
-              <div className="toolbox-card-header">
-                <div className="toolbox-card-title-group">
-                  <div className="toolbox-card-icon">
-                    {getToolIcon(tool.icon)}
-                  </div>
-                  <div>
-                    <span className="toolbox-card-name">{tool.name}</span>
-                  </div>
-                </div>
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
-                {tool.badge && (
-                  <span className="toolbox-card-badge">{tool.badge}</span>
-                )}
-              </div>
+        <div className="tray-header-right">
+          <div className="tray-search-box">
+            <Search size={14} className="tray-search-icon" />
+            <input
+              type="text"
+              className="tray-search-input"
+              placeholder="Search tools..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              autoFocus
+            />
+            {search && (
+              <button
+                type="button"
+                className="tray-search-clear"
+                onClick={() => setSearch('')}
+                title="Clear search"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
 
-              <p className="toolbox-card-desc">{tool.description}</p>
+          <button
+            type="button"
+            className={`tray-filter-btn tray-expand-btn ${isExpanded ? 'active' : ''}`}
+            onClick={() => setIsExpanded((v) => !v)}
+            title={isExpanded ? 'Collapse tray' : 'Expand tray'}
+          >
+            {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
 
-              <div className="toolbox-card-footer">
-                {tool.shortcut ? (
-                  <span className="toolbox-shortcut-tag">Key: {tool.shortcut}</span>
-                ) : (
-                  <span />
-                )}
-
-                {tool.isAvailable ? (
-                  <button
-                    className={`toolbox-action-btn ${isEnabled ? 'btn-added' : 'btn-add'}`}
-                    onClick={() => {
-                      const nowOn = toggleToolboxTool(tool.id)
-                      if (nowOn && onSelectTool) {
-                        onSelectTool(tool.id)
-                      }
-                    }}
-                    title={isEnabled ? 'Remove from toolbar' : 'Add to toolbar'}
-                  >
-                    {isEnabled ? (
-                      <>
-                        <Check size={13} strokeWidth={2.4} /> Added
-                      </>
-                    ) : (
-                      <>
-                        <Plus size={13} strokeWidth={2.4} /> Add to Toolbar
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <span style={{ fontSize: '11px', color: '#94a3b8', fontStyle: 'italic' }}>
-                    Coming in Phase 2
-                  </span>
-                )}
-              </div>
-            </div>
-          )
-        })}
+          <button type="button" className="tray-close-btn" onClick={onClose} title="Close Toolbox (Esc)">
+            <X size={16} />
+          </button>
+        </div>
       </div>
 
-      {/* Clean Bottom Footer */}
-      <div className="toolbox-panel-footer">
-        <span>Enabled tools appear beside the Toolbox icon.</span>
-        <button
-          onClick={onClose}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: '#ea580c',
-            fontWeight: 600,
-            fontSize: '12px',
-            cursor: 'pointer',
-          }}
-        >
-          Done
-        </button>
+      <div
+        className="tray-hscroll-strip"
+        onWheel={(e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.currentTarget.scrollLeft += e.deltaY
+          }
+        }}
+      >
+        <div className="tray-toolbox-hgrid">
+          {filteredTools.map((tool) => {
+            const isEnabled = enabledIds.includes(tool.id)
+            return (
+              <div
+                key={tool.id}
+                className={`tray-toolbox-mini-card ${isEnabled ? 'enabled' : ''} ${!tool.isAvailable ? 'coming-soon' : ''}`}
+                onClick={() => {
+                  if (!tool.isAvailable) return
+                  if (onSelectTool) onSelectTool(tool.id)
+                  onClose()
+                }}
+                title={tool.description}
+              >
+                <div className="tray-toolbox-icon">{getToolIcon(tool.icon, 16)}</div>
+                <div className="tray-toolbox-meta">
+                  <span className="tray-toolbox-name">{tool.name}</span>
+                  <span className="tray-toolbox-shortcut">
+                    {!tool.isAvailable
+                      ? 'Soon'
+                      : tool.shortcut
+                        ? `Key ${tool.shortcut}`
+                        : tool.badge || 'Ready'}
+                  </span>
+                </div>
+                {tool.isAvailable && (
+                  <button
+                    type="button"
+                    className={`tray-toolbox-pin-mini ${isEnabled ? 'pinned' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggleToolboxTool(tool.id)
+                    }}
+                    title={isEnabled ? 'Pinned — click to unpin' : 'Pin tool'}
+                  >
+                    {isEnabled ? <Check size={12} strokeWidth={2.5} /> : <Pin size={12} />}
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        {filteredTools.length === 0 && (
+          <div className="panel-empty-state">No tools found matching &ldquo;{search}&rdquo;</div>
+        )}
       </div>
     </div>
   )

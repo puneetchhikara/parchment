@@ -90,6 +90,8 @@ export class ParchmentNoteShapeUtil extends NoteShapeUtil {
     const nh = (200 + clampedGrowY) * scale
     const customBg = (shape.meta as any)?.fillColor || (shape.meta as any)?.bg
     const customTextColor = (shape.meta as any)?.textColor
+    const customFontFamily = (shape.meta as any)?.fontFamily || "'Inter', sans-serif"
+    const notePadding = `${Math.max(8, Math.round(16 * scale))}px`
 
     if (React.isValidElement(element)) {
       const children = React.Children.map((element.props as any)?.children, (child) => {
@@ -100,6 +102,8 @@ export class ParchmentNoteShapeUtil extends NoteShapeUtil {
               width: nw,
               height: nh,
               maxHeight: nh,
+              padding: notePadding,
+              fontFamily: customFontFamily,
               overflow: 'hidden',
               ...(customBg && customBg !== 'transparent' ? {
                 backgroundColor: customBg,
@@ -182,15 +186,15 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
   override getDefaultProps(): TLBookmarkShape['props'] {
     return {
       url: '',
-      w: 330,
-      h: 422,
+      w: 340,
+      h: 300,
       assetId: null,
     }
   }
 
   override onBeforeCreate(next: TLBookmarkShape) {
-    const w = next.props.w || 330
-    const h = next.props.h || Math.round(w / 0.782)
+    const w = next.props.w || 340
+    const h = next.props.h || Math.round(w * 0.88)
     return {
       ...next,
       props: {
@@ -202,8 +206,8 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
   }
 
   override onBeforeUpdate(prev: TLBookmarkShape, shape: TLBookmarkShape) {
-    const prevW = shape.props.w || prev.props.w || 330
-    const prevH = shape.props.h || prev.props.h || Math.round(prevW / 0.782)
+    const prevW = shape.props.w || prev.props.w || 340
+    const prevH = shape.props.h || prev.props.h || Math.round(prevW * 0.88)
     return {
       ...shape,
       props: {
@@ -219,7 +223,7 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
   }
 
   override indicator(shape: TLBookmarkShape) {
-    const rx = 8
+    const rx = 14
     return React.createElement('rect', {
       width: shape.props.w,
       height: shape.props.h,
@@ -263,11 +267,16 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
         domain.includes('youtu.be') ||
         domain.includes('vimeo.com')
 
-      const title =
+      const rawTitle =
         (asset?.props as any)?.title ||
         meta.title ||
         (isPdf ? decodeURIComponent(url.split('/').pop()?.replace(/[?#].*$/, '') || 'Document.pdf') : domain || 'Web Link')
-      const description = (asset?.props as any)?.description || meta.description || ''
+      const title = rawTitle
+      const rawDescription = (asset?.props as any)?.description || meta.description || ''
+      const isBoilerplateDesc =
+        /watch video on youtube/i.test(rawDescription) ||
+        /high definition playback/i.test(rawDescription)
+      const description = isBoilerplateDesc ? '' : rawDescription
       const imageUrl = (asset?.props as any)?.image || meta.image || meta.previewUrl || ''
       const faviconUrl =
         (asset?.props as any)?.favicon ||
@@ -277,18 +286,20 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
       // Compact mode detection matching Miro UX Pattern Library
       const isCompact = meta.isCompact === true || (h < 180 && !imageUrl) || (h / w < 0.65 && !imageUrl)
 
-      // Miro-exact typography and padding (authentic proportional scaling)
-      const borderRadius = 8
-      const padX = Math.max(10, Math.round(14 * scale))
-      const padY = Math.max(8, Math.round(12 * scale))
-      const gap = Math.max(3, Math.round(4 * scale))
-      const domainFontSize = Math.max(9, Math.round(12 * scale))
-      const faviconSize = Math.max(12, Math.round(15 * scale))
-      const titleFontSize = Math.max(12, Math.round(15 * scale))
+      // Editorial Warm Paper Card proportions
+      const borderRadius = 14
+      const framePad = Math.max(6, Math.round(9 * scale))
+      const innerRadius = Math.max(6, Math.round(10 * scale))
+      const padX = Math.max(11, Math.round(14 * scale))
+      const padY = Math.max(9, Math.round(11 * scale))
+      const gap = Math.max(3, Math.round(5 * scale))
+      const domainFontSize = Math.max(9.5, Math.round(11.5 * scale))
+      const faviconSize = Math.max(12, Math.round(14 * scale))
+      const titleFontSize = Math.max(12.5, Math.round(15 * scale))
       const descFontSize = Math.max(10, Math.round(12.5 * scale))
       const linkBtnSize = Math.max(22, Math.round(26 * scale))
       const linkBtnIconSize = Math.max(11, Math.round(13 * scale))
-      const linkBtnOffset = Math.max(6, Math.round(8 * scale))
+      const linkBtnOffset = Math.max(7, Math.round(9 * scale))
       const logoSize = Math.max(40, Math.round(w * 0.22))
 
       // Render Compact Link Card (Format B: Miro UX Pattern Library style)
@@ -470,9 +481,9 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
               width: '100%',
               height: '100%',
               borderRadius: `${borderRadius}px`,
-              border: '1px solid rgba(0, 0, 0, 0.08)',
-              boxShadow: '0 12px 28px -4px rgba(26, 24, 21, 0.14), 0 4px 10px -2px rgba(26, 24, 21, 0.06), 0 0 0 1px rgba(26, 24, 21, 0.04)',
-              backgroundColor: '#ffffff',
+              border: '1px solid rgba(28, 25, 23, 0.08)',
+              boxShadow: '0 10px 26px -6px rgba(26, 24, 21, 0.12), 0 2px 6px -1px rgba(26, 24, 21, 0.05)',
+              backgroundColor: '#fffdf9',
               display: 'flex',
               flexDirection: 'column',
               overflow: 'hidden',
@@ -484,24 +495,26 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
               if (url) window.open(url, '_blank', 'noopener,noreferrer')
             },
           },
-          // TOP 48%: PROMINENT PREVIEW THUMBNAIL OR MIRO BRAND BANNER
+          // MOUNTED EDITORIAL GALLERY FRAME (Adapts flexibly to card aspect ratio)
           React.createElement(
             'div',
             {
               className: 'parchment-bookmark-thumb tl-bookmark__image_container',
               style: {
-                width: '100%',
-                flex: '0 0 48%',
-                height: '48%',
-                maxHeight: '48%',
+                width: `calc(100% - ${framePad * 2}px)`,
+                margin: `${framePad}px ${framePad}px 0 ${framePad}px`,
+                borderRadius: `${innerRadius}px`,
+                flex: '1 1 auto',
+                minHeight: '52%',
                 position: 'relative',
                 overflow: 'hidden',
-                backgroundColor: imageUrl ? (isVideo ? '#000000' : 'transparent') : (isMiroDomain ? '#ffd02f' : '#f8fafc'),
+                backgroundColor: imageUrl
+                  ? (isVideo ? '#141210' : '#f5f2eb')
+                  : (isMiroDomain ? '#ffd02f' : '#f5f2eb'),
+                boxShadow: 'inset 0 0 0 1px rgba(28, 25, 23, 0.07)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                borderBottom: '1px solid rgba(0, 0, 0, 0.06)',
-                margin: 0,
               },
             },
             imageUrl
@@ -522,26 +535,35 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
                       pointerEvents: 'none',
                     },
                   }),
+                  // Subtle bottom scrim so floating pills remain crisp over bright or busy thumbnails
+                  React.createElement('div', {
+                    style: {
+                      position: 'absolute',
+                      inset: 0,
+                      background:
+                        'linear-gradient(to top, rgba(18, 16, 14, 0.42) 0%, rgba(18, 16, 14, 0.06) 36%, transparent 60%)',
+                      pointerEvents: 'none',
+                    },
+                  }),
                   Boolean(isVideo)
                     ? React.createElement(
                         'div',
                         {
-                          className: 'parchment-bookmark-play-btn',
+                          className: 'parchment-bookmark-play-pill',
                           style: {
                             position: 'absolute',
-                            top: '50%',
-                            left: '50%',
-                            transform: 'translate(-50%, -50%)',
-                            width: `${Math.round(44 * scale)}px`,
-                            height: `${Math.round(44 * scale)}px`,
-                            borderRadius: '50%',
-                            backgroundColor: 'rgba(0, 0, 0, 0.55)',
-                            backdropFilter: 'blur(4px)',
-                            WebkitBackdropFilter: 'blur(4px)',
+                            bottom: `${linkBtnOffset}px`,
+                            left: `${linkBtnOffset}px`,
+                            padding: `${Math.max(4, Math.round(5 * scale))}px ${Math.max(8, Math.round(10 * scale))}px`,
+                            borderRadius: '999px',
+                            backgroundColor: 'rgba(20, 18, 16, 0.72)',
+                            backdropFilter: 'blur(10px)',
+                            WebkitBackdropFilter: 'blur(10px)',
+                            border: '1px solid rgba(255, 255, 255, 0.16)',
                             display: 'flex',
                             alignItems: 'center',
-                            justifyContent: 'center',
-                            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.3)',
+                            gap: `${Math.max(4, Math.round(5 * scale))}px`,
+                            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.24)',
                             pointerEvents: 'none',
                             zIndex: 2,
                           },
@@ -549,13 +571,25 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
                         React.createElement(
                           'svg',
                           {
-                            width: Math.round(18 * scale),
-                            height: Math.round(18 * scale),
+                            width: Math.max(9, Math.round(11 * scale)),
+                            height: Math.max(9, Math.round(11 * scale)),
                             viewBox: '0 0 24 24',
                             fill: '#ffffff',
-                            style: { marginLeft: `${Math.round(2 * scale)}px` },
                           },
                           React.createElement('polygon', { points: '5 3 19 12 5 21 5 3' })
+                        ),
+                        React.createElement(
+                          'span',
+                          {
+                            style: {
+                              color: '#ffffff',
+                              fontSize: `${Math.max(9, Math.round(11 * scale))}px`,
+                              fontWeight: 600,
+                              letterSpacing: '0.01em',
+                              lineHeight: 1,
+                            },
+                          },
+                          'Watch'
                         )
                       )
                     : null
@@ -743,7 +777,7 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
                     domain.toLowerCase()
                   )
                 ),
-            // EXTERNAL HYPERLINK BUTTON
+            // EXTERNAL HYPERLINK PILL
             Boolean(url)
               ? React.createElement(
                   'button',
@@ -756,12 +790,12 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
                       right: `${linkBtnOffset}px`,
                       width: `${linkBtnSize}px`,
                       height: `${linkBtnSize}px`,
-                      borderRadius: `${Math.max(6, Math.round(8 * scale))}px`,
-                      background: 'rgba(255, 255, 255, 0.92)',
-                      backdropFilter: 'blur(8px)',
-                      WebkitBackdropFilter: 'blur(8px)',
-                      border: '1px solid rgba(0, 0, 0, 0.08)',
-                      boxShadow: '0 2px 6px rgba(0, 0, 0, 0.1)',
+                      borderRadius: '999px',
+                      background: 'rgba(255, 253, 249, 0.88)',
+                      backdropFilter: 'blur(10px)',
+                      WebkitBackdropFilter: 'blur(10px)',
+                      border: '1px solid rgba(28, 25, 23, 0.1)',
+                      boxShadow: '0 2px 8px rgba(0, 0, 0, 0.12)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -785,7 +819,7 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
                       height: linkBtnIconSize,
                       viewBox: '0 0 24 24',
                       fill: 'none',
-                      stroke: '#1a1a1a',
+                      stroke: '#1c1917',
                       strokeWidth: '2.2',
                       strokeLinecap: 'round',
                       strokeLinejoin: 'round',
@@ -797,16 +831,14 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
                 )
               : null
           ),
-          // BOTTOM 52%: AUTHENTIC MIRO COPY & METADATA
+          // EDITORIAL COPY & GROUNDED METADATA FOOTER (No dead whitespace void)
           React.createElement(
             'div',
             {
               className: 'parchment-bookmark-copy tl-bookmark__copy_container',
               style: {
                 width: '100%',
-                flex: '1 1 52%',
-                height: '52%',
-                maxHeight: '52%',
+                flex: '0 0 auto',
                 padding: `${padY}px ${padX}px`,
                 display: 'flex',
                 flexDirection: 'column',
@@ -814,43 +846,10 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
                 gap: `${gap}px`,
                 boxSizing: 'border-box',
                 overflow: 'hidden',
-                backgroundColor: '#ffffff',
+                backgroundColor: '#fffdf9',
               },
             },
-            // 1. Favicon + Domain row (Miro clean lowercase)
-            React.createElement(
-              'div',
-              {
-                className: 'parchment-bookmark-domain-row tl-bookmark__link',
-                style: {
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: `${Math.max(4, Math.round(6 * scale))}px`,
-                  fontSize: `${domainFontSize}px`,
-                  color: '#656d78',
-                  fontWeight: 500,
-                  textTransform: 'none',
-                  lineHeight: 1,
-                },
-              },
-              Boolean(faviconUrl)
-                ? React.createElement('img', {
-                    src: faviconUrl,
-                    alt: '',
-                    style: {
-                      width: `${faviconSize}px`,
-                      height: `${faviconSize}px`,
-                      borderRadius: `${Math.max(2, Math.round(3 * scale))}px`,
-                      objectFit: 'contain',
-                    },
-                    onError: (e: any) => {
-                      e.currentTarget.style.display = 'none'
-                    },
-                  })
-                : null,
-              React.createElement('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, domain.toLowerCase())
-            ),
-            // 2. Bold title (Miro #1a1a1a 700 with scaling protection against text slicing)
+            // 1. Crisp Editorial Title
             Boolean(title)
               ? React.createElement(
                   'h2',
@@ -859,27 +858,26 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
                     style: {
                       margin: 0,
                       padding: 0,
-                      paddingBottom: `${Math.max(2, Math.round(4 * scale))}px`,
                       fontSize: `${titleFontSize}px`,
-                      fontWeight: 700,
-                      lineHeight: 1.34,
-                      color: '#1a1a1a',
+                      fontWeight: 650,
+                      letterSpacing: '-0.015em',
+                      lineHeight: 1.3,
+                      color: '#1c1917',
                       overflow: 'hidden',
                       display: '-webkit-box',
                       WebkitBoxOrient: 'vertical',
-                      WebkitLineClamp: h < 240 ? 1 : description ? (h < 320 ? 2 : 3) : (h < 300 ? 2 : 4),
-                      lineClamp: h < 240 ? 1 : description ? (h < 320 ? 2 : 3) : (h < 300 ? 2 : 4),
+                      WebkitLineClamp: description ? 2 : 3,
+                      lineClamp: description ? 2 : 3,
                       textOverflow: 'ellipsis',
                       wordBreak: 'break-word',
                       overflowWrap: 'break-word',
-                      maxHeight: `${Math.round(titleFontSize * 1.34 * (h < 240 ? 1 : description ? (h < 320 ? 2 : 3) : 4))}px`,
                     },
                   },
                   title
                 )
               : null,
-            // 3. Subtle description (Miro #5c6873 400 with scaling protection)
-            Boolean(description) && h >= 250
+            // 2. Meaningful Description (boilerplate suppressed)
+            Boolean(description) && h >= 220
               ? React.createElement(
                   'p',
                   {
@@ -887,24 +885,91 @@ export class ParchmentBookmarkShapeUtil extends BookmarkShapeUtil {
                     style: {
                       margin: 0,
                       padding: 0,
-                      paddingBottom: `${Math.max(2, Math.round(3 * scale))}px`,
                       fontSize: `${descFontSize}px`,
-                      lineHeight: 1.4,
-                      color: '#5c6873',
+                      lineHeight: 1.38,
+                      color: '#57534e',
                       overflow: 'hidden',
                       display: '-webkit-box',
                       WebkitBoxOrient: 'vertical',
-                      WebkitLineClamp: h < 320 ? 1 : (h < 380 ? 2 : 4),
-                      lineClamp: h < 320 ? 1 : (h < 380 ? 2 : 4),
+                      WebkitLineClamp: 2,
+                      lineClamp: 2,
                       textOverflow: 'ellipsis',
                       wordBreak: 'break-word',
                       overflowWrap: 'break-word',
-                      maxHeight: `${Math.round(descFontSize * 1.4 * (h < 320 ? 1 : (h < 380 ? 2 : 4)))}px`,
                     },
                   },
                   description
                 )
-              : null
+              : null,
+            // 3. Quiet Metadata Footer Bar (Favicon + Domain)
+            React.createElement(
+              'div',
+              {
+                className: 'parchment-bookmark-footer tl-bookmark__link',
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: `${Math.max(4, Math.round(6 * scale))}px`,
+                  marginTop: `${Math.max(2, Math.round(3 * scale))}px`,
+                  paddingTop: `${Math.max(5, Math.round(7 * scale))}px`,
+                  borderTop: '1px solid rgba(28, 25, 23, 0.06)',
+                  fontSize: `${domainFontSize}px`,
+                  color: '#78716c',
+                  fontWeight: 500,
+                  lineHeight: 1,
+                },
+              },
+              React.createElement(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: `${Math.max(5, Math.round(6 * scale))}px`,
+                    minWidth: 0,
+                  },
+                },
+                Boolean(faviconUrl)
+                  ? React.createElement('img', {
+                      src: faviconUrl,
+                      alt: '',
+                      style: {
+                        width: `${faviconSize}px`,
+                        height: `${faviconSize}px`,
+                        borderRadius: `${Math.max(3, Math.round(4 * scale))}px`,
+                        objectFit: 'contain',
+                        flexShrink: 0,
+                      },
+                      onError: (e: any) => {
+                        e.currentTarget.style.display = 'none'
+                      },
+                    })
+                  : null,
+                React.createElement(
+                  'span',
+                  {
+                    style: {
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    },
+                  },
+                  domain.toLowerCase()
+                )
+              ),
+              React.createElement(
+                'span',
+                {
+                  style: {
+                    opacity: 0.55,
+                    fontSize: `${domainFontSize}px`,
+                    flexShrink: 0,
+                  },
+                },
+                '↗'
+              )
+            )
           )
         )
       )

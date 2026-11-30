@@ -1,0 +1,131 @@
+name: Release Parchment Desktop
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.1)'
+        required: true
+      breaking:
+        description: 'Mark release as breaking'
+        type: boolean
+        default: false
+      breaking_notice:
+        description: 'Breaking change notice shown to users'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-arm64:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm run build:desktop
+      - name: Package macOS arm64 update archive
+        run: |
+          mkdir -p dist-release
+          tar -czf dist-release/Parchment-macos-arm64.tar.gz Parchment.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: dist-release/Parchment-macos-arm64.tar.gz
+
+  build-macos-x64:
+    runs-on: macos-13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm run build:desktop
+      - name: Package macOS x64 update archive
+        run: |
+          mkdir -p dist-release
+          tar -czf dist-release/Parchment-macos-x64.tar.gz Parchment.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-x64
+          path: dist-release/Parchment-macos-x64.tar.gz
+
+  build-windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm run build:desktop
+      - name: Stage Windows executable & installer bundle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release, dist-win-pkg | Out-Null
+          Copy-Item Parchment.exe dist-release\Parchment-windows-x64.exe
+          Copy-Item Parchment.exe dist-win-pkg\Parchment.exe
+          Copy-Item "scripts\windows\Install Parchment.bat" "dist-win-pkg\Install Parchment.bat"
+          Copy-Item "scripts\windows\Uninstall Parchment.bat" "dist-win-pkg\Uninstall Parchment.bat"
+          Compress-Archive -Path dist-win-pkg\* -DestinationPath dist-release\Parchment-windows-x64-installer.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: |
+            dist-release/Parchment-windows-x64.exe
+            dist-release/Parchment-windows-x64-installer.zip
+
+  publish:
+    needs: [build-macos-arm64, build-macos-x64, build-windows-x64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
+      - name: Generate latest.json manifest
+        env:
+          PARCHMENT_BREAKING_RELEASE: ${{ inputs.breaking || 'false' }}
+          PARCHMENT_BREAKING_NOTICE: ${{ inputs.breaking_notice || '' }}
+        run: |
+          TAG_NAME="${{ github.ref_name }}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG_NAME="${{ inputs.tag }}"; fi
+          node scripts/generate-release-manifest.mjs \
+            --tag "$TAG_NAME" \
+            --repo "${{ github.repository }}" \
+            --darwin-arm64 dist-release/Parchment-macos-arm64.tar.gz \
+            --darwin-x64 dist-release/Parchment-macos-x64.tar.gz \
+            --win-x64 dist-release/Parchment-windows-x64.exe \
+            --out dist-release/latest.json
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist-release/Parchment-macos-arm64.tar.gz
+            dist-release/Parchment-macos-x64.tar.gz
+            dist-release/Parchment-windows-x64.exe
+            dist-release/Parchment-windows-x64-installer.zip
+            dist-release/latest.json

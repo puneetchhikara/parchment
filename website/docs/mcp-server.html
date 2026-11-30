@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Local MCP Server (Blender-Style) — Parchment Docs</title>
+    <meta name="description" content="Connect Antigravity, Codex, Cursor, and Claude to Parchment via Streamable HTTP (127.0.0.1:41732/mcp) or stdio (--mcp), inspect drag-dropped .parchment files (--inspect), and read the 13-tool schema." />
+    <link rel="icon" type="image/png" href="../assets/parchment_icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./docs.css" />
+  </head>
+  <body>
+    <header class="docs-topbar">
+      <div class="docs-topbar-inner">
+        <div class="docs-brand-group">
+          <button type="button" class="docs-menu-toggle" id="docsMenuToggle" aria-label="Toggle Navigation">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <a href="../index.html" class="docs-brand-link">
+            <img src="../assets/parchment_icon.png" width="28" height="28" alt="Parchment" />
+            <span class="docs-brand-name">Parchment</span>
+          </a>
+          <a href="./index.html" class="docs-pill-tag">Docs</a>
+        </div>
+        <div class="docs-search-wrap">
+          <div class="docs-search-box">
+            <svg class="docs-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="docsSearchInput" class="docs-search-input" placeholder="Search guides, MCP tools, shortcuts..." autocomplete="off" />
+            <span class="docs-search-kbd">⌘K</span>
+          </div>
+          <div id="docsSearchResults" class="docs-search-results"></div>
+        </div>
+        <div class="docs-topbar-actions">
+          <a href="../index.html" class="docs-nav-link">Home</a>
+          <a href="../pricing.html" class="docs-nav-link">Pricing</a>
+          <a href="../updates.html" class="docs-nav-link">Updates</a>
+          <a href="../download.html" class="docs-cta-btn">Try Free</a>
+        </div>
+      </div>
+    </header>
+
+    <div id="docsSidebarBackdrop" class="docs-sidebar-backdrop"></div>
+
+    <div class="docs-shell">
+      <aside id="docsSidebar" class="docs-sidebar" aria-label="Documentation Navigation">
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Start Here</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./index.html" class="docs-sidebar-link">Overview</a></li>
+            <li><a href="./getting-started.html" class="docs-sidebar-link">Getting Started &amp; Install</a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Canvas &amp; Studio UI</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./studio-tools.html" class="docs-sidebar-link">Studio Dock &amp; Cursors</a></li>
+            <li><a href="./creative-library.html" class="docs-sidebar-link">Creative Library &amp; Toolbox</a></li>
+            <li><a href="./templates.html" class="docs-sidebar-link">27 Templates &amp; Miro Import</a></li>
+            <li><a href="./focus-ambience.html" class="docs-sidebar-link">Focus Timer &amp; Ambience</a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">AI &amp; Agentic Workflows</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./mcp-server.html" class="docs-sidebar-link active" aria-current="page">Local MCP Server <span class="docs-link-badge">New</span></a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Data &amp; Reference</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./storage-backups.html" class="docs-sidebar-link">Storage, Backups &amp; Sync</a></li>
+            <li><a href="./shortcuts.html" class="docs-sidebar-link">Keyboard Shortcuts</a></li>
+          </ul>
+        </div>
+      </aside>
+
+      <main class="docs-main">
+        <article class="docs-article">
+          <div class="docs-breadcrumb">
+            <a href="./index.html">Docs</a>
+            <span>/</span>
+            <span>AI &amp; Agentic Workflows</span>
+          </div>
+
+          <h1>Local MCP Server (Blender-Style Agent Bridge)</h1>
+          <p class="docs-lead">
+            Parchment exposes a non-invasive Model Context Protocol (MCP) server inside its native Rust backend—much like Blender-MCP—so coding and research agents (Antigravity, Codex, Cursor, Claude Desktop) can inspect boards and draw live diagrams on your open canvas only when you ask.
+          </p>
+
+          <h2 id="how-it-works">How the Architecture Works</h2>
+          <ul>
+            <li><strong>Zero Changes to Normal Use:</strong> If no agent connects (or if disabled in Settings), Parchment behaves identically with zero background CPU load.</li>
+            <li><strong>Native Canvas Execution:</strong> Live write calls route through Parchment's local bridge to the open tldraw <code>Editor</code>, executing native stickies, frames, bound arrows, and Designer Templates in real time.</li>
+            <li><strong>1-Step Undo Safety:</strong> Every agent turn wraps its batch in a history stopping point and pops a non-intrusive toast with an <strong>Undo</strong> button (<span class="docs-kbd">⌘Z</span>).</li>
+            <li><strong>Works Even When Closed:</strong> Using Stdio CLI mode (<code>--mcp</code>), agents can list and inspect saved <code>.parchment</code> files on disk even when the Parchment GUI isn't open.</li>
+          </ul>
+
+          <h2 id="quick-setup">Connecting Your Editor (HTTP or Stdio)</h2>
+          <p>Check live status or copy pre-filled configs anytime inside Parchment at <strong>Settings → AI &amp; Co-Pilot → Local MCP Server (Blender-Style)</strong>.</p>
+
+          <h3 id="config-http">Option 1: Streamable HTTP (Live Canvas While Parchment Is Open)</h3>
+          <pre><code>{
+  "mcpServers": {
+    "parchment": {
+      "url": "http://127.0.0.1:41732/mcp"
+    }
+  }
+}</code></pre>
+
+          <h3 id="config-stdio">Option 2: Stdio CLI (macOS — Works Open or Closed)</h3>
+          <pre><code>{
+  "mcpServers": {
+    "parchment": {
+      "command": "/Applications/Parchment.app/Contents/MacOS/Parchment",
+      "args": ["--mcp"]
+    }
+  }
+}</code></pre>
+
+          <h3 id="config-windows">Option 3: Stdio CLI (Windows)</h3>
+          <pre><code>{
+  "mcpServers": {
+    "parchment": {
+      "command": "C:\\Path\\To\\Parchment.exe",
+      "args": ["--mcp"]
+    }
+  }
+}</code></pre>
+
+          <h2 id="drag-drop-files">Inspecting Drag-Dropped .parchment Files</h2>
+          <p>Raw <code>.parchment</code> files may contain embedded images or verbose ProseMirror records that waste an agent's context window. Parchment solves this in two clean ways that automatically strip all <code>data:image/...</code> base64 blobs:</p>
+          <ul>
+            <li><strong>Via MCP:</strong> Drag a <code>.parchment</code> file into your agent chat and ask it to inspect it — the agent calls <code>inspect_parchment_file(file_path)</code> and receives a compact Markdown outline of every frame, sticky note, shape, and arrow connection.</li>
+            <li><strong>Via CLI:</strong> Any shell-capable agent or script can run:</li>
+          </ul>
+          <pre><code>/Applications/Parchment.app/Contents/MacOS/Parchment --inspect "/Users/you/Parchment/Personal/Architecture.parchment"
+# Optional structured JSON output:
+/Applications/Parchment.app/Contents/MacOS/Parchment --inspect "/Users/you/Parchment/Personal/Architecture.parchment" --json</code></pre>
+
+          <h2 id="tools-reference">Complete MCP Tool Reference (14 Tools)</h2>
+          <p>Parchment exposes both legacy <code>initialize</code> and 2026-spec <code>server/discover</code> handshakes over Streamable HTTP (<code>POST /mcp</code> with localhost <code>Origin</code> verification) and <code>--mcp</code> Stdio.</p>
+          <div class="docs-table-wrap">
+            <table class="docs-table">
+              <thead>
+                <tr>
+                  <th>Tool</th>
+                  <th>Mode</th>
+                  <th>Key Parameters &amp; Purpose</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>list_boards</code></td>
+                  <td><span class="docs-badge">Disk · Read</span></td>
+                  <td><code>space?</code>, <code>query?</code> — Lists all <code>.parchment</code> boards across workspace folders.</td>
+                </tr>
+                <tr>
+                  <td><code>search_boards</code></td>
+                  <td><span class="docs-badge">Disk · Read</span></td>
+                  <td><code>query</code>, <code>space?</code>, <code>limit?</code> — Full-text search across board titles, frames, sticky notes, ProseMirror richText, and links on disk without opening a window.</td>
+                </tr>
+                <tr>
+                  <td><code>inspect_parchment_file</code></td>
+                  <td><span class="docs-badge">Disk · Read</span></td>
+                  <td><code>file_path</code>, <code>detail?: "outline" | "full"</code> — Reads any board file without base64 bloat.</td>
+                </tr>
+                <tr>
+                  <td><code>list_templates</code></td>
+                  <td><span class="docs-badge">Catalog · Read</span></td>
+                  <td><code>category?</code>, <code>query?</code> — Returns all 27 built-in Designer Templates (works open or closed).</td>
+                </tr>
+                <tr>
+                  <td><code>get_board_state</code></td>
+                  <td><span class="docs-badge green">Live · Read</span></td>
+                  <td><code>scope?: "all" | "selection" | "viewport" | "frame"</code>, <code>frame_id?</code>, <code>include_bounds?</code>, <code>include_clusters?</code> — Reads frames (with spatial containment inference), proximity clusters, stickies, ghost proposals &amp; arrow connections.</td>
+                </tr>
+                <tr>
+                  <td><code>get_board_screenshot</code></td>
+                  <td><span class="docs-badge green">Live · Read</span></td>
+                  <td><code>scope?: "viewport" | "selection" | "frame" | "all"</code>, <code>frame_id?</code>, <code>max_width?</code> — Returns a PNG image for multimodal visual inspection.</td>
+                </tr>
+                <tr>
+                  <td><code>create_frame</code></td>
+                  <td><span class="docs-badge amber">Live · Write</span></td>
+                  <td><code>title</code>, <code>width?</code>, <code>height?</code>, <code>color?</code>, <code>placement?</code>, <code>preview_as_ghost?</code> — Creates a non-overlapping section frame.</td>
+                </tr>
+                <tr>
+                  <td><code>add_stickies</code></td>
+                  <td><span class="docs-badge amber">Live · Write</span></td>
+                  <td><code>items: [{ text, color? }]</code>, <code>layout?: "grid" | "row" | "column"</code>, <code>columns?</code>, <code>frame_id?</code>, <code>placement?</code>, <code>preview_as_ghost?</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>add_shapes_and_connectors</code></td>
+                  <td><span class="docs-badge amber">Live · Write</span></td>
+                  <td><code>nodes: [{ key, label, shape?, color?, fill?, w?, h? }]</code>, <code>edges: [{ from, to, label?, style?, dashed? }]</code>, <code>auto_layout?: "horizontal_flow" | "vertical_flow" | "tree" | "radial" | "grid" | "manual"</code>, <code>frame_title?</code>, <code>placement?</code>, <code>preview_as_ghost?</code> — Draws Dagre-laid-out flowcharts with text-measured sizing &amp; bound arrows.</td>
+                </tr>
+                <tr>
+                  <td><code>cluster_shapes</code></td>
+                  <td><span class="docs-badge amber">Live · Write</span></td>
+                  <td><code>groups: [{ title, color?, shape_ids }]</code>, <code>columns_per_group?</code>, <code>placement?</code> — Organizes existing shapes into cleanly spaced, titled theme frames in one undo step.</td>
+                </tr>
+                <tr>
+                  <td><code>insert_template</code></td>
+                  <td><span class="docs-badge amber">Live · Write</span></td>
+                  <td><code>template_id</code>, <code>placement?</code> — Drops any of the 27 Designer Templates cleanly onto the canvas.</td>
+                </tr>
+                <tr>
+                  <td><code>update_shapes</code></td>
+                  <td><span class="docs-badge amber">Live · Write</span></td>
+                  <td><code>updates: [{ id, text?, color?, x?, y?, w?, h?, parent_frame_id? }]</code> — Edits, recolors, or reparents existing shapes.</td>
+                </tr>
+                <tr>
+                  <td><code>delete_shapes</code></td>
+                  <td><span class="docs-badge amber">Live · Write</span></td>
+                  <td><code>ids: string[]</code> — Deletes shapes by ID in one undoable batch.</td>
+                </tr>
+                <tr>
+                  <td><code>resolve_ghost_proposal</code></td>
+                  <td><span class="docs-badge amber">Live · Write</span></td>
+                  <td><code>decision: "accept" | "discard"</code>, <code>batch_id?</code> — Commits or removes translucent AI ghost preview shapes proposed via <code>preview_as_ghost</code>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="placement-modes">Collision-Free Placement &amp; Ghost Previews</h3>
+          <p>All write tools accept <code>placement</code> so agents never overwrite your existing notes, plus optional <code>preview_as_ghost: true</code> to preview translucent proposals before you click <strong>Accept</strong> or <strong>Discard</strong> on canvas:</p>
+          <ul>
+            <li><code>"right_of_content"</code> <em>(default)</em> — Places new content <code>120px</code> to the right of your current board bounding box (or centered if blank).</li>
+            <li><code>"below_content"</code> — Places content cleanly <code>120px</code> below existing work.</li>
+            <li><code>"viewport_center"</code> — Centers inside what you're currently viewing, automatically stepping clear if it would overlap existing shapes.</li>
+            <li><code>{ "x": number, "y": number }</code> — Exact page coordinates.</li>
+          </ul>
+
+          <h2 id="resources-reference">MCP Resources (3 Resources)</h2>
+          <ul>
+            <li><code>parchment://boards</code> — JSON catalog of all saved local boards across spaces.</li>
+            <li><code>parchment://active-board/outline</code> — Semantic Markdown summary of the currently open board.</li>
+            <li><code>parchment://active-board/selection</code> — JSON summary scoped strictly to currently selected shapes on canvas.</li>
+          </ul>
+
+          <h2 id="security-and-controls">Security &amp; Permission Controls</h2>
+          <ul>
+            <li><strong>Loopback Only:</strong> Binds exclusively to <code>127.0.0.1</code> (never exposed on LAN or external interfaces).</li>
+            <li><strong>Cross-Site Origin Guard:</strong> Rejects browser requests with non-localhost <code>Origin</code> headers with <code>HTTP 403 Forbidden</code>.</li>
+            <li><strong>Instant Read-Only / Kill Switch:</strong> Toggle <strong>Enable Local MCP Server</strong> or switch off <strong>Allow Agents to Edit Canvas</strong> anytime inside <em>Settings → AI &amp; Co-Pilot</em>.</li>
+          </ul>
+
+          <div class="docs-pager">
+            <a class="docs-pager-link" href="./focus-ambience.html">
+              <span class="docs-pager-dir">← Previous</span>
+              <span class="docs-pager-title">Focus Timer &amp; Ambience</span>
+            </a>
+            <a class="docs-pager-link next" href="./storage-backups.html">
+              <span class="docs-pager-dir">Next →</span>
+              <span class="docs-pager-title">Storage, Backups &amp; Sync</span>
+            </a>
+          </div>
+        </article>
+      </main>
+
+      <aside class="docs-toc" aria-label="On This Page">
+        <div class="docs-toc-title">On This Page</div>
+        <ul id="docsTocList" class="docs-toc-list"></ul>
+      </aside>
+    </div>
+
+    <script src="./docs.js"></script>
+  </body>
+</html>

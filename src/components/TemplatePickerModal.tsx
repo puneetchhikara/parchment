@@ -1,9 +1,11 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import type { Editor } from 'tldraw'
 import {
   X,
   Search,
   LayoutTemplate,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react'
 import {
   DESIGNER_TEMPLATES,
@@ -32,7 +34,30 @@ export const TemplatePickerModal: React.FC<TemplatePickerModalProps> = ({
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<TemplateCategory>('All')
   const [searchQuery, setSearchQuery] = useState('')
+  const [isExpanded, setIsExpanded] = useState(false)
   const [guideTemplate, setGuideTemplate] = useState<DesignerTemplate | null>(null)
+  const trayRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isOpen || guideTemplate) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    const handleOutside = (e: MouseEvent) => {
+      if (mode !== 'insert') return
+      const target = e.target as HTMLElement | null
+      if (!target) return
+      if (trayRef.current && trayRef.current.contains(target)) return
+      if (target.closest('.miro-toolbar-container') || target.closest('.studio-bottom-tray')) return
+      onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('mousedown', handleOutside)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('mousedown', handleOutside)
+    }
+  }, [isOpen, guideTemplate, mode, onClose])
 
   if (!isOpen) return null
 
@@ -70,6 +95,108 @@ export const TemplatePickerModal: React.FC<TemplatePickerModalProps> = ({
     onClose()
   }
 
+  if (mode === 'insert') {
+    return (
+      <div
+        className={`studio-bottom-tray templates-bottom-tray ${isExpanded ? 'is-expanded' : ''}`}
+        ref={trayRef}
+        role="region"
+        aria-label="Design Templates"
+      >
+        <div className="tray-header-row">
+          <div className="tray-segmented-pills" role="tablist" aria-label="Design Thinking Stages">
+            {TEMPLATE_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`tray-pill-btn ${selectedCategory === cat ? 'active' : ''}`}
+                onClick={() => setSelectedCategory(cat)}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div className="tray-header-right">
+            <div className="tray-search-box">
+              <Search size={14} className="tray-search-icon" />
+              <input
+                type="text"
+                className="tray-search-input"
+                placeholder="Search templates..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                autoFocus
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="tray-search-clear"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className={`tray-filter-btn tray-expand-btn ${isExpanded ? 'active' : ''}`}
+              onClick={() => setIsExpanded((v) => !v)}
+              title={isExpanded ? 'Collapse tray' : 'Expand tray to browse more'}
+            >
+              {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
+
+            <button
+              type="button"
+              className="tray-close-btn"
+              onClick={onClose}
+              title="Close Templates (Esc)"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div
+          className="tray-hscroll-strip"
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.currentTarget.scrollLeft += e.deltaY
+            }
+          }}
+        >
+          {filteredTemplates.length > 0 ? (
+            <div className="tray-templates-hgrid">
+              {filteredTemplates.map((tpl) => (
+                <div
+                  key={tpl.id}
+                  className="tray-template-mini-card"
+                  onClick={() => handleApplyTemplate(tpl)}
+                  title={`${tpl.title} — ${tpl.description}`}
+                >
+                  <div
+                    className="tray-template-thumb"
+                    dangerouslySetInnerHTML={{ __html: tpl.thumbnailSvg }}
+                  />
+                  <div className="tray-template-info">
+                    <span className="tray-template-stage">{tpl.category}</span>
+                    <span className="tray-template-name">{tpl.title}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="panel-empty-state">
+              No templates found matching &ldquo;{searchQuery}&rdquo;
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="miro-modal-backdrop" onClick={onClose}>
       <div
@@ -86,9 +213,7 @@ export const TemplatePickerModal: React.FC<TemplatePickerModalProps> = ({
               <div>
                 <h3>Templates for Designers</h3>
                 <span className="modal-subtitle">
-                  {mode === 'insert'
-                    ? 'Add pre-built design thinking frames and structures to your current board'
-                    : 'Start a new board with pre-built design thinking frameworks'}
+                  Start a fresh parchment from a curated design framework
                 </span>
               </div>
             </div>
@@ -177,7 +302,7 @@ export const TemplatePickerModal: React.FC<TemplatePickerModalProps> = ({
                             handleApplyTemplate(tpl)
                           }}
                         >
-                          {mode === 'insert' ? 'Add to Board' : 'Use Template'}
+                          Use Template
                         </button>
                         <button
                           type="button"

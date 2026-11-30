@@ -10,7 +10,20 @@ import {
   Settings,
   FileText,
   FileCode,
+  Music,
+  Volume2,
+  VolumeX,
+  Play,
+  Pause,
+  Copy,
+  ArrowUpCircle,
 } from 'lucide-react'
+import {
+  getCachedUpdateState,
+  subscribeUpdater,
+  isActionableUpdate,
+  type UpdateCheckResult,
+} from '../utils/updaterManager'
 import {
   exportBoardAsFile,
   loadBoardFromFile,
@@ -18,7 +31,8 @@ import {
   exportBoardAsPdf,
   saveBoardToLocalStorage,
 } from '../utils/localPersistence'
-import { MiroTimerIcon } from './MiroTimer'
+import { copyBoardAsMarkdown } from '../utils/boardMarkdown'
+import { MiroTimerIcon, FOCUS_SOUND_PADS } from './MiroTimer'
 import { isMacPlatform } from '../utils/platform'
 
 interface MiroTopBarProps {
@@ -58,6 +72,60 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
 
   const [internalCanUndo, setInternalCanUndo] = useState(canUndo)
   const [internalCanRedo, setInternalCanRedo] = useState(canRedo)
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(() => getCachedUpdateState())
+  const [podState, setPodState] = useState<{
+    activePod: 'timer' | 'music' | null
+    activeSound: string
+    activeSoundLabel: string
+    isSoundPlaying: boolean
+    isSoundPaused: boolean
+    isMuted: boolean
+  }>({
+    activePod: isTimerOpen ? 'timer' : null,
+    activeSound: 'none',
+    activeSoundLabel: '',
+    isSoundPlaying: false,
+    isSoundPaused: false,
+    isMuted: false,
+  })
+
+  useEffect(() => {
+    const handlePodState = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          activePod: 'timer' | 'music' | null
+          activeSound?: string
+          activeSoundLabel?: string
+          isSoundPlaying: boolean
+          isSoundPaused?: boolean
+          isMuted?: boolean
+        }>
+      ).detail
+      if (detail) {
+        setPodState({
+          activePod: detail.activePod,
+          activeSound: detail.activeSound || 'none',
+          activeSoundLabel: detail.activeSoundLabel || '',
+          isSoundPlaying: Boolean(detail.isSoundPlaying),
+          isSoundPaused: Boolean(detail.isSoundPaused),
+          isMuted: Boolean(detail.isMuted),
+        })
+      }
+    }
+    window.addEventListener('parchment:top-pod-state', handlePodState)
+    return () => window.removeEventListener('parchment:top-pod-state', handlePodState)
+  }, [])
+
+  useEffect(() => {
+    return subscribeUpdater((info) => setUpdateInfo(info))
+  }, [])
+
+  const hasActionableUpdate = isActionableUpdate(updateInfo)
+
+  const toggleTopPod = (pod: 'timer' | 'music') => {
+    window.dispatchEvent(new CustomEvent('parchment:toggle-top-pod', { detail: { pod } }))
+    void onToggleTimer
+  }
 
   useEffect(() => {
     if (!editor) return
@@ -119,25 +187,23 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
         onChange={handleFileChange}
       />
 
-      {/* Left group: individual floating islands */}
+      {/* Left group: single unified frosted-glass capsule */}
       <div className="miro-topbar-left">
-        {/* Island 1: Dedicated Parchment Brand Island */}
-        <button
-          type="button"
-          className="topbar-island parchment-brand-island clickable"
-          onClick={onGoToDashboard}
-          title="Parchment Dashboard (Home)"
-          aria-label="Parchment Dashboard (Home)"
-        >
-          <img
-            src="/parchment_icon.png"
-            alt="Parchment"
-            className="parchment-brand-icon-img"
-          />
-        </button>
+        <div className="topbar-island topbar-unified-left">
+          <button
+            type="button"
+            className="topbar-brand-btn"
+            onClick={onGoToDashboard}
+            title="Parchment Dashboard (Home)"
+            aria-label="Parchment Dashboard (Home)"
+          >
+            <img
+              src="/parchment_icon.png"
+              alt="Parchment"
+              className="parchment-brand-icon-img"
+            />
+          </button>
 
-        {/* Island 2: Dedicated Board Title Island */}
-        <div className="topbar-island board-title-island">
           <div className="miro-title-container">
             {isEditingTitle ? (
               <input
@@ -161,11 +227,11 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
               </span>
             )}
           </div>
-        </div>
 
-        {/* Island 3: Dedicated Undo / Redo Island */}
-        <div className="topbar-island topbar-undo-island">
+          <span className="topbar-island-divider" />
+
           <button
+            type="button"
             className="topbar-tool-btn"
             disabled={!effectiveCanUndo}
             onClick={() => editor?.undo()}
@@ -174,6 +240,7 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
             <Undo2 size={15} />
           </button>
           <button
+            type="button"
             className="topbar-tool-btn"
             disabled={!effectiveCanRedo}
             onClick={() => editor?.redo()}
@@ -184,39 +251,100 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
         </div>
       </div>
 
-      {/* Right group: Timer, Export & Settings Island */}
+      {/* Right group: Dynamic Island Ambience Widget (when playing) + Timer capsule + Export/Settings capsule */}
       <div className="miro-topbar-right">
-        <div className="topbar-island topbar-actions-island">
-          {/* Miro Timer & Music button */}
-          {onToggleTimer && (
-            <button
-              className={`miro-icon-btn timer-btn ${isTimerOpen ? 'active' : ''} ${isTimerRunning ? 'running' : ''}`}
-              onClick={onToggleTimer}
-              title="Timer & Music"
-            >
-              <MiroTimerIcon size={16} />
-              {isTimerRunning && (
-                <span className="topbar-timer-badge">
-                  {Math.floor(timerRemainingSeconds / 60)
-                    .toString()
-                    .padStart(2, '0')}
-                  :
-                  {(timerRemainingSeconds % 60)
-                    .toString()
-                    .padStart(2, '0')}
-                </span>
+        {/* Dynamic Island Rectangular Ambience Widget when sound is active or paused */}
+        {(podState.isSoundPlaying || podState.isSoundPaused) && podState.activeSound !== 'none' && (
+          <div
+            className={`topbar-ambience-island vibe-${podState.activeSound} ${podState.isSoundPaused ? 'is-paused' : ''} ${podState.isMuted ? 'is-muted' : ''} ${podState.activePod === 'music' ? 'is-open' : ''}`}
+            onClick={() => toggleTopPod('music')}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') toggleTopPod('music')
+            }}
+            title={`${podState.activeSoundLabel || 'Ambience'} — Click to switch soundscape`}
+          >
+            <span className="ambience-island-icon" aria-hidden="true">
+              {FOCUS_SOUND_PADS.find((p) => p.id === podState.activeSound)?.renderIcon() || (
+                <Music size={15} />
               )}
+            </span>
+            <span className="ambience-island-label">
+              {podState.activeSoundLabel || 'Ambience'}
+            </span>
+            <button
+              type="button"
+              className={`ambience-island-ctrl-btn ${podState.isSoundPaused ? 'is-paused' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                window.dispatchEvent(new CustomEvent('parchment:toggle-sound-playpause'))
+              }}
+              title={podState.isSoundPlaying ? 'Pause ambience' : 'Resume ambience'}
+              aria-label={podState.isSoundPlaying ? 'Pause ambience' : 'Resume ambience'}
+            >
+              {podState.isSoundPlaying ? <Pause size={12} /> : <Play size={12} />}
+            </button>
+            <button
+              type="button"
+              className={`ambience-island-mute-btn ${podState.isMuted ? 'muted' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                window.dispatchEvent(new CustomEvent('parchment:toggle-sound-mute'))
+              }}
+              title={podState.isMuted ? 'Unmute ambience' : 'Mute ambience'}
+              aria-label={podState.isMuted ? 'Unmute ambience' : 'Mute ambience'}
+            >
+              {podState.isMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            </button>
+          </div>
+        )}
+
+        {/* Capsule 1: Timer & Music (Music collapses into Dynamic Island widget above when playing) */}
+        <div className="topbar-island topbar-studio-capsule topbar-unified-right">
+          <button
+            type="button"
+            className={`miro-icon-btn timer-btn focus-toggle-btn ${podState.activePod === 'timer' ? 'active' : ''} ${isTimerRunning ? 'running' : ''}`}
+            onClick={() => toggleTopPod('timer')}
+            title="Pomodoro & Timer"
+          >
+            <MiroTimerIcon size={15} />
+            {isTimerRunning && (
+              <span className="topbar-timer-badge">
+                {Math.floor(timerRemainingSeconds / 60)
+                  .toString()
+                  .padStart(2, '0')}
+                :
+                {(timerRemainingSeconds % 60)
+                  .toString()
+                  .padStart(2, '0')}
+              </span>
+            )}
+          </button>
+
+          {!((podState.isSoundPlaying || podState.isSoundPaused) && podState.activeSound !== 'none') && (
+            <button
+              type="button"
+              className={`miro-icon-btn focus-toggle-btn ${podState.activePod === 'music' ? 'active' : ''}`}
+              onClick={() => toggleTopPod('music')}
+              title="Nature Ambience"
+            >
+              <Music size={15} />
             </button>
           )}
+        </div>
 
-          {/* Export icon button (icon-only, no text and no dropdown chevron) */}
+        {/* Capsule 2: Export / Downloads & Settings */}
+        <div className="topbar-island topbar-actions-island topbar-unified-right">
+          {/* Export / Save button */}
           <div className="topbar-export-wrapper" ref={exportMenuRef}>
             <button
+              type="button"
               className="miro-icon-btn export-btn"
               onClick={() => setExportMenuOpen(!exportMenuOpen)}
-              title="Export (PNG, SVG, PDF, .parchment)"
+              title="Export & Copy Markdown (PNG, SVG, PDF, .parchment)"
             >
-              <Download size={16} />
+              <Download size={15} />
             </button>
 
             {exportMenuOpen && (
@@ -250,6 +378,51 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
                 >
                   <FileText size={15} />
                   <span>Export as PDF</span>
+                </button>
+                <div className="menu-divider" />
+                {editor && editor.getSelectedShapeIds().length > 0 && (
+                  <button
+                    className="dropdown-item"
+                    onClick={async () => {
+                      const res = await copyBoardAsMarkdown(editor, title, { selectionOnly: true })
+                      window.dispatchEvent(
+                        new CustomEvent('parchment:toast', {
+                          detail: {
+                            text: res.ok
+                              ? `Copied selection as Markdown (${res.itemCount} items)`
+                              : 'Could not copy Markdown to clipboard',
+                            icon: res.ok ? '📋' : '⚠️',
+                          },
+                        })
+                      )
+                      setExportMenuOpen(false)
+                    }}
+                  >
+                    <Copy size={15} />
+                    <span>Copy Selection as Markdown</span>
+                  </button>
+                )}
+                <button
+                  className="dropdown-item"
+                  onClick={async () => {
+                    if (editor) {
+                      const res = await copyBoardAsMarkdown(editor, title, { selectionOnly: false })
+                      window.dispatchEvent(
+                        new CustomEvent('parchment:toast', {
+                          detail: {
+                            text: res.ok
+                              ? `Copied board as Markdown (${res.itemCount} items)`
+                              : 'Could not copy Markdown to clipboard',
+                            icon: res.ok ? '📋' : '⚠️',
+                          },
+                        })
+                      )
+                    }
+                    setExportMenuOpen(false)
+                  }}
+                >
+                  <Copy size={15} />
+                  <span>Copy Board as Markdown</span>
                 </button>
                 <div className="menu-divider" />
                 <button
@@ -289,14 +462,34 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
             )}
           </div>
 
+          {/* Update Available Pill */}
+          {hasActionableUpdate && onOpenSettings && (
+            <button
+              type="button"
+              className="update-available-pill topbar-update-pill"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent('parchment:open-settings-tab', { detail: { tab: 'updates' } })
+                )
+                onOpenSettings()
+              }}
+              title={`Update to Parchment v${updateInfo?.latestVersion}`}
+            >
+              <ArrowUpCircle size={14} />
+              <span>Update Available</span>
+            </button>
+          )}
+
           {/* Settings icon button */}
           {onOpenSettings && (
             <button
               className="miro-icon-btn settings-btn"
               onClick={onOpenSettings}
-              title="App Settings"
+              title={hasActionableUpdate ? `App Settings (Update v${updateInfo?.latestVersion} available)` : 'App Settings'}
+              style={{ position: 'relative' }}
             >
               <Settings size={16} />
+              {hasActionableUpdate && <span className="settings-update-dot" aria-hidden="true" />}
             </button>
           )}
         </div>

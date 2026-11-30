@@ -18,6 +18,8 @@ import { unpackSeedToBoards } from './seed-boards.mjs'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const rootDir = path.resolve(__dirname, '..')
+const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8'))
+const appVersion = pkg.version || '1.0.0'
 
 const isMac = process.platform === 'darwin' || process.argv.includes('--mac-bundle-only')
 const isWin = process.platform === 'win32'
@@ -25,6 +27,10 @@ const isWin = process.platform === 'win32'
 console.log('======================================================')
 console.log(`  PARCHMENT DESKTOP BUILDER (${process.platform})`)
 console.log('======================================================')
+
+if (process.platform === 'darwin') {
+  migrateMacBoardsDir()
+}
 
 // 1. Only unpack seed boards if explicitly requested via --seed
 if (process.argv.includes('--seed')) {
@@ -64,9 +70,14 @@ if (fs.existsSync(assetsDir)) {
       `const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/${jsFile}");`
     )
   }
+  launcherSrc = launcherSrc.replace(
+    /const PARCHMENT_VERSION: &str = "[^"]+";/,
+    `const PARCHMENT_VERSION: &str = "${appVersion}";`
+  )
   fs.writeFileSync(launcherPath, launcherSrc, 'utf-8')
   console.log(`  ✔ Synced CSS: ${cssFile}`)
   console.log(`  ✔ Synced JS : ${jsFile}`)
+  console.log(`  ✔ Synced Version: ${appVersion}`)
 }
 
 // 4. Compile native Rust launcher
@@ -162,9 +173,9 @@ function buildMacAppBundle() {
   <key>CFBundleIdentifier</key>
   <string>app.parchment.desktop</string>
   <key>CFBundleVersion</key>
-  <string>1.0.0</string>
+  <string>${appVersion}</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0.0</string>
+  <string>${appVersion}</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleExecutable</key>
@@ -185,10 +196,71 @@ function buildMacAppBundle() {
     execSync('xattr -cr "Parchment.app"', { cwd: rootDir, stdio: 'ignore' })
     execSync('codesign --force --deep --sign - "Parchment.app"', { cwd: rootDir, stdio: 'inherit' })
     console.log('  ✔ Code-signed bundle and sealed resources: Parchment.app')
+
+    if (fs.existsSync('/Applications')) {
+      execSync('rm -rf "/Applications/Parchment.app" && cp -R "Parchment.app" "/Applications/Parchment.app"', {
+        cwd: rootDir,
+        stdio: 'inherit',
+      })
+      execSync('xattr -cr "/Applications/Parchment.app"', { cwd: rootDir, stdio: 'ignore' })
+      execSync('codesign --force --deep --sign - "/Applications/Parchment.app"', {
+        cwd: rootDir,
+        stdio: 'inherit',
+      })
+      console.log('  ✔ Synced and signed /Applications/Parchment.app')
+    }
   } catch (err) {
     console.warn('  (Note: codesign warning:', err?.message || err, ')')
   }
 
   console.log('  ✔ Built macOS Application Bundle: ./Parchment.app')
   console.log('  → Run `open Parchment.app` or drag `Parchment.app` to /Applications!')
+}
+
+function copyMissingRecursive(srcDir, destDir) {
+  if (!fs.existsSync(srcDir)) return 0
+  fs.mkdirSync(destDir, { recursive: true })
+  let copied = 0
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const srcPath = path.join(srcDir, entry.name)
+    const destPath = path.join(destDir, entry.name)
+    if (entry.isDirectory()) {
+      copied += copyMissingRecursive(srcPath, destPath)
+    } else if (!fs.existsSync(destPath)) {
+      fs.copyFileSync(srcPath, destPath)
+      copied += 1
+    }
+  }
+  return copied
+}
+
+function migrateMacBoardsDir() {
+  const home = process.env.HOME
+  if (!home) return
+
+  const legacyDir = path.join(home, 'Documents', 'Parchment')
+  const newDir = path.join(home, 'Parchment')
+  if (fs.existsSync(legacyDir)) {
+    const copiedCount = copyMissingRecursive(legacyDir, newDir)
+    if (copiedCount > 0) {
+      console.log(`✔ Migrated ${copiedCount} item(s) from ~/Documents/Parchment to ~/Parchment`)
+    }
+  }
+
+  const settingsPath = path.join(home, 'Library', 'Application Support', 'Parchment', 'settings.json')
+  if (fs.existsSync(settingsPath)) {
+    try {
+      const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'))
+      if (
+        typeof settings.storageRoot === 'string' &&
+        /Documents[\\/]Parchment[\\/]?$/.test(settings.storageRoot.trim())
+      ) {
+        settings.storageRoot = ''
+        fs.writeFileSync(settingsPath, JSON.stringify(settings), 'utf-8')
+        console.log('✔ Updated settings.json storageRoot to use ~/Parchment by default')
+      }
+    } catch {
+      // Ignore malformed user settings
+    }
+  }
 }

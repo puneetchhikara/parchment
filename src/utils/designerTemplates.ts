@@ -110,17 +110,19 @@ function createLineShape(
 }
 
 export function sortTemplateShapesByLayer(shapes: any[]): any[] {
+  const cleaned = shapes.filter(
+    (s) => !(s?.meta?.templateRole === 'sticker' || s?.meta?.sticker)
+  )
   const getRank = (s: any) => {
     if (s.type === 'frame') return 0
     const role = s.meta?.templateRole
     if (role === 'zone' || role === 'side-card') return 1
     if (role === 'header-card' || role === 'step-card' || s.type === 'line' || s.type === 'geo') return 2
     if (s.type === 'arrow') return 3
-    if (role === 'sticker' || s.meta?.sticker) return 5
     if (s.type === 'note' || role === 'sticky' || s.type === 'image' || s.type === 'text') return 4
     return 2
   }
-  return [...shapes].sort((a, b) => getRank(a) - getRank(b))
+  return [...cleaned].sort((a, b) => getRank(a) - getRank(b))
 }
 
 function createOpenZone(
@@ -295,7 +297,7 @@ export function createSmileySticker(
     type: 'note',
     x,
     y,
-    rotation,
+    rotation: (rotation * Math.PI) / 180,
     meta: {
       templateRole: 'sticker',
       sticker: true,
@@ -359,10 +361,11 @@ function createBlankSticky(
   id: string,
   x: number,
   y: number,
-  _color: string,
+  color: string = 'yellow',
   placeholder: string = 'Add your note...',
   scale: number = 0.62
 ) {
+  const resolvedColor = color && STICKY_PALETTE.has(color) ? color : 'yellow'
   return {
     id: createShapeId(id),
     type: 'note',
@@ -374,7 +377,7 @@ function createBlankSticky(
       fontFamily: "'Inter', sans-serif",
     },
     props: {
-      color: 'grey',
+      color: resolvedColor,
       size: 's',
       font: 'sans',
       align: 'start',

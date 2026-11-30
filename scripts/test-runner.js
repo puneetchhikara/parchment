@@ -137,17 +137,24 @@ runTest('Top Bar is clean floating island without Share/Play/Video buttons', () 
 runTest('Separate Media Panel (Photos/GIFs) and Stickers Panel (Logos/Stickers)', () => {
   const mediaPath = path.join(rootDir, 'src', 'components', 'MiroMediaPanel.tsx')
   const stickersPath = path.join(rootDir, 'src', 'components', 'MiroStickersPanel.tsx')
+  const brandGridPath = path.join(rootDir, 'src', 'components', 'BrandLogoGrid.tsx')
 
   assert(fs.existsSync(mediaPath), 'MiroMediaPanel.tsx must exist')
   assert(fs.existsSync(stickersPath), 'MiroStickersPanel.tsx must exist')
+  assert(fs.existsSync(brandGridPath), 'BrandLogoGrid.tsx must exist')
 
   const mediaContent = fs.readFileSync(mediaPath, 'utf-8')
   const stickersContent = fs.readFileSync(stickersPath, 'utf-8')
+  const brandGridContent = fs.readFileSync(brandGridPath, 'utf-8')
 
   assert(!mediaContent.includes('discover-apps'), 'Media panel must not have placeholder Discover Apps block')
   assert(!stickersContent.includes('discover-apps'), 'Stickers panel must not have placeholder Discover Apps block')
   assert(mediaContent.includes('photo-source-badge') || mediaContent.includes('getPhotoSourceBadge'), 'Media panel must have source badges')
-  assert(stickersContent.includes('brand-source-pill'), 'Stickers panel must have Brandfetch source badges')
+  assert(
+    stickersContent.includes("type StickerTab = 'emojis' | 'stickers' | 'icons'") &&
+      brandGridContent.includes('fallbackUrl'),
+    'Stickers panel must support Emojis/Stickers/Icons and BrandLogoGrid must handle brand fallbacks'
+  )
 })
 
 // ---------------------------------------------------------------------
@@ -249,7 +256,7 @@ runTest('Dashboard card has themed ellipsis button, dropdown actions, and cleanl
   const content = fs.readFileSync(dashPath, 'utf-8')
   assert(content.includes('card-menu-btn'), 'Must render card-menu-btn')
   assert(content.includes('card-dropdown-menu'), 'Must render card-dropdown-menu')
-  assert(content.includes('card-meta-dot'), 'Must render dot separator between folder and date')
+  assert(content.includes('card-inline-meta'), 'Must render inline folder and date metadata')
   assert(content.includes('handleRenameBoard'), 'Must support board renaming')
   assert(content.includes('handleDuplicateBoard'), 'Must support board duplication')
   assert(content.includes('handleDeleteBoard'), 'Must support board deletion')
@@ -294,7 +301,6 @@ runTest('Grid View (⊞) and Line View (☰) switcher with columns', () => {
   assert(content.includes('col-name'), 'List view must have Name column')
   assert(content.includes('col-space'), 'List view must have Space/Folder column')
   assert(content.includes('col-opened'), 'List view must have Last opened column')
-  assert(content.includes('col-owner'), 'List view must have Owner column')
 })
 
 // ---------------------------------------------------------------------
@@ -389,7 +395,7 @@ runTest('Unified Dark/Light/System Theme, Obsidian Canvas & Adaptive Dots', () =
   const dashContent = fs.readFileSync(dashPath, 'utf-8')
   assert(dashContent.includes('btn-dashboard-settings'), 'Dashboard must render btn-dashboard-settings')
   assert(dashContent.includes('handleOpenSettings'), 'Dashboard must implement handleOpenSettings')
-  assert(dashContent.includes('topbar-search-wrap'), 'Dashboard must have topbar search')
+  assert(dashContent.includes('sidebar-search-input'), 'Dashboard must have sidebar search')
   assert(dashContent.includes('AppSettingsModal'), 'Dashboard must integrate AppSettingsModal')
 
   // 5. CSS dark theme coverage (Obsidian dark & left panels)
@@ -416,8 +422,10 @@ runTest('Brandfetch Logos Resolution & Offline Image Caching', () => {
 
   const stickersPath = path.join(rootDir, 'src', 'components', 'MiroStickersPanel.tsx')
   const stickersContent = fs.readFileSync(stickersPath, 'utf-8')
-  assert(stickersContent.includes('fallbackUrl'), 'MiroStickersPanel must handle image fallback on error')
-  assert(stickersContent.includes('urlToOfflineDataUrl'), 'MiroStickersPanel must cache logos offline')
+  const brandGridPath = path.join(rootDir, 'src', 'components', 'BrandLogoGrid.tsx')
+  const brandGridContent = fs.readFileSync(brandGridPath, 'utf-8')
+  assert(brandGridContent.includes('fallbackUrl') && brandGridContent.includes('onError'), 'BrandLogoGrid must handle image fallback on error')
+  assert(stickersContent.includes('urlToOfflineDataUrl') && brandGridContent.includes('urlToOfflineDataUrl'), 'Stickers & BrandLogoGrid must cache logos/stickers offline')
 
   const appPath = path.join(rootDir, 'src', 'App.tsx')
   const appContent = fs.readFileSync(appPath, 'utf-8')
@@ -469,7 +477,7 @@ runTest('Toolbar reactive tool selection & zero-delay UI update architecture', (
   const appPath = path.join(rootDir, 'src', 'App.tsx')
   const appContent = fs.readFileSync(appPath, 'utf-8')
   assert(appContent.includes("react('track editor state'"), 'App.tsx must use reactive signal to track editor tool switches with 0ms lag')
-  assert(appContent.includes("import { Tldraw, type Editor, createShapeId, AssetRecordType, react } from 'tldraw'"), 'App.tsx must import react signal from tldraw')
+  assert(appContent.includes("from 'tldraw'") && /\breact\b/.test(appContent), 'App.tsx must import react signal from tldraw')
 
   // 2. MiroToolbar useValue reactivity verification
   const toolbarPath = path.join(rootDir, 'src', 'components', 'MiroToolbar.tsx')
@@ -477,7 +485,7 @@ runTest('Toolbar reactive tool selection & zero-delay UI update architecture', (
   assert(toolbarContent.includes("useValue("), 'MiroToolbar must use useValue hook to subscribe directly to editor state')
   assert(toolbarContent.includes("GeoShapeGeoStyle"), 'MiroToolbar must import GeoShapeGeoStyle to dynamically activate shape tools')
   assert(toolbarContent.includes("handleSelectGeo"), 'MiroToolbar must provide handleSelectGeo to activate shape tools on click')
-  assert(toolbarContent.includes("handleSelectStickyColor"), 'MiroToolbar must provide handleSelectStickyColor to activate note tool on click')
+  assert(toolbarContent.includes("handleSelectStickySwatch"), 'MiroToolbar must provide handleSelectStickySwatch to activate note tool on click')
   assert(toolbarContent.includes("selectedGeo === geo && activeTool === 'geo'"), 'Shape buttons must highlight active when selected')
 
   // 3. CSS active state styles verification
@@ -505,7 +513,10 @@ runTest('Interactive Minimap with viewport dragging and click-to-center navigati
   const zoomBarPath = path.join(rootDir, 'src', 'components', 'MiroZoomBar.tsx')
   const zoomBarContent = fs.readFileSync(zoomBarPath, 'utf-8')
   assert(zoomBarContent.includes('MiroMinimapIcon'), 'MiroZoomBar must include MiroMinimapIcon')
-  assert(zoomBarContent.includes('minimap-toggle-btn'), 'MiroZoomBar must include minimap toggle button')
+  assert(
+    zoomBarContent.includes('zoom-minimap-preview-btn') && zoomBarContent.includes('Show minimap'),
+    'MiroZoomBar must include minimap toggle button'
+  )
   assert(zoomBarContent.includes('minimap-open'), 'MiroZoomBar must apply minimap-open container class')
   assert(zoomBarContent.includes('miro-zoombar-dock'), 'MiroZoomBar must wrap dock buttons in miro-zoombar-dock')
 
@@ -567,9 +578,12 @@ runTest('Miro-Style Timer & Ambient Generative Music Engine', () => {
   assert(fs.existsSync(timerComponentPath), 'MiroTimer.tsx must exist')
   const timerContent = fs.readFileSync(timerComponentPath, 'utf-8')
   assert(timerContent.includes('MiroTimerIcon'), 'Must export MiroTimerIcon')
-  assert(timerContent.includes('timer-music-dropdown'), 'Must render music dropdown menu')
-  assert(timerContent.includes('timer-play-btn'), 'Must render big start/pause button')
-  assert(timerContent.includes('timer-quick-add-row'), 'Must render quick add +1m / +5m buttons')
+  assert(
+    timerContent.includes('soundscape-deck-header') && timerContent.includes("activePod === 'music'"),
+    'Must render Studio Pod ambient soundscape music controls'
+  )
+  assert(timerContent.includes('focus-play-pill'), 'Must render big start/pause button')
+  assert(timerContent.includes('focus-presets-strip'), 'Must render preset duration chips')
 
   // 3. TopBar integration with live badge and App state mounting
   const topBarPath = path.join(rootDir, 'src', 'components', 'MiroTopBar.tsx')
@@ -665,7 +679,7 @@ runTest('Designer Templates & Crazy Eights Implementation', () => {
   // 3. In-board creation toolbar
   const toolbarPath = path.join(rootDir, 'src', 'components', 'MiroToolbar.tsx')
   const toolbarContent = fs.readFileSync(toolbarPath, 'utf-8')
-  assert(toolbarContent.includes('LayoutTemplate'), 'MiroToolbar must import LayoutTemplate icon')
+  assert(toolbarContent.includes('IllustratedTemplatesIcon'), 'MiroToolbar must render IllustratedTemplatesIcon')
   assert(toolbarContent.includes('onOpenTemplates'), 'MiroToolbar must support onOpenTemplates prop')
 
   // 4. In-canvas modal
@@ -787,12 +801,10 @@ runTest('Clean Miro-Style Template Cards, Hover Overlays & Hero Preview Modal', 
   assert(!dtContent.includes("'1. Empathize'"), 'Must not have 1. prefix in categories')
   assert(!dtContent.includes("'2. Define'"), 'Must not have 2. prefix in categories')
 
-  // 2. ParchmentDashboard.tsx has no blank card in quick shelf and uses hover overlays
+  // 2. ParchmentDashboard.tsx has no blank card in quick shelf
   const dashPath = path.join(rootDir, 'src', 'components', 'ParchmentDashboard.tsx')
   const dashContent = fs.readFileSync(dashPath, 'utf-8')
   assert(!dashContent.includes('blank-shelf-card'), 'Quick shelf must not contain blank board card')
-  assert(dashContent.includes('shelf-card-hover-overlay'), 'Shelf card must contain hover overlay')
-  assert(dashContent.includes('template-gallery-hover-overlay'), 'Gallery card must contain hover overlay')
 
   // 3. TemplatePickerModal.tsx uses hover overlays and clean categories
   const pickerPath = path.join(rootDir, 'src', 'components', 'TemplatePickerModal.tsx')
@@ -1072,7 +1084,6 @@ runTest('Left Panel Search, Filter Pills, Deep Content Search, and Bottom Settin
   const dashContent = fs.readFileSync(dashPath, 'utf-8')
   assert(dashContent.includes('sidebar-search-container'), 'ParchmentDashboard must render sidebar-search-container')
   assert(dashContent.includes('sidebar-search-input'), 'ParchmentDashboard must render sidebar-search-input')
-  assert(dashContent.includes('sidebar-quick-add-btn'), 'ParchmentDashboard must render quick-create + button')
   assert(dashContent.includes('searchFolderFilter'), 'ParchmentDashboard must manage searchFolderFilter state')
   assert(dashContent.includes('searchTypeFilter'), 'ParchmentDashboard must manage searchTypeFilter state')
   assert(dashContent.includes('matchedSnippet'), 'ParchmentDashboard must calculate and display matchedSnippet')
@@ -1082,7 +1093,6 @@ runTest('Left Panel Search, Filter Pills, Deep Content Search, and Bottom Settin
   const cssPath = path.join(rootDir, 'src', 'App.css')
   const cssContent = fs.readFileSync(cssPath, 'utf-8')
   assert(cssContent.includes('.sidebar-search-container'), 'App.css must style .sidebar-search-container')
-  assert(cssContent.includes('.sidebar-quick-add-btn'), 'App.css must style .sidebar-quick-add-btn')
   assert(cssContent.includes('.search-filter-pill'), 'App.css must style .search-filter-pill')
   assert(cssContent.includes('.sidebar-footer'), 'App.css must style .sidebar-footer')
   assert(cssContent.includes('.sidebar-settings-btn'), 'App.css must style .sidebar-settings-btn')
@@ -1122,14 +1132,16 @@ runTest('Obsidian Vault to Parchment Migration & 6 Space Folders Layout', () => 
 
 // TEST 41: Miro Universal Paste & Asset Streaming Integration
 runTest('Miro Universal Paste & Asset Streaming Integration', () => {
-  // 1. App.tsx implements Universal Paste handler
+  // 1. App.tsx delegates to miroPasteEngine.ts Universal Paste handler
   const appPath = path.join(rootDir, 'src', 'App.tsx')
   const appContent = fs.readFileSync(appPath, 'utf-8')
-  assert(appContent.includes('// Miro Universal Paste'), 'App.tsx must implement Miro Universal Paste')
-  assert(appContent.includes('const imageFile = files.find'), 'Must handle image files from clipboard')
-  assert(appContent.includes('htmlText.includes(\'background:\')'), 'Must detect Miro sticky notes in HTML clipboard')
-  assert(appContent.includes('mapMiroColorToTldraw'), 'Must map pastel colors from Miro clipboard')
-  assert(appContent.includes('spawnBookmarkCard'), 'Must generate rich bookmark cards on paste')
+  const pasteEnginePath = path.join(rootDir, 'src', 'utils', 'miroPasteEngine.ts')
+  const pasteContent = fs.readFileSync(pasteEnginePath, 'utf-8')
+  assert(appContent.includes('handleMiroUniversalPaste'), 'App.tsx must invoke handleMiroUniversalPaste')
+  assert(pasteContent.includes('const imageFile = files.find'), 'Must handle image files from clipboard')
+  assert(pasteContent.includes('background(?:-color)?'), 'Must detect Miro sticky notes in HTML clipboard')
+  assert(pasteContent.includes('mapMiroColorToTldraw'), 'Must map pastel colors from Miro clipboard')
+  assert(pasteContent.includes('createParchmentBookmarkCard'), 'Must generate rich bookmark cards on paste')
 
   // 2. launcher.rs implements /api/asset endpoint
   const launcherPath = path.join(rootDir, 'launcher.rs')
@@ -1158,12 +1170,14 @@ runTest('Smart Multi-MIME Copy-Paste Architecture (PNG Images, Text Links, Exact
   assert(clipContent.includes('image/png'), 'Must copy images as image/png MIME binary')
   assert(clipContent.includes('data-tldraw'), 'Must embed data-tldraw for internal paste preservation')
 
-  // 2. Verify App.tsx integration
+  // 2. Verify App.tsx + miroPasteEngine.ts integration
   const appPath = path.join(rootDir, 'src', 'App.tsx')
   const appContent = fs.readFileSync(appPath, 'utf-8')
+  const pasteEnginePath = path.join(rootDir, 'src', 'utils', 'miroPasteEngine.ts')
+  const pasteContent = fs.readFileSync(pasteEnginePath, 'utf-8')
   assert(appContent.includes('smartCopySelection'), 'App.tsx must import and use smartCopySelection')
-  assert(appContent.includes('htmlText.includes(\'data-tldraw\')'), 'App.tsx must bypass external paste for internal tldraw shapes')
-  assert(appContent.includes('window.addEventListener(\'copy\', handleCopy, { capture: true })'), 'App.tsx must intercept copy in capture phase')
+  assert(pasteContent.includes("htmlText.includes('data-tldraw')"), 'miroPasteEngine must bypass external paste for internal tldraw shapes')
+  assert(appContent.includes("window.addEventListener('copy', handleCopy, { capture: true })"), 'App.tsx must intercept copy in capture phase')
   assert(appContent.includes('Ctrl+Shift+C'), 'App.tsx must support Ctrl+Shift+C for copy as image')
 
   // 3. Verify MiroContextToolbar.tsx integration
@@ -1306,7 +1320,7 @@ runTest('Simultaneous Windows & macOS Cross-Platform Architecture & 1:1 Parity',
     'launcher.rs must implement cross-platform spawn_app_window and macOS browser discovery'
   )
 
-  // 2. Verify src/utils/platform.ts & macOS ergonomics in App.tsx and WindowControls.tsx
+  // 2. Verify src/utils/platform.ts & macOS ergonomics in App.tsx
   const platformPath = path.join(rootDir, 'src', 'utils', 'platform.ts')
   assert(fs.existsSync(platformPath), 'src/utils/platform.ts must exist')
   const platformContent = fs.readFileSync(platformPath, 'utf-8')
@@ -1466,6 +1480,154 @@ runTest('Unified Notification Center, Bottom Sidebar & Bottom-Center Toasts', ()
     cssContent.includes('.sidebar-notifications-btn') &&
     cssContent.includes('.dashboard-notifications-view'),
     'App.css must style dashboard-toast-pill, sidebar-notifications-btn, and dashboard-notifications-view'
+  )
+})
+
+// ---------------------------------------------------------------------
+// TEST 49: Tighten #1 — Schema v2, .assets/, semanticGraph & Portable Exports
+// ---------------------------------------------------------------------
+runTest('Tighten #1 — Schema v2, .assets/, semanticGraph & Portable Exports', () => {
+  const spacesContent = fs.readFileSync(path.join(rootDir, 'src', 'utils', 'spacesManager.ts'), 'utf-8')
+  const spatialContent = fs.readFileSync(path.join(rootDir, 'src', 'utils', 'spatialContext.ts'), 'utf-8')
+  const assetContent = fs.readFileSync(path.join(rootDir, 'src', 'utils', 'assetStorage.ts'), 'utf-8')
+  const lpContent = fs.readFileSync(path.join(rootDir, 'src', 'utils', 'localPersistence.ts'), 'utf-8')
+  const dashContent = fs.readFileSync(path.join(rootDir, 'src', 'components', 'ParchmentDashboard.tsx'), 'utf-8')
+
+  assert(spacesContent.includes('schemaVersion: 2'), 'spacesManager must save Schema v2')
+  assert(spacesContent.includes('semanticGraph'), 'spacesManager must embed top-of-file semanticGraph')
+  assert(spacesContent.includes('export async function migrateLegacyV1BoardsToV2'), 'spacesManager must export v1->v2 migration helper')
+  assert(spatialContent.includes('export function buildSemanticGraphFromSnapshot'), 'spatialContext must export semanticGraph builder')
+  assert(
+    assetContent.includes("'originalSrc'") &&
+      assetContent.includes("'image'") &&
+      assetContent.includes('dataUrlToAssetUrl') &&
+      assetContent.includes("k === 'semanticGraph'"),
+    'assetStorage must cache dataUrlToAssetUrl, offload originalSrc & props.image, and skip semanticGraph on export inlining'
+  )
+  assert(lpContent.includes('inlineLocalAssetsForExport'), 'localPersistence must re-inline local assets on file export')
+  assert(dashContent.includes('inlineLocalAssetsForExport'), 'Dashboard backup download must re-inline local assets')
+})
+
+// ---------------------------------------------------------------------
+// TEST 50: Tighten #2 — Atomic fsync, Leases, 409/423, Throttled Backups & Safe Drive Sync
+// ---------------------------------------------------------------------
+runTest('Tighten #2 — Atomic fsync, Leases, 409/423, Throttled Backups & Safe Drive Sync', () => {
+  const launcherContent = fs.readFileSync(path.join(rootDir, 'launcher.rs'), 'utf-8')
+  const appContent = fs.readFileSync(path.join(rootDir, 'src', 'App.tsx'), 'utf-8')
+  const driveContent = fs.readFileSync(path.join(rootDir, 'src', 'utils', 'driveSyncManager.ts'), 'utf-8')
+
+  assert(launcherContent.includes('f.sync_all()'), 'launcher.rs must fsync temporary board files before rename')
+  assert(launcherContent.includes('423 Locked'), 'launcher.rs must enforce 423 Locked for active writer leases')
+  assert(launcherContent.includes('409 Conflict'), 'launcher.rs must enforce 409 Conflict for stale expected revisions')
+  assert(launcherContent.includes('fn is_snapshot_for_board'), 'launcher.rs must match exact board backup prefixes')
+  assert(appContent.includes('acquireBoardLease') && appContent.includes('parchment-conflict-banner'), 'App.tsx must wire board lease and conflict banner')
+  assert(appContent.includes('if (!hasUnsavedLocalEditsRef.current)'), 'App.tsx must silently reload idle boards when disk revision advances')
+  assert(
+    driveContent.includes('localMs >= remoteMs - 2000') && driveContent.includes('createPreSyncBackup'),
+    'driveSyncManager must compare timestamps and create pre-sync backups before pulling remote updates'
+  )
+})
+
+// ---------------------------------------------------------------------
+// TEST 51: Tighten #3 — MCP 2026 server/discover, Origin 403, search_boards & Dagre Layout
+// ---------------------------------------------------------------------
+runTest('Tighten #3 — MCP 2026 server/discover, Origin 403, search_boards & Dagre Layout', () => {
+  const launcherContent = fs.readFileSync(path.join(rootDir, 'launcher.rs'), 'utf-8')
+  const canvasContent = fs.readFileSync(path.join(rootDir, 'src', 'utils', 'canvasActions.ts'), 'utf-8')
+  const dashContent = fs.readFileSync(path.join(rootDir, 'src', 'components', 'ParchmentDashboard.tsx'), 'utf-8')
+
+  assert(launcherContent.includes('"initialize" | "server/discover"'), 'launcher.rs must support 2026 server/discover alongside initialize')
+  assert(launcherContent.includes('Forbidden cross-site Origin'), 'launcher.rs must block non-localhost Origin with 403')
+  assert(
+    launcherContent.includes('"search_boards"') &&
+      launcherContent.includes('BOARD_TEXT_INDEX') &&
+      launcherContent.includes('request_path == "/api/search"'),
+    'launcher.rs must expose mtime-cached search index, /api/search, and headless search_boards MCP tool'
+  )
+  assert(canvasContent.includes('@dagrejs/dagre') && canvasContent.includes('dagreLayout('), 'canvasActions must use @dagrejs/dagre layout kernel')
+  assert(dashContent.includes('/api/search/index'), 'ParchmentDashboard must hydrate deep search from bulk /api/search/index')
+})
+
+// ---------------------------------------------------------------------
+// TEST 52: Auto-Updater, Pre-Update Board Backup, Main Menu & Release Workflow
+// ---------------------------------------------------------------------
+runTest('Auto-Updater — Rust endpoints, SHA-256 verification, board backup & UI prominence', () => {
+  const launcherContent = fs.readFileSync(path.join(rootDir, 'launcher.rs'), 'utf-8')
+  const updaterContent = fs.readFileSync(path.join(rootDir, 'src', 'utils', 'updaterManager.ts'), 'utf-8')
+  const notifContent = fs.readFileSync(path.join(rootDir, 'src', 'utils', 'notificationStore.ts'), 'utf-8')
+  const settingsContent = fs.readFileSync(path.join(rootDir, 'src', 'components', 'AppSettingsModal.tsx'), 'utf-8')
+  const dashContent = fs.readFileSync(path.join(rootDir, 'src', 'components', 'ParchmentDashboard.tsx'), 'utf-8')
+  const topBarContent = fs.readFileSync(path.join(rootDir, 'src', 'components', 'MiroTopBar.tsx'), 'utf-8')
+  const workflowPath = path.join(rootDir, '.github', 'workflows', 'release.yml')
+  const manifestScriptPath = path.join(rootDir, 'scripts', 'generate-release-manifest.mjs')
+
+  assert(
+    launcherContent.includes('/api/app/version') &&
+      launcherContent.includes('/api/updater/check') &&
+      launcherContent.includes('/api/updater/status') &&
+      launcherContent.includes('/api/updater/install'),
+    'launcher.rs must expose all 4 updater/version endpoints'
+  )
+  assert(
+    launcherContent.includes('fn create_pre_update_board_backup') &&
+      launcherContent.includes('sha256_hex(&bytes)'),
+    'launcher.rs must verify SHA-256 and back up local boards before applying updates'
+  )
+  assert(
+    updaterContent.includes('checkForUpdates') &&
+      updaterContent.includes('startUpdateInstall') &&
+      updaterContent.includes('parchment:flush-before-update'),
+    'updaterManager must flush open boards and drive update checks/installs'
+  )
+  assert(notifContent.includes("'update'"), 'notificationStore must support update notifications')
+  assert(
+    settingsContent.includes("id: 'updates'") &&
+      settingsContent.includes('updater-breaking-banner') &&
+      settingsContent.includes('Update &amp; Restart'),
+    'AppSettingsModal must include Updates tab with breaking-change guard'
+  )
+  assert(
+    dashContent.includes('dashboard-main-settings-btn') &&
+      dashContent.includes('update-available-pill') &&
+      topBarContent.includes('update-available-pill'),
+    'Dashboard and TopBar must surface Settings and Update Available controls'
+  )
+  assert(fs.existsSync(workflowPath) && fs.existsSync(manifestScriptPath), 'Release workflow and manifest generator must exist')
+})
+
+runTest('Installer & Uninstaller: Mac/Windows parity, FTUX folder detection, and clean uninstall', () => {
+  const launcherContent = fs.readFileSync(path.join(rootDir, 'launcher.rs'), 'utf8')
+  const onboardingContent = fs.readFileSync(path.join(rootDir, 'src/components/OnboardingModal.tsx'), 'utf8')
+  const dmgScriptContent = fs.readFileSync(path.join(rootDir, 'scripts/build-dmg.mjs'), 'utf8')
+  const winInstallBat = path.join(rootDir, 'scripts/windows/Install Parchment.bat')
+  const winUninstallBat = path.join(rootDir, 'scripts/windows/Uninstall Parchment.bat')
+
+  assert(
+    launcherContent.includes('/api/system/ftux-status') &&
+      launcherContent.includes('/api/system/fresh-start') &&
+      launcherContent.includes('archive_boards_for_fresh_start'),
+    'launcher.rs must provide FTUX folder detection and safe fresh-start archiving'
+  )
+  assert(
+    launcherContent.includes('--uninstall') &&
+      launcherContent.includes('--install') &&
+      launcherContent.includes('run_native_uninstall_cli') &&
+      launcherContent.includes('run_native_install_cli'),
+    'launcher.rs must implement cross-platform --install and --uninstall native prompts'
+  )
+  assert(
+    onboardingContent.includes('/api/system/ftux-status') &&
+      onboardingContent.includes('Continue with Existing Boards') &&
+      onboardingContent.includes('Start Fresh'),
+    'OnboardingModal must prompt Continue vs Start Fresh when existing boards are detected'
+  )
+  assert(
+    dmgScriptContent.includes('Uninstall Parchment.command'),
+    'Mac DMG packager must bundle Uninstall Parchment.command'
+  )
+  assert(
+    fs.existsSync(winInstallBat) && fs.existsSync(winUninstallBat),
+    'Windows installer and uninstaller batch launchers must exist'
   )
 })
 

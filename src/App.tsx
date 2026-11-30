@@ -1,5 +1,46 @@
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
-import { Tldraw, type Editor, createShapeId, AssetRecordType, react } from 'tldraw'
+import { useState, useCallback, useEffect, useRef, useMemo, memo } from 'react'
+import {
+  Tldraw,
+  DefaultColorThemePalette,
+  type Editor,
+  createShapeId,
+  AssetRecordType,
+  react,
+  useValue,
+  useEditor,
+  useEditorComponents,
+  type TLShapeId,
+  type TLShapeIndicatorsProps,
+} from 'tldraw'
+
+// Keep Post-it sticky note colors crisp and accurate across both Day (light) and Night (dark) modes.
+// Overrides tldraw's built-in darkMode note darkening so sticky notes never turn muddy.
+const PARCHMENT_NOTE_PALETTE: Record<string, { fill: string; text: string }> = {
+  yellow: { fill: '#FEF08A', text: '#18181B' },
+  orange: { fill: '#FED7AA', text: '#18181B' },
+  'light-red': { fill: '#FECACA', text: '#18181B' },
+  red: { fill: '#FCA5A5', text: '#18181B' },
+  'light-violet': { fill: '#E9D5FF', text: '#18181B' },
+  violet: { fill: '#DDD6FE', text: '#18181B' },
+  'light-blue': { fill: '#BAE6FD', text: '#18181B' },
+  blue: { fill: '#93C5FD', text: '#18181B' },
+  'light-green': { fill: '#BBF7D0', text: '#18181B' },
+  green: { fill: '#86EFAC', text: '#18181B' },
+  grey: { fill: '#F1F5F9', text: '#18181B' },
+  white: { fill: '#FFFFFF', text: '#18181B' },
+  black: { fill: '#1E293B', text: '#FFFFFF' },
+}
+
+for (const [colorKey, noteColors] of Object.entries(PARCHMENT_NOTE_PALETTE)) {
+  const lightEntry = (DefaultColorThemePalette.lightMode as any)[colorKey]
+  const darkEntry = (DefaultColorThemePalette.darkMode as any)[colorKey]
+  if (lightEntry?.note) {
+    lightEntry.note = { ...lightEntry.note, fill: noteColors.fill, text: noteColors.text }
+  }
+  if (darkEntry?.note) {
+    darkEntry.note = { ...darkEntry.note, fill: noteColors.fill, text: noteColors.text }
+  }
+}
 import { toRichText } from '@tldraw/tlschema'
 import { ArrowRight, X } from 'lucide-react'
 import './App.css'
@@ -24,7 +65,11 @@ import { ToolboxModal } from './components/ToolboxModal'
 import { LaserPointerOverlay } from './components/LaserPointerOverlay'
 import { MeasureCalipersOverlay } from './components/MeasureCalipersOverlay'
 import { AudioMemoRecorderOverlay } from './components/AudioMemoRecorderOverlay'
+import { QuickReactionsTray } from './components/QuickReactionsTray'
 import { DESIGNER_TEMPLATES } from './utils/designerTemplates'
+import {
+  scheduleStartupUpdateCheck,
+} from './utils/updaterManager'
 import {
   saveBoardToLocalStorage,
   loadBoardFromFile,
@@ -48,10 +93,75 @@ import {
 import { applyTheme, getResolvedTheme } from './utils/themeManager'
 import { smartCopySelection, triggerParchmentToast } from './utils/parchmentClipboard'
 import { isMacPlatform } from './utils/platform'
+import { fetchIconifySvgDataUrl } from './utils/iconLibrary'
+import { addNotification } from './utils/notificationStore'
+import { startMcpBridge } from './utils/mcpBridge'
+import {
+  getTabClientId,
+  acquireBoardLease,
+  releaseBoardLease,
+  fetchBoardMeta,
+} from './utils/boardSyncGuard'
+import { copyBoardAsMarkdown } from './utils/boardMarkdown'
+import { getGhostShapeSummary } from './utils/spatialContext'
+import { acceptGhostBatch, discardGhostBatch } from './utils/canvasActions'
+
+type BoardConflictState =
+  | { kind: 'disk_changed'; diskRevision: string | null; hasLocalEdits: boolean }
+  | { kind: 'lease_held'; holderId: string }
 
 export function App() {
   const [editor, setEditor] = useState<Editor | null>(null)
-  const [title, setTitle] = useState('Untitled Board')
+  const [title, setTitle] = useState('Untitled Parchment 1')
+  const [boardConflict, setBoardConflict] = useState<BoardConflictState | null>(null)
+  const [ghostProposalSummary, setGhostProposalSummary] = useState<{
+    totalCount: number
+    batchCount: number
+  }>({ totalCount: 0, batchCount: 0 })
+  const ghostSummaryRef = useRef({ totalCount: 0, batchCount: 0 })
+  const boardConflictRef = useRef<BoardConflictState | null>(null)
+  const boardRevisionRef = useRef<string | null>(null)
+  const hasUnsavedLocalEditsRef = useRef(false)
+  const activeLeaseBoardRef = useRef<{ space: string; title: string } | null>(null)
+
+  const setConflictSafe = useCallback((next: BoardConflictState | null) => {
+    boardConflictRef.current = next
+    setBoardConflict(next)
+  }, [])
+
+  const releaseActiveLeaseIfAny = useCallback(
+    (nextSpace?: string, nextTitle?: string, useBeacon = false) => {
+      const prev = activeLeaseBoardRef.current
+      if (!prev) return
+      if (
+        nextSpace !== undefined &&
+        nextTitle !== undefined &&
+        prev.space === nextSpace &&
+        prev.title === nextTitle
+      ) {
+        return
+      }
+      activeLeaseBoardRef.current = null
+      void releaseBoardLease(prev.space, prev.title, useBeacon)
+    },
+    []
+  )
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('parchment_recovered_notice') === '1') {
+        sessionStorage.removeItem('parchment_recovered_notice')
+        addNotification({
+          type: 'success',
+          title: 'Board Recovered',
+          message: 'Recovered from an unexpected glitch and reopened your board safely.',
+        })
+        triggerParchmentToast('Recovered from crash and reopened your board', '✨')
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [])
 
   // Bottom-Center Toast feedback for copy, canvas, save and sync events
   interface CanvasToastState {
@@ -104,7 +214,20 @@ export function App() {
   }, [setTitle])
 
   // Board metadata ref for listener/unload auto-save flush
-  const boardMetaRef = useRef({ title: 'Untitled Board', space: 'Personal' })
+  const boardMetaRef = useRef({ title: 'Untitled Parchment 1', space: 'Personal' })
+
+  useEffect(() => {
+    boardMetaRef.current.title = title
+  }, [title])
+
+  // Start Blender-style non-invasive Local MCP Bridge whenever canvas editor holds the active write lock
+  useEffect(() => {
+    if (!editor || isDashboardView || boardConflict?.kind === 'lease_held') return
+    return startMcpBridge(editor, {
+      getTitle: () => boardMetaRef.current.title || 'Untitled Parchment 1',
+      enforceLayerOrder: (ed) => enforceBoardLayerOrder(ed),
+    })
+  }, [editor, isDashboardView, boardConflict?.kind])
 
   // Navigation History Stack for Mouse Front / Back button support
   interface NavHistoryItem {
@@ -139,6 +262,7 @@ export function App() {
   const [isMediaOpen, setIsMediaOpen] = useState(false)
   const [isDiagramShapesOpen, setIsDiagramShapesOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'general' | 'updates'>('general')
   const [isTimerOpen, setIsTimerOpen] = useState(false)
   const [isTimerRunning, setIsTimerRunning] = useState(false)
   const [timerRemainingSeconds, setTimerRemainingSeconds] = useState(300)
@@ -167,6 +291,18 @@ export function App() {
   // Bring app window to front on launch
   useEffect(() => {
     fetch('/focus').catch(() => {})
+    scheduleStartupUpdateCheck()
+  }, [])
+
+  // Listen for deep-linked Settings tab requests (e.g. "Update Available" pill or Notification Center)
+  useEffect(() => {
+    const handleOpenTab = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab
+      setSettingsInitialTab(tab === 'updates' ? 'updates' : 'general')
+      setIsSettingsOpen(true)
+    }
+    window.addEventListener('parchment:open-settings-tab', handleOpenTab)
+    return () => window.removeEventListener('parchment:open-settings-tab', handleOpenTab)
   }, [])
 
   // Native spell check support for active text editing surfaces (sticky notes, free text, titles)
@@ -220,62 +356,266 @@ export function App() {
     return () => window.removeEventListener('parchment_theme_changed', handler)
   }, [editor])
 
-  // Helper to synchronously flush board save with offline asset preservation and live thumbnail capture
-  const flushSaveBoard = useCallback(async (ed: Editor, space: string, boardTitle: string, captureThumbnail = false) => {
-    if (isBoardLoadingRef.current) return
-    if (!boardTitle || !boardTitle.trim()) return
+  // Helper to synchronously flush board save with offline asset preservation, lease & revision guard
+  const flushSaveBoard = useCallback(
+    async (
+      ed: Editor,
+      space: string,
+      boardTitle: string,
+      captureThumbnail = false,
+      forceOverwrite = false
+    ): Promise<boolean> => {
+      if (isBoardLoadingRef.current) return false
+      if (!boardTitle || !boardTitle.trim()) return false
+      if (boardConflictRef.current !== null && !forceOverwrite) return false
 
-    saveBoardToLocalStorage(ed, boardTitle)
+      saveBoardToLocalStorage(ed, boardTitle)
 
-    // Convert assets offline in background without blocking filesystem write
-    ensureEditorAssetsOffline(ed).catch(() => {})
+      // Convert assets offline in background without blocking filesystem write
+      ensureEditorAssetsOffline(ed).catch(() => {})
 
-    const shapes = ed.getCurrentPageShapes()
-    // Safety guard: never overwrite an existing populated board with 0 shapes if an error or incomplete load occurred
-    if (shapes.length === 0 && boardTitle !== 'Untitled Board') {
-      const storeRecords = ed.getSnapshot()?.document?.store || {}
-      const shapeCount = Object.keys(storeRecords).filter(k => k.startsWith('shape:')).length
-      if (shapeCount === 0) {
-        console.warn('Blocked empty board auto-save over populated file for:', boardTitle)
-        return
-      }
-    }
-    const assets = ed.getAssets()
-    const snapshot = sanitizeSnapshot(ed.getSnapshot())
-
-    // Capture or reuse live thumbnail of board canvas (only when explicitly requested, e.g. navigating to dashboard)
-    let thumb = boardThumbnailRef.current
-    if (captureThumbnail) {
-      try {
-        const generated = await generateBoardThumbnail(ed)
-        if (generated) {
-          thumb = generated
-          boardThumbnailRef.current = generated
+      const shapes = ed.getCurrentPageShapes()
+      // Safety guard: never overwrite an existing populated board with 0 shapes if an error or incomplete load occurred
+      if (shapes.length === 0 && !/^Untitled (Parchment|Board)( \d+)?$/i.test(boardTitle)) {
+        const storeRecords = ed.getSnapshot()?.document?.store || {}
+        const shapeCount = Object.keys(storeRecords).filter(k => k.startsWith('shape:')).length
+        if (shapeCount === 0) {
+          console.warn('Blocked empty board auto-save over populated file for:', boardTitle)
+          return false
         }
-      } catch {}
-    }
+      }
+      const assets = ed.getAssets()
+      const snapshot = sanitizeSnapshot(ed.getSnapshot())
 
-    await saveBoardToSpace(
-      space,
-      boardTitle,
-      {
-        title: boardTitle,
+      // Capture or reuse live thumbnail of board canvas (only when explicitly requested, e.g. navigating to dashboard)
+      let thumb = boardThumbnailRef.current
+      if (captureThumbnail) {
+        try {
+          const generated = await generateBoardThumbnail(ed)
+          if (generated) {
+            thumb = generated
+            boardThumbnailRef.current = generated
+          }
+        } catch {}
+      }
+
+      const saveRes = await saveBoardToSpace(
         space,
-        shapes,
-        assets,
-        snapshot,
-        updatedAt: new Date().toISOString(),
-        thumbnail: thumb || null,
-      },
-      thumb || null
-    )
-  }, [])
+        boardTitle,
+        {
+          title: boardTitle,
+          space,
+          shapes,
+          assets,
+          snapshot,
+          updatedAt: new Date().toISOString(),
+          thumbnail: thumb || null,
+        },
+        thumb || null,
+        {
+          expectedRevision: boardRevisionRef.current,
+          clientId: getTabClientId(),
+          force: forceOverwrite,
+        }
+      )
 
-  // Parchment Custom Stitched Dot Grid Background
-  const tldrawComponents = useMemo(() => ({
-    Background: MiroDotGridBackground,
-    Grid: () => null,
-  }), [])
+      if (saveRes.conflict === 'revision_conflict') {
+        if (saveTimerRef.current) {
+          window.clearTimeout(saveTimerRef.current)
+          saveTimerRef.current = null
+        }
+        setConflictSafe({
+          kind: 'disk_changed',
+          diskRevision: saveRes.currentRevision ?? null,
+          hasLocalEdits: hasUnsavedLocalEditsRef.current,
+        })
+        return false
+      }
+
+      if (saveRes.conflict === 'lease_held') {
+        if (saveTimerRef.current) {
+          window.clearTimeout(saveTimerRef.current)
+          saveTimerRef.current = null
+        }
+        setConflictSafe({
+          kind: 'lease_held',
+          holderId: saveRes.holderId || 'another Parchment window',
+        })
+        return false
+      }
+
+      if (saveRes.ok) {
+        if (saveRes.revision) {
+          boardRevisionRef.current = saveRes.revision
+        }
+        hasUnsavedLocalEditsRef.current = false
+        activeLeaseBoardRef.current = { space, title: boardTitle }
+        if (forceOverwrite) {
+          setConflictSafe(null)
+        }
+        return true
+      }
+
+      return false
+    },
+    [setConflictSafe]
+  )
+
+  // Parchment Custom Stitched Dot Grid Background + Calm Selection-Only Indicators (No Hover Outlines)
+  const ParchmentShapeIndicators = useMemo(
+    () =>
+      memo(function ParchmentShapeIndicators({ hideAll, showAll }: TLShapeIndicatorsProps) {
+        const tlEditor = useEditor()
+        const rPrevIds = useRef<Set<TLShapeId>>(new Set())
+
+        const idsToDisplay = useValue(
+          'parchment selected indicator ids',
+          () => {
+            const prev = rPrevIds.current
+            const next = new Set<TLShapeId>()
+            const instanceState = tlEditor.getInstanceState()
+            const isIdleOrEditing = tlEditor.isInAny('select.idle', 'select.editing_shape')
+            const isInSelectState = tlEditor.isInAny(
+              'select.brushing',
+              'select.scribble_brushing',
+              'select.pointing_shape',
+              'select.pointing_selection',
+              'select.pointing_handle'
+            )
+
+            if (instanceState.isChangingStyle || !(isIdleOrEditing || isInSelectState)) {
+              rPrevIds.current = next
+              return next
+            }
+
+            for (const id of tlEditor.getSelectedShapeIds()) {
+              next.add(id)
+            }
+
+            if (prev.size !== next.size) {
+              rPrevIds.current = next
+              return next
+            }
+            for (const id of next) {
+              if (!prev.has(id)) {
+                rPrevIds.current = next
+                return next
+              }
+            }
+            return prev
+          },
+          [tlEditor]
+        )
+
+        const renderingShapes = useValue('rendering shapes', () => tlEditor.getRenderingShapes(), [tlEditor])
+        const { ShapeIndicator } = useEditorComponents()
+        if (!ShapeIndicator) return null
+
+        return (
+          <>
+            {renderingShapes.map(({ id }) => (
+              <ShapeIndicator
+                key={`${id}_indicator`}
+                shapeId={id}
+                hidden={!showAll && (hideAll || !idsToDisplay.has(id))}
+              />
+            ))}
+          </>
+        )
+      }),
+    []
+  )
+
+  const ParchmentShapeErrorFallback = useMemo(
+    () =>
+      function ParchmentShapeErrorFallback() {
+        return (
+          <div
+            style={{
+              width: '100%',
+              height: '100%',
+              borderRadius: '12px',
+              background: '#fffdf9',
+              border: '1px solid rgba(28, 25, 23, 0.1)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '12px',
+              color: '#78716c',
+              padding: '8px',
+            }}
+          >
+            Item could not be displayed
+          </div>
+        )
+      },
+    []
+  )
+
+  const ParchmentErrorFallback = useMemo(
+    () =>
+      function ParchmentErrorFallback() {
+        const [isAutoRecovering, setIsAutoRecovering] = useState(true)
+
+        useEffect(() => {
+          try {
+            const now = Date.now()
+            const lastTs = Number(sessionStorage.getItem('parchment_crash_recovery_ts') || '0')
+            if (now - lastTs > 6000) {
+              sessionStorage.setItem('parchment_crash_recovery_ts', String(now))
+              sessionStorage.setItem('parchment_recovered_notice', '1')
+              const timer = window.setTimeout(() => {
+                window.location.reload()
+              }, 420)
+              return () => window.clearTimeout(timer)
+            }
+          } catch {
+            // Fall through to manual reopen card
+          }
+          setIsAutoRecovering(false)
+        }, [])
+
+        return (
+          <div className="parchment-recovery-backdrop">
+            <div className="parchment-recovery-card">
+              <div className="parchment-recovery-badge">{isAutoRecovering ? '✨' : '📄'}</div>
+              <h3 className="parchment-recovery-title">
+                {isAutoRecovering ? 'Reopening your board…' : 'Canvas paused safely'}
+              </h3>
+              <p className="parchment-recovery-desc">
+                {isAutoRecovering
+                  ? 'We caught an unexpected glitch and are restoring your workspace automatically.'
+                  : 'Your local boards are safe. Reopen the canvas to continue working.'}
+              </p>
+              {!isAutoRecovering && (
+                <button
+                  type="button"
+                  className="parchment-recovery-btn"
+                  onClick={() => {
+                    sessionStorage.setItem('parchment_recovered_notice', '1')
+                    window.location.reload()
+                  }}
+                >
+                  Reopen Board
+                </button>
+              )}
+            </div>
+          </div>
+        )
+      },
+    []
+  )
+
+  const tldrawComponents = useMemo(
+    () => ({
+      Background: MiroDotGridBackground,
+      Grid: () => null,
+      ShapeIndicators: ParchmentShapeIndicators,
+      ErrorFallback: ParchmentErrorFallback,
+      ShapeErrorFallback: ParchmentShapeErrorFallback,
+    }),
+    [ParchmentShapeIndicators, ParchmentErrorFallback, ParchmentShapeErrorFallback]
+  )
 
   // Camera options supporting 8x-16x deeper zoom out for massive boards
   const cameraOptions = useMemo(() => ({
@@ -325,6 +665,20 @@ export function App() {
       window.clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
     }
+    releaseActiveLeaseIfAny(space, boardTitle)
+    setConflictSafe(null)
+    hasUnsavedLocalEditsRef.current = false
+    boardRevisionRef.current = null
+
+    const lease = await acquireBoardLease(space, boardTitle)
+    if (lease.granted) {
+      activeLeaseBoardRef.current = { space, title: boardTitle }
+    } else if (lease.serverAvailable) {
+      setConflictSafe({
+        kind: 'lease_held',
+        holderId: lease.holderId || 'another Parchment window',
+      })
+    }
 
     // Always wipe canvas first so shapes from another board never bleed through
     try {
@@ -370,8 +724,11 @@ export function App() {
     }
 
     try {
-      const res = await fetch(`/api/board?space=${encodeURIComponent(space)}&title=${encodeURIComponent(boardTitle)}`)
+      const res = await fetch(`/api/board?space=${encodeURIComponent(space)}&title=${encodeURIComponent(boardTitle)}`, {
+        cache: 'no-store',
+      })
       if (res.ok) {
+        boardRevisionRef.current = res.headers.get('X-Parchment-Revision') || lease.revision || null
         const data = await res.json()
 
         // 1. Restore backing assets first if available
@@ -449,7 +806,9 @@ export function App() {
 
         // Microtask / animation frame fit once geometry resolves (only if no saved camera)
         requestAnimationFrame(() => {
-          frameContent()
+          if (!hasValidSavedCam && !computedCam) {
+            frameContent()
+          }
           // Clean up any corrupt error shapes if present on canvas
           try {
             const errorIds = ed.getCurrentPageShapes().filter((s: any) => s.type === 'error').map((s: any) => s.id)
@@ -458,7 +817,6 @@ export function App() {
         })
 
         setTimeout(() => {
-          frameContent()
           isBoardLoadingRef.current = false
         }, 50)
 
@@ -474,7 +832,167 @@ export function App() {
     }
 
     saveBoardToLocalStorage(ed, boardTitle)
-  }, [computeBoardCameraFromShapes])
+  }, [computeBoardCameraFromShapes, releaseActiveLeaseIfAny, setConflictSafe])
+
+  // Single-writer lease heartbeat (8s) and external disk revision detector on focus/visibility
+  useEffect(() => {
+    if (!editor || isDashboardView) return
+    let cancelled = false
+
+    const checkBoardSyncHealth = async () => {
+      if (cancelled || isBoardLoadingRef.current || isDashboardViewRef.current) return
+      const curSpace = boardMetaRef.current.space || 'Personal'
+      const curTitle = boardMetaRef.current.title
+      if (!curTitle || !curTitle.trim()) return
+
+      const currentConflict = boardConflictRef.current
+      if (currentConflict?.kind === 'lease_held') {
+        const meta = await fetchBoardMeta(curSpace, curTitle)
+        if (cancelled || isBoardLoadingRef.current || isDashboardViewRef.current) return
+        if (meta && (!meta.leaseHolder || meta.isLeaseOwner)) {
+          const lease = await acquireBoardLease(curSpace, curTitle)
+          if (cancelled || isBoardLoadingRef.current || isDashboardViewRef.current) return
+          if (lease.granted) {
+            activeLeaseBoardRef.current = { space: curSpace, title: curTitle }
+            if (lease.revision && boardRevisionRef.current && lease.revision !== boardRevisionRef.current) {
+              if (!hasUnsavedLocalEditsRef.current) {
+                await loadBoardIntoEditor(editor, curSpace, curTitle)
+                triggerParchmentToast('Board refreshed with latest updates from other window', '🔄')
+              } else {
+                setConflictSafe({
+                  kind: 'disk_changed',
+                  diskRevision: lease.revision,
+                  hasLocalEdits: true,
+                })
+              }
+            } else {
+              setConflictSafe(null)
+              triggerParchmentToast('Edit lock acquired — auto-save resumed', '🔓')
+            }
+          }
+        }
+        return
+      }
+
+      if (currentConflict !== null) return
+
+      const lease = await acquireBoardLease(curSpace, curTitle)
+      if (cancelled || isBoardLoadingRef.current || isDashboardViewRef.current || !lease.serverAvailable) return
+
+      if (!lease.granted) {
+        if (saveTimerRef.current) {
+          window.clearTimeout(saveTimerRef.current)
+          saveTimerRef.current = null
+        }
+        setConflictSafe({
+          kind: 'lease_held',
+          holderId: lease.holderId || 'another Parchment window',
+        })
+        return
+      }
+
+      activeLeaseBoardRef.current = { space: curSpace, title: curTitle }
+      if (boardRevisionRef.current && lease.revision && lease.revision !== boardRevisionRef.current) {
+        if (saveTimerRef.current) {
+          window.clearTimeout(saveTimerRef.current)
+          saveTimerRef.current = null
+        }
+        if (!hasUnsavedLocalEditsRef.current) {
+          await loadBoardIntoEditor(editor, curSpace, curTitle)
+          triggerParchmentToast('Board refreshed with latest updates from disk', '🔄')
+        } else {
+          setConflictSafe({
+            kind: 'disk_changed',
+            diskRevision: lease.revision,
+            hasLocalEdits: true,
+          })
+        }
+      }
+    }
+
+    const timer = window.setInterval(() => {
+      void checkBoardSyncHealth()
+    }, 8000)
+
+    const handleFocus = () => {
+      void checkBoardSyncHealth()
+    }
+    const handleVisibility = () => {
+      if (!document.hidden) void checkBoardSyncHealth()
+    }
+
+    window.addEventListener('focus', handleFocus)
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', handleFocus)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [editor, isDashboardView, loadBoardIntoEditor, setConflictSafe])
+
+  // Enforces that frames and background zones are sent to the bottom layer
+  const enforceBoardLayerOrder = (ed: Editor) => {
+    try {
+      const allShapes = ed.getCurrentPageShapes()
+      const backShapes: any[] = []
+      for (const shape of allShapes) {
+        if (shape.type === 'frame') {
+          backShapes.push(shape.id)
+        } else if (
+          shape.meta &&
+          (shape.meta.templateRole === 'zone' || shape.meta.templateRole === 'side-card')
+        ) {
+          backShapes.push(shape.id)
+        }
+      }
+      if (backShapes.length > 0) {
+        ed.sendToBack(backShapes)
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // Spawns a Post-it sticky note in the previously selected color at a page coordinate
+  const spawnStickyNoteAtPoint = (ed: Editor, pagePt: { x: number; y: number }) => {
+    let stickyColor = 'yellow'
+    let stickyHex = '#fef08a'
+    try {
+      const mem = (window as any).__parchmentStickyColor
+      const saved = mem || JSON.parse(localStorage.getItem('parchment_sticky_color') || 'null')
+      if (saved?.tldrawColor) stickyColor = saved.tldrawColor
+      if (saved?.hex) stickyHex = saved.hex
+    } catch {}
+    const exactHex = resolveMiroExactColor(stickyColor) || stickyHex
+    const textColor = getContrastTextColor(exactHex)
+
+    const id = createShapeId()
+    ed.createShapes([
+      {
+        id: id as any,
+        type: 'note',
+        x: pagePt.x - 100,
+        y: pagePt.y - 100,
+        props: {
+          color: stickyColor as any,
+          richText: toRichText(''),
+          size: 'm',
+          font: 'sans',
+        },
+        meta: {
+          fillColor: exactHex,
+          textColor,
+          fontFamily: "'Inter', sans-serif",
+        },
+      },
+    ])
+    ed.bringToFront([id])
+    enforceBoardLayerOrder(ed)
+    ed.select(id)
+    ed.setEditingShape(id)
+  }
 
   // Callback when editor mounts
   const handleMount = useCallback((ed: Editor) => {
@@ -483,6 +1001,19 @@ export function App() {
       ;(window as any).__parchment_editor = ed
       ;(window as any).__parchment_setTitle = setTitle
     }
+
+    // Override tldraw SelectTool's default canvas double-click (which creates a plain text box)
+    // so double-clicking blank canvas always spawns a Post-it in the previously selected color.
+    try {
+      const selectTool = ed.root?.children?.select as any
+      const idleState = selectTool?.children?.idle
+      if (idleState && typeof idleState.handleDoubleClickOnCanvas === 'function') {
+        idleState.handleDoubleClickOnCanvas = () => {
+          if (ed.getIsReadonly()) return
+          spawnStickyNoteAtPoint(ed, ed.inputs.currentPagePoint)
+        }
+      }
+    } catch {}
 
     // 1. Configure mouse wheel to zoom in and out and sync theme preference
     const resolvedTheme = getResolvedTheme()
@@ -500,7 +1031,12 @@ export function App() {
     if (pending) {
       pendingBoardActionRef.current = null
       if (pending.type === 'blank') {
-        const blankTitle = pending.title || 'Untitled Board'
+        const blankTitle = pending.title || 'Untitled Parchment 1'
+        const targetSpace = pending.space || 'Personal'
+        releaseActiveLeaseIfAny(targetSpace, blankTitle)
+        setConflictSafe(null)
+        hasUnsavedLocalEditsRef.current = false
+        boardRevisionRef.current = null
         const currentIds = Array.from(ed.getCurrentPageShapeIds())
         if (currentIds.length) {
           ed.deleteShapes(currentIds)
@@ -508,32 +1044,50 @@ export function App() {
         ed.setCamera({ x: 0, y: 0, z: 1 })
         setTitle(blankTitle)
         boardMetaRef.current.title = blankTitle
-        boardMetaRef.current.space = pending.space || 'Personal'
+        boardMetaRef.current.space = targetSpace
         saveBoardToLocalStorage(ed, blankTitle)
-        const targetSpace = pending.space || 'Personal'
-        saveBoardToSpace(targetSpace, blankTitle, {
-          title: blankTitle,
-          space: targetSpace,
-          shapes: [],
-          updatedAt: new Date().toISOString(),
+        saveBoardToSpace(
+          targetSpace,
+          blankTitle,
+          {
+            title: blankTitle,
+            space: targetSpace,
+            shapes: [],
+            updatedAt: new Date().toISOString(),
+          },
+          null,
+          { clientId: getTabClientId() }
+        ).then((res) => {
+          if (res.ok) {
+            if (res.revision) boardRevisionRef.current = res.revision
+            activeLeaseBoardRef.current = { space: targetSpace, title: blankTitle }
+          }
         })
       } else if (pending.type === 'open' && pending.space && pending.title) {
         boardMetaRef.current = { title: pending.title, space: pending.space }
         loadBoardIntoEditor(ed, pending.space, pending.title)
       } else if (pending.type === 'template' && pending.shapes) {
         const tplTitle = pending.title || 'Template Board'
-        const currentIds = Array.from(ed.getCurrentPageShapeIds())
-        if (currentIds.length) {
-          ed.deleteShapes(currentIds)
-        }
-        ed.setCamera({ x: 0, y: 0, z: 1 })
+        const templateShapes = pending.shapes
+        const targetSpace = pending.space || 'Personal'
+        releaseActiveLeaseIfAny(targetSpace, tplTitle)
+        setConflictSafe(null)
+        hasUnsavedLocalEditsRef.current = false
+        boardRevisionRef.current = null
         setTitle(tplTitle)
         boardMetaRef.current.title = tplTitle
-        boardMetaRef.current.space = pending.space || 'Personal'
-        ed.createShapes(pending.shapes)
-        setTimeout(() => ed.zoomToFit({ animation: { duration: 300 } }), 60)
+        boardMetaRef.current.space = targetSpace
+        ed.run(() => {
+          const currentIds = Array.from(ed.getCurrentPageShapeIds())
+          if (currentIds.length) {
+            ed.deleteShapes(currentIds)
+          }
+          ed.setCamera({ x: 0, y: 0, z: 1 })
+          ed.createShapes(templateShapes)
+          enforceBoardLayerOrder(ed)
+          ed.zoomToFit({ animation: { duration: 0 } })
+        })
         saveBoardToLocalStorage(ed, tplTitle)
-        const targetSpace = pending.space || 'Personal'
         flushSaveBoard(ed, targetSpace, tplTitle, true)
       }
     } else {
@@ -543,9 +1097,9 @@ export function App() {
         ed.deleteShapes(currentIds)
       }
       ed.setCamera({ x: 0, y: 0, z: 1 })
-      setTitle('Untitled Board')
-      boardMetaRef.current.title = 'Untitled Board'
-      saveBoardToLocalStorage(ed, 'Untitled Board')
+      setTitle('Untitled Parchment 1')
+      boardMetaRef.current.title = 'Untitled Parchment 1'
+      saveBoardToLocalStorage(ed, 'Untitled Parchment 1')
     }
 
     // Reactively subscribe to TLDraw editor state signals with zero-delay
@@ -561,14 +1115,18 @@ export function App() {
       // Only save when document records were actually mutated by the user
       if (entry.source !== 'user') return
 
+      hasUnsavedLocalEditsRef.current = true
+      if (boardConflictRef.current !== null) return
+
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current)
       }
       saveTimerRef.current = window.setTimeout(async () => {
         if (isBoardLoadingRef.current || isDashboardViewRef.current) return
+        if (boardConflictRef.current !== null) return
         const curTitle = boardMetaRef.current.title
         const curSpace = boardMetaRef.current.space || 'Personal'
-        flushSaveBoard(ed, curSpace, curTitle)
+        await flushSaveBoard(ed, curSpace, curTitle)
         // Refresh live thumbnail in background while user edits
         try {
           const t = await generateBoardThumbnail(ed)
@@ -584,16 +1142,23 @@ export function App() {
         window.clearTimeout(saveTimerRef.current)
       }
     }
-  }, [loadBoardIntoEditor, flushSaveBoard])
+  }, [loadBoardIntoEditor, flushSaveBoard, releaseActiveLeaseIfAny, setConflictSafe])
 
-  // Flush save synchronously when closing browser window or switching pages
+  // Flush save and release board lease when closing browser window or switching pages
   useEffect(() => {
     const handleUnload = () => {
-      if (editor && !isBoardLoadingRef.current && !isDashboardViewRef.current) {
+      if (
+        editor &&
+        !isBoardLoadingRef.current &&
+        !isDashboardViewRef.current &&
+        boardConflictRef.current === null &&
+        hasUnsavedLocalEditsRef.current
+      ) {
         const curTitle = boardMetaRef.current.title
         const curSpace = boardMetaRef.current.space || 'Personal'
-        flushSaveBoard(editor, curSpace, curTitle)
+        void flushSaveBoard(editor, curSpace, curTitle)
       }
+      releaseActiveLeaseIfAny(undefined, undefined, true)
     }
     window.addEventListener('beforeunload', handleUnload)
     window.addEventListener('pagehide', handleUnload)
@@ -601,7 +1166,25 @@ export function App() {
       window.removeEventListener('beforeunload', handleUnload)
       window.removeEventListener('pagehide', handleUnload)
     }
-  }, [editor])
+  }, [editor, flushSaveBoard, releaseActiveLeaseIfAny])
+
+  // Flush open board edits before atomic updater snapshots local files
+  useEffect(() => {
+    const handleFlushBeforeUpdate = () => {
+      if (
+        editor &&
+        !isBoardLoadingRef.current &&
+        !isDashboardViewRef.current &&
+        boardConflictRef.current === null
+      ) {
+        const curTitle = boardMetaRef.current.title
+        const curSpace = boardMetaRef.current.space || 'Personal'
+        void flushSaveBoard(editor, curSpace, curTitle, true)
+      }
+    }
+    window.addEventListener('parchment:flush-before-update', handleFlushBeforeUpdate)
+    return () => window.removeEventListener('parchment:flush-before-update', handleFlushBeforeUpdate)
+  }, [editor, flushSaveBoard])
 
   // Custom typography and highlight styling
   useEffect(() => {
@@ -619,11 +1202,28 @@ export function App() {
       let rules = ''
 
       for (const shape of shapes) {
-        // Performance optimization: skip image shapes without font or color overrides
-        if (shape.type === 'image' && !shape.meta?.textColor && !shape.meta?.fillColor) continue
+        const isGhost = (shape.meta as any)?.parchment?.status === 'ghost'
+        // Performance optimization: skip image shapes without font, color, or ghost overrides
+        if (shape.type === 'image' && !shape.meta?.textColor && !shape.meta?.fillColor && !isGhost) continue
 
         const meta = shape.meta as Record<string, any>
         if (!meta) continue
+
+        if (isGhost) {
+          rules += `
+            [data-shape-id="${shape.id}"] {
+              opacity: 0.62 !important;
+            }
+            [data-shape-id="${shape.id}"] svg path,
+            [data-shape-id="${shape.id}"] svg rect,
+            [data-shape-id="${shape.id}"] .tl-note__container,
+            [data-shape-id="${shape.id}"] .tl-frame__body {
+              stroke-dasharray: 6 4 !important;
+              outline: 1.5px dashed rgba(99, 102, 241, 0.72) !important;
+              outline-offset: 2px !important;
+            }
+          `
+        }
 
         // Sticky Note 2x Aspect Ratio (Wide Rectangle: 380px * scale) - applies unconditionally
         if (shape.type === 'note' && (meta.aspect === '2x')) {
@@ -897,9 +1497,6 @@ export function App() {
             `
           } else if (meta.templateRole === 'sticky') {
             rules += `
-              ${sel} .tl-note__container {
-                filter: saturate(0.55) brightness(0.9) !important;
-              }
               ${sel} .tl-rich-text p,
               ${sel} .ProseMirror p {
                 line-height: 1.35 !important;
@@ -927,6 +1524,18 @@ export function App() {
 
       if (styleTag && styleTag.textContent !== rules) {
         styleTag.textContent = rules
+      }
+
+      const ghostInfo = getGhostShapeSummary(editor)
+      if (
+        ghostSummaryRef.current.totalCount !== ghostInfo.totalCount ||
+        ghostSummaryRef.current.batchCount !== ghostInfo.batches.length
+      ) {
+        ghostSummaryRef.current = {
+          totalCount: ghostInfo.totalCount,
+          batchCount: ghostInfo.batches.length,
+        }
+        setGhostProposalSummary(ghostSummaryRef.current)
       }
     }
 
@@ -1319,6 +1928,23 @@ export function App() {
         return
       }
 
+      // 8b. COPY SELECTION OR BOARD AS MARKDOWN: Cmd+Shift+M / Ctrl+Shift+M
+      if (isCtrlOrCmd && e.shiftKey && (e.key === 'm' || e.key === 'M')) {
+        if (!isDashboardViewRef.current && editor) {
+          e.preventDefault()
+          const selectionOnly = editor.getSelectedShapeIds().length > 0
+          void copyBoardAsMarkdown(editor, boardMetaRef.current.title || title, { selectionOnly }).then((res) => {
+            triggerParchmentToast(
+              res.ok
+                ? `Copied ${res.scope === 'selection' ? 'selection' : 'board'} as Markdown (${res.itemCount} items)`
+                : 'Could not copy Markdown to clipboard',
+              res.ok ? '📋' : '⚠️'
+            )
+          })
+          return
+        }
+      }
+
       // 9. ESCAPE: Exit toolbox modes (Laser, Calipers), shape editing, close panels, or deselect
       if (e.key === 'Escape') {
         if (activeToolboxTool) {
@@ -1432,6 +2058,8 @@ export function App() {
       return
     }
 
+    if (editor.getEditingShapeId()) return
+
     const pagePt = editor.screenToPage({ x: e.clientX, y: e.clientY })
     const shapeAtPt = editor.getShapeAtPoint(pagePt, { hitInside: true, margin: 4 })
 
@@ -1444,52 +2072,9 @@ export function App() {
       return
     }
 
-    // Only if clicking on blank canvas, spawn sticky note & enter editing mode
-    const id = createShapeId()
-    editor.createShapes([
-      {
-        id: id as any,
-        type: 'note',
-        x: pagePt.x - 70,
-        y: pagePt.y - 70,
-        props: {
-          color: 'yellow',
-          richText: toRichText(''),
-          size: 'm',
-          font: 'sans',
-        },
-        meta: {
-          fontFamily: "'Inter', sans-serif",
-        },
-      },
-    ])
-    editor.bringToFront([id])
-    enforceBoardLayerOrder(editor)
-    editor.select(id)
-    editor.setEditingShape(id)
-  }
-
-  // Enforces that frames and background zones are sent to the bottom layer
-  const enforceBoardLayerOrder = (ed: Editor) => {
-    try {
-      const allShapes = ed.getCurrentPageShapes()
-      const backShapes: any[] = []
-      for (const shape of allShapes) {
-        if (shape.type === 'frame') {
-          backShapes.push(shape.id)
-        } else if (
-          shape.meta &&
-          (shape.meta.templateRole === 'zone' || shape.meta.templateRole === 'side-card')
-        ) {
-          backShapes.push(shape.id)
-        }
-      }
-      if (backShapes.length > 0) {
-        ed.sendToBack(backShapes)
-      }
-    } catch (e) {
-      // ignore
-    }
+    // Only if clicking on blank canvas, spawn sticky note in previously selected color & enter editing mode
+    e.stopPropagation()
+    spawnStickyNoteAtPoint(editor, pagePt)
   }
 
   // Unified drop processor for stickers, emojis, photos, GIFs, URLs, and files
@@ -1626,6 +2211,7 @@ export function App() {
                     name: parsed.name || 'Sticker',
                     originalSrc: parsed.svg,
                     stillSrc: parsed.svg,
+                    ...(parsed.strokeColor ? { strokeColor: parsed.strokeColor } : {}),
                   },
                 },
               ])
@@ -1634,6 +2220,22 @@ export function App() {
               editor.setCurrentTool('select')
               editor.select(shapeId)
             })
+            if (parsed.iconifyId) {
+              fetchIconifySvgDataUrl(parsed.iconifyId, parsed.strokeColor || '#1c1917').then((dataUrl) => {
+                if (dataUrl && dataUrl.startsWith('data:image/svg+xml') && editor) {
+                  editor.updateAssets([
+                    {
+                      id: assetId as any,
+                      type: 'image',
+                      props: {
+                        ...editor.getAsset(assetId as any)?.props,
+                        src: dataUrl,
+                      },
+                    },
+                  ])
+                }
+              })
+            }
             return
           } else if (parsed.type === 'emoji') {
             const emojiSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
@@ -1671,6 +2273,8 @@ export function App() {
                     h: 90,
                   },
                   meta: {
+                    isEmoji: true,
+                    emojiChar: parsed.emoji,
                     originalSrc: src,
                     stillSrc: src,
                   },
@@ -1721,6 +2325,9 @@ export function App() {
                     isPlaying: true,
                     originalSrc: parsed.src,
                     stillSrc: parsed.thumbnail || parsed.still || parsed.src,
+                    ...(parsed.isEmoji ? { isEmoji: true } : {}),
+                    ...(parsed.emojiChar ? { emojiChar: parsed.emojiChar } : {}),
+                    ...(parsed.gifSource ? { gifSource: parsed.gifSource } : {}),
                   },
                 },
               ])
@@ -1770,8 +2377,10 @@ export function App() {
             const w = parsed.w || 120
             const h = parsed.h || 120
             const src = parsed.src || parsed.brand?.logoUrl || parsed.logoUrl || ''
+            const fallbackSrc = parsed.fallbackSrc || ''
             const name = parsed.name || parsed.brand?.name || 'Brand Logo'
             const domain = parsed.domain || parsed.brand?.domain || ''
+            const isVector = src.includes('cdn.simpleicons.org') || src.startsWith('data:image/svg+xml')
             editor.createAssets([
               {
                 id: assetId as any,
@@ -1782,7 +2391,7 @@ export function App() {
                   src,
                   w,
                   h,
-                  mimeType: 'image/png',
+                  mimeType: isVector ? 'image/svg+xml' : 'image/png',
                   isAnimated: false,
                 },
                 meta: {},
@@ -1802,7 +2411,7 @@ export function App() {
                 meta: {
                   brandName: name,
                   brandDomain: domain,
-                  source: 'brandfetch',
+                  source: isVector ? 'simpleicons' : 'brandfetch',
                   originalSrc: src,
                   stillSrc: src,
                 },
@@ -1813,15 +2422,22 @@ export function App() {
             editor.select(shapeId)
 
             if (src) {
-              urlToOfflineDataUrl(src).then((dataUrl) => {
-                if (dataUrl && dataUrl.startsWith('data:') && editor) {
+              urlToOfflineDataUrl(src).then(async (dataUrl) => {
+                if (!editor) return
+                let resolved = dataUrl
+                if ((!resolved || !resolved.startsWith('data:')) && fallbackSrc && fallbackSrc !== src) {
+                  resolved = await urlToOfflineDataUrl(fallbackSrc)
+                }
+                if (resolved && resolved.startsWith('data:')) {
+                  const mimeType = resolved.startsWith('data:image/svg+xml') ? 'image/svg+xml' : 'image/png'
                   editor.updateAssets([
                     {
                       id: assetId as any,
                       type: 'image',
                       props: {
                         ...editor.getAsset(assetId as any)?.props,
-                        src: dataUrl,
+                        src: resolved,
+                        mimeType,
                       },
                     },
                   ])
@@ -2005,11 +2621,9 @@ export function App() {
               assetId: assetId as any,
               url: meta.url,
               w: 340,
-              h: 360,
+              h: 300,
             },
-            meta: {
-              isVideo: meta.isVideo,
-            },
+            meta: meta.isVideo ? { isVideo: true } : {},
           },
         ])
         editor.bringToFront([shapeId])
@@ -2168,7 +2782,11 @@ export function App() {
     }
     boardThumbnailRef.current = null
     isBoardLoadingRef.current = true
-    const uniqueTitle = await getUniqueBoardTitle(_space, 'Untitled Board')
+    const uniqueTitle = await getUniqueBoardTitle(_space, 'Untitled Parchment')
+    releaseActiveLeaseIfAny(_space, uniqueTitle)
+    boardRevisionRef.current = null
+    hasUnsavedLocalEditsRef.current = false
+    setConflictSafe(null)
     setTitle(uniqueTitle)
     boardMetaRef.current = { title: uniqueTitle, space: _space }
     pushNavState({ view: 'board', space: _space, title: uniqueTitle })
@@ -2181,11 +2799,11 @@ export function App() {
       }
       editor.setCamera({ x: 0, y: 0, z: 1 })
       isBoardLoadingRef.current = false
-      flushSaveBoard(editor, _space, uniqueTitle)
+      void flushSaveBoard(editor, _space, uniqueTitle)
     } else {
       pendingBoardActionRef.current = { type: 'blank', space: _space, title: uniqueTitle }
     }
-  }, [editor, flushSaveBoard, pushNavState])
+  }, [editor, flushSaveBoard, pushNavState, releaseActiveLeaseIfAny, setConflictSafe])
 
   // Dashboard "Create Board from Template" handler
   const handleCreateBoardFromTemplate = useCallback(async (space: string, templateId: string) => {
@@ -2199,6 +2817,10 @@ export function App() {
     const tpl = DESIGNER_TEMPLATES.find((t) => t.id === templateId) || DESIGNER_TEMPLATES[0]
     const baseTitle = tpl.defaultBoardTitle || 'Template Board'
     const uniqueTitle = await getUniqueBoardTitle(space, baseTitle)
+    releaseActiveLeaseIfAny(space, uniqueTitle)
+    boardRevisionRef.current = null
+    hasUnsavedLocalEditsRef.current = false
+    setConflictSafe(null)
 
     setTitle(uniqueTitle)
     boardMetaRef.current = { title: uniqueTitle, space }
@@ -2208,18 +2830,18 @@ export function App() {
     const shapes = tpl.generateShapes(0, 0)
 
     if (editor) {
-      const currentIds = Array.from(editor.getCurrentPageShapeIds())
-      if (currentIds.length) {
-        editor.deleteShapes(currentIds)
-      }
-      editor.setCamera({ x: 0, y: 0, z: 1 })
-      editor.createShapes(shapes)
-      enforceBoardLayerOrder(editor)
+      editor.run(() => {
+        const currentIds = Array.from(editor.getCurrentPageShapeIds())
+        if (currentIds.length) {
+          editor.deleteShapes(currentIds)
+        }
+        editor.setCamera({ x: 0, y: 0, z: 1 })
+        editor.createShapes(shapes)
+        enforceBoardLayerOrder(editor)
+        editor.zoomToFit({ animation: { duration: 0 } })
+      })
       isBoardLoadingRef.current = false
-      setTimeout(() => {
-        editor.zoomToFit({ animation: { duration: 300 } })
-      }, 60)
-      flushSaveBoard(editor, space, uniqueTitle, true)
+      void flushSaveBoard(editor, space, uniqueTitle, true)
     } else {
       pendingBoardActionRef.current = {
         type: 'template',
@@ -2228,7 +2850,7 @@ export function App() {
         shapes,
       }
     }
-  }, [editor, flushSaveBoard, pushNavState])
+  }, [editor, flushSaveBoard, pushNavState, releaseActiveLeaseIfAny, setConflictSafe])
 
   // Go to dashboard handler with instant UI navigation and background flush save
   const handleGoToDashboard = useCallback(async () => {
@@ -2239,9 +2861,15 @@ export function App() {
     const curTitle = boardMetaRef.current.title
     const curSpace = boardMetaRef.current.space || 'Personal'
     const curEditor = editor
+    const canSave =
+      curEditor &&
+      !isBoardLoadingRef.current &&
+      curTitle &&
+      boardConflictRef.current === null &&
+      (curEditor.getCurrentPageShapes().length > 0 || !/^Untitled (Parchment|Board)( \d+)?$/i.test(curTitle))
 
-    let freshThumb = boardThumbnailRef.current
-    if (curEditor && !isBoardLoadingRef.current && curTitle && curTitle !== 'Untitled Board') {
+    if (canSave && curEditor) {
+      let freshThumb = boardThumbnailRef.current
       try {
         if (!freshThumb) {
           freshThumb = await generateBoardThumbnail(curEditor)
@@ -2249,7 +2877,14 @@ export function App() {
         }
       } catch {}
 
-      flushSaveBoard(curEditor, curSpace, curTitle, true).catch(() => {})
+      flushSaveBoard(curEditor, curSpace, curTitle, true)
+        .catch(() => false)
+        .finally(() => {
+          releaseActiveLeaseIfAny()
+          boardRevisionRef.current = null
+          hasUnsavedLocalEditsRef.current = false
+          setConflictSafe(null)
+        })
 
       // Dispatch live thumbnail update event to dashboard immediately
       if (freshThumb) {
@@ -2266,11 +2901,16 @@ export function App() {
           detail: { text: `Saved "${curTitle}" safely`, icon: '✔' },
         })
       )
+    } else {
+      releaseActiveLeaseIfAny()
+      boardRevisionRef.current = null
+      hasUnsavedLocalEditsRef.current = false
+      setConflictSafe(null)
     }
 
     pushNavState({ view: 'dashboard', space: curSpace })
     setIsDashboardView(true)
-  }, [editor, flushSaveBoard, pushNavState])
+  }, [editor, flushSaveBoard, pushNavState, releaseActiveLeaseIfAny, setConflictSafe])
 
   // Navigation handlers for mouse Back (button 3) and Forward (button 4)
   const navigateBack = useCallback(() => {
@@ -2365,16 +3005,35 @@ export function App() {
     }
   }, [navigateBack, navigateForward])
 
-  // Title change handler with auto-save
+  // Title change handler with auto-save and lease/revision transfer
   const handleTitleChange = (newTitle: string) => {
+    const curSpace = boardMetaRef.current.space || 'Personal'
     setTitle(newTitle)
     document.title = newTitle ? `${newTitle} • Parchment` : 'Parchment'
     boardMetaRef.current.title = newTitle
-    if (editor) {
+    hasUnsavedLocalEditsRef.current = true
+    if (editor && newTitle.trim()) {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
-      saveTimerRef.current = window.setTimeout(() => {
-        const curSpace = boardMetaRef.current.space
-        flushSaveBoard(editor, curSpace, newTitle)
+      saveTimerRef.current = window.setTimeout(async () => {
+        const trimmedTitle = newTitle.trim()
+        if (!trimmedTitle) return
+        if (activeLeaseBoardRef.current?.title !== trimmedTitle) {
+          releaseActiveLeaseIfAny(curSpace, trimmedTitle)
+          boardRevisionRef.current = null
+          setConflictSafe(null)
+          const lease = await acquireBoardLease(curSpace, trimmedTitle)
+          if (lease.serverAvailable && !lease.granted) {
+            setConflictSafe({
+              kind: 'lease_held',
+              holderId: lease.holderId || 'another Parchment window',
+            })
+            return
+          }
+          if (lease.granted) {
+            activeLeaseBoardRef.current = { space: curSpace, title: trimmedTitle }
+          }
+        }
+        await flushSaveBoard(editor, curSpace, trimmedTitle)
       }, 500)
     }
   }
@@ -2437,6 +3096,7 @@ export function App() {
 
           {/* Miro Timer & Music Widget */}
           <MiroTimer
+            editor={editor}
             isOpen={isTimerOpen}
             onClose={() => setIsTimerOpen(false)}
             onRunningChange={(running, remainingSecs) => {
@@ -2448,12 +3108,24 @@ export function App() {
           {/* Vertical Floating Creation Toolbar with Pen Settings flyout */}
           <MiroToolbar
             editor={editor}
-            onOpenTemplates={() => setIsTemplatePickerOpen(true)}
+            onOpenTemplates={() => {
+              const next = !isTemplatePickerOpen
+              setIsTemplatePickerOpen(next)
+              if (next) {
+                setIsMediaOpen(false)
+                setIsStickersOpen(false)
+                setIsDiagramShapesOpen(false)
+                setIsToolboxOpen(false)
+                if (activeToolboxTool === 'quick_reactions') setActiveToolboxTool(null)
+              }
+            }}
             onToggleMedia={() => {
               setIsMediaOpen(!isMediaOpen)
               setIsStickersOpen(false)
               setIsDiagramShapesOpen(false)
               setIsToolboxOpen(false)
+              setIsTemplatePickerOpen(false)
+              if (activeToolboxTool === 'quick_reactions') setActiveToolboxTool(null)
             }}
             isMediaOpen={isMediaOpen}
             onToggleStickers={() => {
@@ -2461,6 +3133,8 @@ export function App() {
               setIsMediaOpen(false)
               setIsDiagramShapesOpen(false)
               setIsToolboxOpen(false)
+              setIsTemplatePickerOpen(false)
+              if (activeToolboxTool === 'quick_reactions') setActiveToolboxTool(null)
             }}
             isStickersOpen={isStickersOpen}
             onToggleDiagramShapes={() => {
@@ -2468,6 +3142,8 @@ export function App() {
               setIsMediaOpen(false)
               setIsStickersOpen(false)
               setIsToolboxOpen(false)
+              setIsTemplatePickerOpen(false)
+              if (activeToolboxTool === 'quick_reactions') setActiveToolboxTool(null)
             }}
             isDiagramShapesOpen={isDiagramShapesOpen}
             onCloseSidePanels={() => {
@@ -2475,6 +3151,8 @@ export function App() {
               setIsStickersOpen(false)
               setIsDiagramShapesOpen(false)
               setIsToolboxOpen(false)
+              setIsTemplatePickerOpen(false)
+              if (activeToolboxTool === 'quick_reactions') setActiveToolboxTool(null)
             }}
             isToolboxOpen={isToolboxOpen}
             onToggleToolbox={() => {
@@ -2482,16 +3160,27 @@ export function App() {
               setIsMediaOpen(false)
               setIsStickersOpen(false)
               setIsDiagramShapesOpen(false)
+              setIsTemplatePickerOpen(false)
+              if (activeToolboxTool === 'quick_reactions') setActiveToolboxTool(null)
             }}
             onOpenToolbox={() => {
               setIsToolboxOpen(true)
               setIsMediaOpen(false)
               setIsStickersOpen(false)
               setIsDiagramShapesOpen(false)
+              setIsTemplatePickerOpen(false)
+              if (activeToolboxTool === 'quick_reactions') setActiveToolboxTool(null)
             }}
             activeToolboxTool={activeToolboxTool}
             onSelectToolboxTool={(id) => {
               setActiveToolboxTool(id || null)
+              if (id === 'quick_reactions') {
+                setIsMediaOpen(false)
+                setIsStickersOpen(false)
+                setIsDiagramShapesOpen(false)
+                setIsToolboxOpen(false)
+                setIsTemplatePickerOpen(false)
+              }
               if (id) {
                 editor?.setCurrentTool('select')
                 editor?.selectNone()
@@ -2559,8 +3248,12 @@ export function App() {
       {/* App Settings Modal */}
       <AppSettingsModal
         isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
+        onClose={() => {
+          setIsSettingsOpen(false)
+          setSettingsInitialTab('general')
+        }}
         editor={editor}
+        initialCategory={settingsInitialTab}
       />
 
       {/* Designer Templates Modal (Insert into active board) */}
@@ -2597,6 +3290,13 @@ export function App() {
         }}
       />
 
+      {/* Quick Reactions Bottom Tray (opened from Studio Toolbox) */}
+      <QuickReactionsTray
+        editor={editor}
+        isOpen={activeToolboxTool === 'quick_reactions'}
+        onClose={() => setActiveToolboxTool(null)}
+      />
+
       {/* Audio Voice Memo Recorder Modal */}
       <AudioMemoRecorderOverlay
         editor={editor}
@@ -2624,6 +3324,143 @@ export function App() {
           }
         }}
       />
+
+      {/* AI Proposal Ghost Preview Accept / Discard Bar */}
+      {!isDashboardView && editor && ghostProposalSummary.totalCount > 0 && (
+        <div className="parchment-ghost-bar" role="region" aria-label="AI canvas proposal">
+          <span className="parchment-ghost-badge">
+            ✨ {ghostProposalSummary.totalCount} proposed item
+            {ghostProposalSummary.totalCount === 1 ? '' : 's'}
+          </span>
+          <div className="parchment-ghost-actions">
+            <button
+              type="button"
+              className="parchment-ghost-btn primary"
+              onClick={() => {
+                const res = acceptGhostBatch(editor, undefined, enforceBoardLayerOrder)
+                triggerParchmentToast(
+                  `Accepted ${res.accepted_count} proposed item${res.accepted_count === 1 ? '' : 's'}`,
+                  '✔'
+                )
+              }}
+            >
+              Accept
+            </button>
+            <button
+              type="button"
+              className="parchment-ghost-btn"
+              onClick={() => {
+                const res = discardGhostBatch(editor)
+                triggerParchmentToast(
+                  `Discarded ${res.discarded_count} proposed item${res.discarded_count === 1 ? '' : 's'}`,
+                  '↩'
+                )
+              }}
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Single-Writer Lease & External Disk Revision Conflict Banner */}
+      {!isDashboardView && boardConflict && (
+        <div
+          className={`parchment-conflict-banner ${
+            boardConflict.kind === 'lease_held' ? 'lease-mode' : 'revision-mode'
+          }`}
+          role="alert"
+        >
+          <span className="parchment-conflict-icon">
+            {boardConflict.kind === 'lease_held' ? '🔒' : '⚠️'}
+          </span>
+          <div className="parchment-conflict-text">
+            <strong>
+              {boardConflict.kind === 'lease_held'
+                ? 'Open for editing in another window'
+                : 'Board changed on disk'}
+            </strong>
+            <span>
+              {boardConflict.kind === 'lease_held'
+                ? 'Auto-save and live MCP writes are paused here so windows stay in sync.'
+                : boardConflict.hasLocalEdits
+                  ? 'Updated externally while you also have unsaved edits. Auto-save is paused.'
+                  : 'Updated by another window or synced folder. Auto-save is paused.'}
+            </span>
+          </div>
+          <div className="parchment-conflict-actions">
+            {boardConflict.kind === 'disk_changed' ? (
+              <>
+                <button
+                  type="button"
+                  className="parchment-conflict-btn primary"
+                  onClick={async () => {
+                    if (!editor) return
+                    const curSpace = boardMetaRef.current.space || 'Personal'
+                    const curTitle = boardMetaRef.current.title || title
+                    await loadBoardIntoEditor(editor, curSpace, curTitle)
+                    triggerParchmentToast('Reloaded latest board from disk', '🔄')
+                  }}
+                >
+                  Reload from Disk
+                </button>
+                <button
+                  type="button"
+                  className="parchment-conflict-btn"
+                  onClick={async () => {
+                    if (!editor) return
+                    const curSpace = boardMetaRef.current.space || 'Personal'
+                    const curTitle = boardMetaRef.current.title || title
+                    const ok = await flushSaveBoard(editor, curSpace, curTitle, false, true)
+                    if (ok) {
+                      triggerParchmentToast('Kept your version and saved to disk', '✔')
+                    }
+                  }}
+                >
+                  Keep Mine
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="parchment-conflict-btn primary"
+                  onClick={async () => {
+                    if (!editor) return
+                    const curSpace = boardMetaRef.current.space || 'Personal'
+                    const curTitle = boardMetaRef.current.title || title
+                    const lease = await acquireBoardLease(curSpace, curTitle, true)
+                    if (lease.granted) {
+                      activeLeaseBoardRef.current = { space: curSpace, title: curTitle }
+                      if (hasUnsavedLocalEditsRef.current) {
+                        const ok = await flushSaveBoard(editor, curSpace, curTitle, false, true)
+                        if (ok) {
+                          triggerParchmentToast('Took edit control and saved your changes', '🔓')
+                        }
+                      } else if (lease.revision && lease.revision !== boardRevisionRef.current) {
+                        await loadBoardIntoEditor(editor, curSpace, curTitle)
+                        triggerParchmentToast('Took edit control and loaded latest version', '🔓')
+                      } else {
+                        setConflictSafe(null)
+                        triggerParchmentToast('Took edit control in this window', '🔓')
+                      }
+                    }
+                  }}
+                >
+                  Take Control Here
+                </button>
+                <button
+                  type="button"
+                  className="parchment-conflict-btn"
+                  onClick={() => handleGoToDashboard()}
+                >
+                  Back to Dashboard
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Bottom Center Toast Feedback for Copy, Canvas, Save and Sync Actions */}
       {canvasToast && (

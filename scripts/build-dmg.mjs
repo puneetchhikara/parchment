@@ -23,13 +23,46 @@ if (fs.existsSync(bgImage)) {
 console.log('\n[2/3] Generating fresh themed DMG background (680x480)...')
 execSync('node scripts/generate-dmg-background.js', { cwd: rootDir, stdio: 'inherit' })
 
-// 3. Remove existing DMG
+// 3. Stage DMG contents (Parchment.app + Uninstall Parchment.command)
+const dmgStageDir = path.join(rootDir, 'dist-dmg')
+if (fs.existsSync(dmgStageDir)) {
+  fs.rmSync(dmgStageDir, { recursive: true, force: true })
+}
+fs.mkdirSync(dmgStageDir, { recursive: true })
+execSync(`cp -R "${path.join(rootDir, 'Parchment.app')}" "${path.join(dmgStageDir, 'Parchment.app')}"`, {
+  cwd: rootDir,
+  stdio: 'inherit',
+})
+
+const uninstallCommandPath = path.join(dmgStageDir, 'Uninstall Parchment.command')
+fs.writeFileSync(
+  uninstallCommandPath,
+  `#!/bin/zsh
+set -euo pipefail
+
+APP_BIN="/Applications/Parchment.app/Contents/MacOS/Parchment"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+DMG_BIN="$SCRIPT_DIR/Parchment.app/Contents/MacOS/Parchment"
+
+if [[ -x "$APP_BIN" ]]; then
+  exec "$APP_BIN" --uninstall
+elif [[ -x "$DMG_BIN" ]]; then
+  exec "$DMG_BIN" --uninstall
+else
+  osascript -e 'display dialog "Parchment.app was not found in /Applications." buttons {"OK"} default button "OK" with title "Uninstall Parchment"'
+fi
+`,
+  'utf8'
+)
+fs.chmodSync(uninstallCommandPath, 0o755)
+
+// 4. Remove existing DMG
 const outDmg = path.join(rootDir, 'website', 'assets', 'Parchment.dmg')
 if (fs.existsSync(outDmg)) {
   fs.unlinkSync(outDmg)
 }
 
-// 4. Run create-dmg
+// 5. Run create-dmg
 console.log('\n[3/3] Creating branded Parchment.dmg...')
 try {
   execSync(
@@ -44,11 +77,12 @@ try {
       '--text-size 12',
       '--icon "Parchment.app" 175 185',
       '--app-drop-link 505 185',
+      '--icon "Uninstall Parchment.command" 340 355',
       '--hide-extension "Parchment.app"',
       '--no-internet-enable',
       '--overwrite',
       `"${outDmg}"`,
-      '"Parchment.app"',
+      `"${dmgStageDir}"`,
     ].join(' '),
     { cwd: rootDir, stdio: 'inherit' }
   )
@@ -69,9 +103,13 @@ try {
   } catch {}
 
   // Fallback to simple hdiutil DMG creation if Finder AppleScript failed in headless mode
-  execSync(`hdiutil create -volname "Parchment" -srcfolder "Parchment.app" -ov -format UDZO "${outDmg}"`, {
+  execSync(`hdiutil create -volname "Parchment" -srcfolder "${dmgStageDir}" -ov -format UDZO "${outDmg}"`, {
     cwd: rootDir,
     stdio: 'inherit',
   })
   console.log('✔ Built fallback DMG via hdiutil')
+} finally {
+  if (fs.existsSync(dmgStageDir)) {
+    fs.rmSync(dmgStageDir, { recursive: true, force: true })
+  }
 }

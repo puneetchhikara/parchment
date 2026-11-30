@@ -8,9 +8,11 @@ import {
   Check,
   ShieldCheck,
   FileCode,
+  FileText,
   HardDrive
 } from 'lucide-react'
 import { exportBoardAsFile, exportBoardAsImage } from '../utils/localPersistence'
+import { copyBoardAsMarkdown } from '../utils/boardMarkdown'
 
 interface BoardShareModalProps {
   editor: Editor | null
@@ -26,6 +28,7 @@ export const BoardShareModal: React.FC<BoardShareModalProps> = ({
   onClose,
 }) => {
   const [copied, setCopied] = useState(false)
+  const [mdCopied, setMdCopied] = useState(false)
 
   if (!isOpen) return null
 
@@ -41,6 +44,16 @@ export const BoardShareModal: React.FC<BoardShareModalProps> = ({
     navigator.clipboard.writeText(JSON.stringify(data, null, 2))
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
+  }
+
+  const handleCopyMarkdown = async () => {
+    if (!editor) return
+    const selectionOnly = editor.getSelectedShapeIds().length > 0
+    const res = await copyBoardAsMarkdown(editor, title, { selectionOnly })
+    if (res.ok) {
+      setMdCopied(true)
+      setTimeout(() => setMdCopied(false), 2000)
+    }
   }
 
   return (
@@ -118,7 +131,22 @@ export const BoardShareModal: React.FC<BoardShareModalProps> = ({
               </button>
             </div>
 
-            {/* 4. Copy JSON */}
+            {/* 4. Copy Markdown */}
+            <div className="share-option-card">
+              <div className="option-icon orange">
+                <FileText size={22} />
+              </div>
+              <div className="option-content">
+                <strong>Copy as Markdown</strong>
+                <p>Clean outline with frames, stickies, tables, links, and arrow flows for LLMs or Notion.</p>
+              </div>
+              <button className="option-action-btn" onClick={handleCopyMarkdown}>
+                {mdCopied ? <Check size={15} color="#16a34a" /> : <Copy size={15} />}
+                <span>{mdCopied ? 'Copied Markdown!' : 'Copy Markdown'}</span>
+              </button>
+            </div>
+
+            {/* 5. Copy JSON */}
             <div className="share-option-card">
               <div className="option-icon orange">
                 <Copy size={22} />

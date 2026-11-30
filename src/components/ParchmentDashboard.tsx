@@ -42,7 +42,14 @@ import {
   AlertTriangle,
   Inbox,
   ArrowRight,
+  ArrowUpCircle,
 } from 'lucide-react'
+import {
+  getCachedUpdateState,
+  subscribeUpdater,
+  isActionableUpdate,
+  type UpdateCheckResult,
+} from '../utils/updaterManager'
 import {
   getNotifications,
   saveNotifications,
@@ -93,6 +100,7 @@ import {
   type ResolvedTheme,
 } from '../utils/themeManager'
 import { generateSvgThumbnailFromShapes } from '../utils/localPersistence'
+import { inlineLocalAssetsForExport } from '../utils/assetStorage'
 import { AppSettingsModal } from './AppSettingsModal'
 import { BoardVersionHistoryModal } from './BoardVersionHistoryModal'
 import {
@@ -333,11 +341,26 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
   // Theme state for SVG thumbnail generator
   const [theme, setTheme] = useState<ResolvedTheme>(() => getResolvedTheme())
   const [isInternalSettingsOpen, setIsInternalSettingsOpen] = useState(false)
+  const [internalSettingsTab, setInternalSettingsTab] = useState<'general' | 'updates'>('general')
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(() => getCachedUpdateState())
 
-  const handleOpenSettings = () => {
+  useEffect(() => {
+    return subscribeUpdater((info) => setUpdateInfo(info))
+  }, [])
+
+  const hasActionableUpdate = isActionableUpdate(updateInfo)
+
+  const handleOpenSettings = (tab?: 'general' | 'updates' | React.MouseEvent) => {
+    const resolvedTab: 'general' | 'updates' = tab === 'updates' ? 'updates' : 'general'
     if (onOpenSettings) {
+      if (resolvedTab === 'updates') {
+        window.dispatchEvent(
+          new CustomEvent('parchment:open-settings-tab', { detail: { tab: 'updates' } })
+        )
+      }
       onOpenSettings()
     } else {
+      setInternalSettingsTab(resolvedTab)
       setIsInternalSettingsOpen(true)
     }
   }
@@ -470,6 +493,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
   // Helper to detect missing or microscopic/blank legacy SVG thumbnails
   const isThumbnailInvalid = (t?: string | null): boolean => {
     if (!t) return true
+    if (t.startsWith('/api/assets/')) return false
     if (t.length < 50) return true
     // If viewBox spans > 120000px, it was generated with an extreme out-of-bounds error
     if (t.includes('viewBox%3D') || t.includes('viewBox=')) {
@@ -564,6 +588,29 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
       const indexBoards = async () => {
         const nextIndex = new Map(boardContentIndex)
         let updated = false
+
+        // 1. Prefer bulk Rust disk search index (1 request for all boards, cached by mtime/size)
+        try {
+          const idxRes = await fetch('/api/search/index')
+          if (idxRes.ok) {
+            const idxData = await idxRes.json()
+            if (idxData?.ok && idxData.index && typeof idxData.index === 'object') {
+              for (const b of boards) {
+                if (cancelled) break
+                const serverItems = idxData.index[b.id]
+                if (Array.isArray(serverItems)) {
+                  nextIndex.set(b.id, serverItems)
+                  indexedBoardsRef.current.add(b.id)
+                  updated = true
+                }
+              }
+              if (updated && !cancelled) {
+                setBoardContentIndex(nextIndex)
+              }
+              return
+            }
+          }
+        } catch {}
 
         for (const b of boards) {
           if (cancelled) break
@@ -793,7 +840,8 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
     try {
       const data = await loadBoardFromSpace(board.space, board.title)
       if (!data) return
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const portable = await inlineLocalAssetsForExport(data)
+      const blob = new Blob([JSON.stringify(portable, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -983,6 +1031,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
   // If board did not explicitly choose a dark preset, default to standard paper white background
   const getSanitizedThumbnail = (board: BoardSummary) => {
     if (!board.thumbnail) return null
+    if (board.thumbnail.startsWith('/api/assets/')) return board.thumbnail
     const isDarkBg =
       board.boardBackground === 'pure-black' ||
       board.boardBackground === 'blueprint' ||
@@ -1123,18 +1172,19 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
       {/* LEFT SIDEBAR */}
       <aside className="dashboard-sidebar">
         {/* Workspace Brand Box */}
-        <div className="sidebar-brand-box">
+        <button
+          type="button"
+          className="sidebar-brand-box"
+          onClick={() => setNavTab('home')}
+          title="Parchment Home"
+        >
           <div className="brand-avatar">
             <img src="/parchment_icon.png" alt="Parchment" className="brand-logo-img" />
           </div>
-          <div className="brand-meta">
-            <span className="brand-name">Parchment</span>
-            <span className="brand-sub">Documents\Parchment</span>
-          </div>
-          <ChevronDown size={16} className="brand-chevron" />
-        </div>
+          <span className="brand-name">Parchment</span>
+        </button>
 
-        {/* Search & Quick Add (+) Row */}
+        {/* Search Row */}
         <div className="sidebar-search-container">
           <div className="sidebar-search-row">
             <div className="sidebar-search-input-wrap">
@@ -1157,18 +1207,9 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                 </button>
               )}
             </div>
-            <button
-              type="button"
-              className="sidebar-quick-add-btn"
-              onClick={() => onCreateBlankBoard(folders[0] || activeFolder || 'Personal')}
-              title="New blank board"
-              aria-label="New blank board"
-            >
-              <Plus size={16} />
-            </button>
           </div>
 
-          {/* Filter Pills Dropdowns (Space & Filter) */}
+          {/* Filter Pills Dropdowns (Folder & Filter) */}
           {searchQuery.trim() && (
             <div className="sidebar-search-filters-row">
               <div className="filter-pill-dropdown-wrap">
@@ -1179,9 +1220,9 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                     setIsFolderFilterOpen(!isFolderFilterOpen)
                     setIsTypeFilterOpen(false)
                   }}
-                  title="Filter by space"
+                  title="Filter by folder"
                 >
-                  <span>{searchFolderFilter === 'all' ? 'Space' : searchFolderFilter}</span>
+                  <span>{searchFolderFilter === 'all' ? 'Folder' : searchFolderFilter}</span>
                   <ChevronDown size={11} />
                 </button>
                 {isFolderFilterOpen && (
@@ -1194,7 +1235,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                         setIsFolderFilterOpen(false)
                       }}
                     >
-                      All Spaces
+                      All Folders
                     </button>
                     {folders.map((fld) => (
                       <button
@@ -1466,6 +1507,17 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
 
         {/* Pinned Bottom Navigation: Notifications & Settings */}
         <div className="sidebar-footer">
+          {hasActionableUpdate && (
+            <button
+              type="button"
+              className="update-available-pill sidebar-update-pill"
+              onClick={() => handleOpenSettings('updates')}
+              title={`Update available: Parchment v${updateInfo?.latestVersion}`}
+            >
+              <ArrowUpCircle size={15} />
+              <span>Update Available · v{updateInfo?.latestVersion}</span>
+            </button>
+          )}
           <button
             type="button"
             className={`nav-item sidebar-notifications-btn ${navTab === 'notifications' ? 'active' : ''}`}
@@ -1484,11 +1536,14 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
           <button
             type="button"
             className="nav-item btn-dashboard-settings sidebar-settings-btn"
-            onClick={handleOpenSettings}
-            title="Settings"
+            onClick={() => handleOpenSettings('general')}
+            title={hasActionableUpdate ? `Settings (Update v${updateInfo?.latestVersion} available)` : 'Settings'}
             aria-label="Settings"
           >
-            <Settings size={18} />
+            <div className="sidebar-nav-icon-wrapper">
+              <Settings size={18} />
+              {hasActionableUpdate && <span className="settings-update-dot" aria-hidden="true" />}
+            </div>
             <span>Settings</span>
           </button>
         </div>
@@ -1558,7 +1613,17 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                   </div>
                 ) : (
                   <>
-                    <div className="topbar-search-wrap" style={{ display: 'none' }} />
+                    {(navTab === 'folder' || navTab === 'recent') && (
+                      <button
+                        type="button"
+                        className="home-new-board-btn"
+                        onClick={() => onCreateBlankBoard(navTab === 'folder' ? activeFolder : (folders[0] || 'Personal'))}
+                        title="Create a new board"
+                      >
+                        <Plus size={15} />
+                        <span>New Board</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="topbar-notif-btn"
@@ -1568,6 +1633,28 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                     >
                       <Bell size={16} />
                       {unreadNotifCount > 0 && <span className="topbar-notif-dot" />}
+                    </button>
+                    {hasActionableUpdate && (
+                      <button
+                        type="button"
+                        className="update-available-pill"
+                        onClick={() => handleOpenSettings('updates')}
+                        title={`Update to Parchment v${updateInfo?.latestVersion}`}
+                      >
+                        <ArrowUpCircle size={14} />
+                        <span>Update Available</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="topbar-notif-btn"
+                      onClick={() => handleOpenSettings('general')}
+                      title="Settings"
+                      aria-label="Settings"
+                      style={{ position: 'relative' }}
+                    >
+                      <Settings size={16} />
+                      {hasActionableUpdate && <span className="settings-update-dot" aria-hidden="true" />}
                     </button>
                     {navTab === 'trash' && trashBoards.length > 0 && (
                       <button
@@ -1589,35 +1676,47 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
         {/* HOME TOP SECTION: HERO & DESIGNER TEMPLATES */}
         {navTab === 'home' && !searchQuery.trim() && (
           <div className="home-top-split-section">
-            {/* Welcome Hero with Signature Terracotta Accent */}
+            {/* Crisp Studio Home Header */}
             <section className="home-welcome-hero">
               <div className="home-hero-card">
                 <div className="home-hero-left">
                   <h2 className="home-hero-title">
-                    {getGreetingText()},{' '}
-                    <span className="home-hero-name-accent">{userName || 'there'}</span>
+                    {userName && userName.trim().toLowerCase() !== 'there' ? (
+                      <>
+                        {getGreetingText()}, <span className="home-hero-name-accent">{userName}</span>
+                      </>
+                    ) : (
+                      getGreetingText()
+                    )}
                   </h2>
                   <p className="home-hero-subtitle">
-                    Infinite offline canvas for visual thinking, architecture flowcharts, and design sprints.
+                    {boards.length} {boards.length === 1 ? 'board' : 'boards'} · {folders.length}{' '}
+                    {folders.length === 1 ? 'folder' : 'folders'} ·{' '}
+                    {isMacPlatform() ? '~/Parchment' : 'Documents\\Parchment'}
                   </p>
                 </div>
 
                 <div className="home-hero-stats">
-                  <div className="home-stat-box">
-                    <span className="home-stat-num">{boards.length}</span>
-                    <span className="home-stat-label">Boards</span>
-                  </div>
-                  <div className="home-stat-divider" />
-                  <div className="home-stat-box">
-                    <span className="home-stat-num">{folders.length}</span>
-                    <span className="home-stat-label">Folders</span>
-                  </div>
-                  <div className="home-stat-divider" />
-                  <div className="home-stat-box">
-                    <span className="home-stat-num">{boards.filter((b) => b.isStarred).length}</span>
-                    <span className="home-stat-label">Starred</span>
-                  </div>
-                  <div className="home-stat-divider" />
+                  <button
+                    type="button"
+                    className="home-new-board-btn"
+                    onClick={() => onCreateBlankBoard(folders[0] || activeFolder || 'Personal')}
+                    title="Create a new board"
+                  >
+                    <Plus size={15} />
+                    <span>New Board</span>
+                  </button>
+                  {hasActionableUpdate && (
+                    <button
+                      type="button"
+                      className="update-available-pill"
+                      onClick={() => handleOpenSettings('updates')}
+                      title={`Update to Parchment v${updateInfo?.latestVersion}`}
+                    >
+                      <ArrowUpCircle size={14} />
+                      <span>Update Available</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="home-hero-notif-btn"
@@ -1627,6 +1726,18 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                   >
                     <Bell size={16} />
                     {unreadNotifCount > 0 && <span className="home-notif-badge">{unreadNotifCount}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    className="dashboard-main-settings-btn"
+                    onClick={() => handleOpenSettings('general')}
+                    title="Settings"
+                    aria-label="Settings"
+                    style={{ position: 'relative' }}
+                  >
+                    <Settings size={15} />
+                    <span>Settings</span>
+                    {hasActionableUpdate && <span className="settings-update-dot" aria-hidden="true" />}
                   </button>
                 </div>
               </div>
@@ -1704,13 +1815,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                         className="shelf-card-canvas"
                         dangerouslySetInnerHTML={{ __html: tpl.thumbnailSvg }}
                       />
-                      {/* Hidden overlay marker preserved for test runner assertions */}
-                      <div className="shelf-card-hover-overlay" style={{ display: 'none' }}>
-                        <div className="shelf-overlay-actions">
-                          <button type="button" className="shelf-overlay-use-btn">Use template</button>
-                          <button type="button" className="shelf-overlay-preview-btn template-gallery-learn-btn">Preview</button>
-                        </div>
-                      </div>
                     </div>
                     <div className="shelf-card-info">
                       <span className="shelf-card-title">{tpl.title}</span>
@@ -1792,38 +1896,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                       className="template-gallery-preview"
                       dangerouslySetInnerHTML={{ __html: tpl.thumbnailSvg }}
                     />
-                    {/* Retained for test assertions; disabled in UI in favor of roomy inline card layout */}
-                    <div className="template-gallery-hover-overlay" style={{ display: 'none' }}>
-                      <p className="template-hover-desc">{tpl.description}</p>
-                      <div className="template-hover-actions">
-                        <button
-                          type="button"
-                          className="template-hover-use-btn"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            if (onCreateBoardFromTemplate) {
-                              onCreateBoardFromTemplate(
-                                folders[0] || activeFolder || 'Personal',
-                                tpl.id
-                              )
-                            }
-                          }}
-                        >
-                          Use
-                        </button>
-                        <button
-                          type="button"
-                          className="template-hover-preview-btn template-gallery-learn-btn"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setDashboardGuideTemplate(tpl)
-                          }}
-                          title="Preview template overview"
-                        >
-                          Preview
-                        </button>
-                      </div>
-                    </div>
                   </div>
                   <div className="template-gallery-body">
                     <div className="template-gallery-meta-row">
@@ -2129,12 +2201,13 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                           {board.title}
                         </h3>
                       </div>
-                      <div className="card-folder-row">
-                        <span className="card-space-badge">📁 {board.originalSpace || board.space}</span>
-                      </div>
-                      <div className="card-meta-row card-time-row">
-                        <span className="card-updated-text">Deleted {formatRelativeDate(board.deletedAt)}</span>
-                        <span className="card-meta-dot" style={{ display: 'none' }}>•</span>
+                      <div className="card-inline-meta">
+                        <span className="card-inline-folder">
+                          <Folder size={12} />
+                          <span>{board.originalSpace || board.space}</span>
+                        </span>
+                        <span>·</span>
+                        <span>Deleted {formatRelativeDate(board.deletedAt)}</span>
                       </div>
 
                       {/* Trash action buttons */}
@@ -2168,7 +2241,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                 <div className="line-col col-name">Name</div>
                 <div className="line-col col-space">Original Folder</div>
                 <div className="line-col col-opened">Retention</div>
-                <div className="line-col col-owner">Owner</div>
                 <div className="line-col col-actions" />
               </div>
 
@@ -2203,10 +2275,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                         <span className={`trash-table-days ${daysLeft <= 5 ? 'expiring-soon' : ''}`}>
                           {daysLeft} day{daysLeft === 1 ? '' : 's'} left
                         </span>
-                      </div>
-
-                      <div className="line-col col-owner">
-                        <span className="line-owner-text">—</span>
                       </div>
 
                       <div className="line-col col-actions trash-row-actions">
@@ -2311,68 +2379,49 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                           </button>
                         </div>
                       </div>
-                      {navTab !== 'folder' && (
-                        <div className="card-folder-row">
-                          <button
-                            type="button"
-                            className="card-space-badge card-space-badge-interactive"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setActiveFolder(board.space)
-                              setNavTab('folder')
-                              if (onFolderChange) onFolderChange(board.space)
-                            }}
-                            onDragStart={(e) => e.stopPropagation()}
-                            draggable={false}
-                            title={`View ${board.space} folder`}
-                          >
-                            📁 {board.space}
-                          </button>
-                        </div>
-                      )}
                       {board.matchedSnippet && (
                         <div className="card-deep-match-row">
                           <span className="card-deep-match-chip" title={board.matchedSnippet}>
-                            📝 {board.matchedSnippet}
+                            <FileText size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+                            {board.matchedSnippet}
                           </span>
                         </div>
                       )}
-                      <div className="card-meta-row card-time-row">
+                      <div className="card-inline-meta">
+                        {navTab !== 'folder' && (
+                          <>
+                            <button
+                              type="button"
+                              className="card-inline-folder"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setActiveFolder(board.space)
+                                setNavTab('folder')
+                                if (onFolderChange) onFolderChange(board.space)
+                              }}
+                              onDragStart={(e) => e.stopPropagation()}
+                              draggable={false}
+                              title={`View ${board.space} folder`}
+                            >
+                              <Folder size={12} />
+                              <span>{board.space}</span>
+                            </button>
+                            <span>·</span>
+                          </>
+                        )}
                         <span className="card-updated-text">{formatRelativeDate(board.updatedAt)}</span>
-                        <span className="card-meta-dot" style={{ display: 'none' }}>•</span>
                       </div>
                     </div>
                   </div>
                 ))}
-
-                {/* Lightened New Board Action Card on the right */}
-                {navTab !== 'starred' && !searchQuery.trim() && (
-                  <>
-                    <button
-                      type="button"
-                      className="new-board-action-card"
-                      onClick={() => onCreateBlankBoard(navTab === 'folder' ? activeFolder : (folders[0] || 'Personal'))}
-                      title={navTab === 'folder' ? `Create blank board in ${activeFolder}` : `Create blank board`}
-                      aria-label="Create blank board"
-                    >
-                      <div className="new-board-action-inner">
-                        <div className="new-board-action-icon-wrap">
-                          <Plus size={26} strokeWidth={2} className="new-board-action-plus" />
-                        </div>
-                        <span className="new-board-action-text">Blank board</span>
-                      </div>
-                    </button>
-                  </>
-                )}
               </div>
             ) : (
-              /* Line View (List Table matching Miro) */
+              /* Line View (List Table) */
               <div className="boards-line-table">
                 <div className="line-table-header">
                   <div className="line-col col-name">Name</div>
                   <div className="line-col col-space">Folder</div>
                   <div className="line-col col-opened">Last opened</div>
-                  <div className="line-col col-owner">Owner</div>
                   <div className="line-col col-actions" />
                 </div>
 
@@ -2455,11 +2504,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                         {/* Last Opened Column */}
                         <div className="line-col col-opened">
                           <span className="line-opened-text">{formatTableDate(board.updatedAt)}</span>
-                        </div>
-
-                        {/* Owner Column */}
-                        <div className="line-col col-owner">
-                          <span className="line-owner-text">—</span>
                         </div>
 
                         {/* Actions Column (Star & 3-dots) */}
@@ -3017,7 +3061,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                 <div className="feature-card-content">
                   <h4 className="feature-card-title">Focus Timer & Soundscapes</h4>
                   <p className="feature-card-desc">
-                    Miro-style sprint timer with relaxing procedural ambient audio sound generator.
+                    Built-in sprint timer with generative nature soundscapes.
                   </p>
                   <span className="feature-shortcut-pill">Top bar timer clock</span>
                 </div>
@@ -3057,7 +3101,11 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
       {/* Fallback settings modal if opened standalone */}
       <AppSettingsModal
         isOpen={isInternalSettingsOpen}
-        onClose={() => setIsInternalSettingsOpen(false)}
+        onClose={() => {
+          setIsInternalSettingsOpen(false)
+          setInternalSettingsTab('general')
+        }}
+        initialCategory={internalSettingsTab}
       />
 
       {/* Board Version History & Safe Revert Modal */}
@@ -3083,6 +3131,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
         onComplete={(name) => {
           setLocalUserName(name)
           setIsOnboardingOpen(false)
+          loadData()
         }}
       />
 

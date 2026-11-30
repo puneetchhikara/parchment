@@ -148,40 +148,46 @@ export async function resolveLinkMetadata(urlStr: string): Promise<LinkMetadata>
   const domain = getDomain(cleanUrl)
   const defaultFavicon = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`
 
-  // 1. YouTube Handler: Query public oEmbed endpoint for exact video title & channel
+  // 1. YouTube Handler: Query public oEmbed endpoints (YouTube + Noembed fallback) for exact video title & channel
   const ytMatch = cleanUrl.match(
-    /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i
+    /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i
   )
   if (ytMatch && ytMatch[1]) {
     const videoId = ytMatch[1]
     const highResThumbnail = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
-    try {
-      const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), 2800)
-      const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(cleanUrl)}&format=json`, {
-        signal: controller.signal,
-      })
-      clearTimeout(timeoutId)
-      if (res.ok) {
-        const data = await res.json()
-        return {
-          url: cleanUrl,
-          title: data.title || 'YouTube Video',
-          description: data.author_name ? `By ${data.author_name} • YouTube video` : 'Watch video on YouTube',
-          image: data.thumbnail_url || highResThumbnail,
-          favicon: 'https://www.youtube.com/s/desktop/12d6b30f/img/favicon_144x144.png',
-          domain: 'youtube.com',
-          isVideo: true,
+    const oembedEndpoints = [
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(cleanUrl)}&format=json`,
+      `https://noembed.com/embed?url=${encodeURIComponent(cleanUrl)}`,
+    ]
+    for (const endpoint of oembedEndpoints) {
+      try {
+        const controller = new AbortController()
+        const timeoutId = setTimeout(() => controller.abort(), 3200)
+        const res = await fetch(endpoint, { signal: controller.signal })
+        clearTimeout(timeoutId)
+        if (res.ok) {
+          const data = await res.json()
+          if (data.title) {
+            return {
+              url: cleanUrl,
+              title: data.title,
+              description: data.author_name ? `By ${data.author_name}` : '',
+              image: data.thumbnail_url || highResThumbnail,
+              favicon: 'https://www.youtube.com/s/desktop/12d6b30f/img/favicon_144x144.png',
+              domain: 'youtube.com',
+              isVideo: true,
+            }
+          }
         }
+      } catch {
+        // Try next endpoint
       }
-    } catch {
-      // Fallback below
     }
 
     return {
       url: cleanUrl,
       title: 'YouTube Video',
-      description: 'Watch video on YouTube',
+      description: '',
       image: highResThumbnail,
       favicon: 'https://www.youtube.com/s/desktop/12d6b30f/img/favicon_144x144.png',
       domain: 'youtube.com',

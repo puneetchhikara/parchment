@@ -1,15 +1,27 @@
-import React, { useState, useRef } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import type { Editor } from 'tldraw'
 import { createShapeId, AssetRecordType } from 'tldraw'
-import { toRichText } from '@tldraw/tlschema'
-import { Search, X, Smile, LayoutGrid, Shapes } from 'lucide-react'
+import { Search, X, Smile, Shapes, SlidersHorizontal, Loader2, Sparkles, Maximize2, Minimize2 } from 'lucide-react'
 import {
   MIRO_STICKERS,
   ALL_EMOJIS,
+  STICKER_PACKS,
   searchEmojis,
+  searchNotoAnimatedEmojis,
   type MiroSticker,
+  type StickerPackId,
+  type AnimatedNotoEmoji,
 } from '../utils/miroStickerData'
-import { searchIcons, iconToSvgDataUrl, ICON_COLORS } from '../utils/iconLibrary'
+import {
+  searchIcons,
+  iconToSvgDataUrl,
+  searchIconifyOnline,
+  fetchIconifySvgDataUrl,
+  ICON_SET_FILTERS,
+  type IconSetFilter,
+  type IconifyRemoteIcon,
+} from '../utils/iconLibrary'
+import { urlToOfflineDataUrl, getGifStillFrame } from '../utils/offlineAssetManager'
 import { MiroStickerIcon } from './MiroToolbar'
 
 interface MiroStickersPanelProps {
@@ -18,37 +30,115 @@ interface MiroStickersPanelProps {
   onClose: () => void
 }
 
-// brand-source-pill: Brand logos moved to Photos & GIFs panel per user request
-// fallbackUrl & urlToOfflineDataUrl: offline caching and resilient logo/image fallbacks
-type StickerTab = 'all' | 'stickers' | 'emojis' | 'icons'
+type StickerTab = 'emojis' | 'stickers' | 'icons'
 
 export const MiroStickersPanel: React.FC<MiroStickersPanelProps> = ({
   editor,
   isOpen,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<StickerTab>('all')
+  const [activeTab, setActiveTab] = useState<StickerTab>('emojis')
+  const [activePack, setActivePack] = useState<StickerPackId>('all')
+  const [emojiMotionMode, setEmojiMotionMode] = useState(false)
+  const [iconSetFilter, setIconSetFilter] = useState<IconSetFilter>('all')
+  const [isExpanded, setIsExpanded] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [iconColor, setIconColor] = useState(ICON_COLORS[0])
+  const [remoteIcons, setRemoteIcons] = useState<IconifyRemoteIcon[]>([])
+  const [isSearchingIcons, setIsSearchingIcons] = useState(false)
 
   const panelRef = useRef<HTMLDivElement>(null)
+  const filterRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isOpen) {
+      setFilterOpen(false)
+      return
+    }
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null
+      if (!target) return
+      if (filterOpen && filterRef.current && !filterRef.current.contains(target)) {
+        setFilterOpen(false)
+      }
+      if (target.closest('.miro-toolbar-container') || target.closest('.studio-bottom-tray')) return
+      onClose()
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (filterOpen) {
+          setFilterOpen(false)
+        } else {
+          onClose()
+        }
+      }
+    }
+    window.addEventListener('pointerdown', handlePointerDown)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isOpen, filterOpen, onClose])
+
+  // Live Iconify 200k+ vector search when on the Icons tab
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'icons') return
+    const trimmed = searchQuery.trim()
+    if (!trimmed && iconSetFilter === 'all') {
+      setRemoteIcons([])
+      setIsSearchingIcons(false)
+      return
+    }
+
+    let cancelled = false
+    setIsSearchingIcons(true)
+    const timer = setTimeout(async () => {
+      const results = await searchIconifyOnline(trimmed, iconSetFilter, 64)
+      if (!cancelled) {
+        setRemoteIcons(results)
+        setIsSearchingIcons(false)
+      }
+    }, 320)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [isOpen, activeTab, searchQuery, iconSetFilter])
 
   if (!isOpen) return null
 
-  const filteredStickers = MIRO_STICKERS.filter((s) => {
+  const searchFilteredStickers = MIRO_STICKERS.filter((s) => {
     if (!searchQuery.trim()) return true
     const q = searchQuery.toLowerCase().trim()
     return s.name.toLowerCase().includes(q) || s.keywords.some((k) => k.toLowerCase().includes(q))
   })
 
-  const filteredEmojis = searchQuery.trim()
-    ? searchEmojis(searchQuery)
-    : ALL_EMOJIS
+  const filteredStickers = searchFilteredStickers.filter(
+    (s) => activePack === 'all' || s.category === activePack
+  )
 
-  const filteredIcons = searchIcons(searchQuery)
+  const filteredAnimatedEmojis = emojiMotionMode ? searchNotoAnimatedEmojis(searchQuery) : []
+
+  const filteredClassicEmojis = emojiMotionMode
+    ? []
+    : searchQuery.trim()
+      ? searchEmojis(searchQuery)
+      : ALL_EMOJIS
+
+  // Local Lucide matches (instant offline) — hidden only if searching an explicitly non-Lucide Iconify set
+  const localIcons =
+    iconSetFilter === 'all' || iconSetFilter === 'lucide' ? searchIcons(searchQuery) : []
+
+  // Avoid duplicate icons if local Lucide already shows them
+  const localLucideKebab = new Set(
+    localIcons.map((ic) => `lucide:${ic.name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}`)
+  )
+  const dedupedRemoteIcons = remoteIcons.filter((ic) => !localLucideKebab.has(ic.id))
 
   // Spawn an SVG image (sticker or icon) on the canvas
-  const spawnSvgImage = (name: string, svg: string, size = 160) => {
+  const spawnSvgImage = (name: string, svg: string, size = 160, strokeColor?: string) => {
     if (!editor) return
     const vp = editor.getViewportPageBounds()
     const x = vp.minX + vp.width / 2 - size / 2
@@ -65,25 +155,146 @@ export const MiroStickersPanel: React.FC<MiroStickersPanelProps> = ({
       },
     ])
     const shapeId = createShapeId()
-    editor.createShape({ id: shapeId, type: 'image', x, y, props: { assetId, w: size, h: size } })
+    editor.createShape({
+      id: shapeId,
+      type: 'image',
+      x,
+      y,
+      props: { assetId, w: size, h: size },
+      meta: strokeColor ? { name, strokeColor } : { name },
+    })
     editor.select(shapeId)
+    return { assetId, shapeId }
   }
 
   const spawnSticker = (sticker: MiroSticker) => spawnSvgImage(sticker.name, sticker.svg, 160)
 
+  const spawnRemoteIconifyIcon = async (ic: IconifyRemoteIcon, colorHex: string) => {
+    if (!editor) return
+    const previewSrc = `${ic.previewUrl}?height=128&color=${encodeURIComponent(colorHex)}`
+    const spawned = spawnSvgImage(ic.title, previewSrc, 96, colorHex)
+    const dataUrl = await fetchIconifySvgDataUrl(ic.id, colorHex)
+    if (spawned && dataUrl && dataUrl.startsWith('data:image/svg+xml')) {
+      editor.updateAssets([
+        {
+          id: spawned.assetId,
+          type: 'image',
+          props: {
+            ...editor.getAsset(spawned.assetId)?.props,
+            src: dataUrl,
+          },
+        } as any,
+      ])
+    }
+  }
+
   const spawnEmoji = (emoji: string) => {
     if (!editor) return
     const vp = editor.getViewportPageBounds()
+    const size = 90
+    const emojiSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><text x="50" y="74" font-size="70" text-anchor="middle" font-family="'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif">${emoji}</text></svg>`
+    const src = `data:image/svg+xml;utf8,${encodeURIComponent(emojiSvg)}`
+    const assetId = AssetRecordType.createId()
+    editor.createAssets([
+      {
+        id: assetId,
+        typeName: 'asset',
+        type: 'image',
+        meta: {},
+        props: {
+          name: `Emoji ${emoji}`,
+          src,
+          w: size,
+          h: size,
+          mimeType: 'image/svg+xml',
+          isAnimated: false,
+        },
+      },
+    ])
     const shapeId = createShapeId()
     editor.createShape({
       id: shapeId,
-      type: 'text',
-      x: vp.minX + vp.width / 2 - 30,
-      y: vp.minY + vp.height / 2 - 30,
-      props: { richText: toRichText(emoji), size: 'xl', scale: 1.5 },
-      meta: { isEmoji: true },
+      type: 'image',
+      x: vp.minX + vp.width / 2 - size / 2,
+      y: vp.minY + vp.height / 2 - size / 2,
+      props: { assetId, w: size, h: size },
+      meta: { isEmoji: true, emojiChar: emoji, originalSrc: src, stillSrc: src },
     })
     editor.select(shapeId)
+  }
+
+  const spawnAnimatedEmoji = (item: AnimatedNotoEmoji) => {
+    if (!editor) return
+    const vp = editor.getViewportPageBounds()
+    const size = 104
+    const x = vp.minX + vp.width / 2 - size / 2
+    const y = vp.minY + vp.height / 2 - size / 2
+
+    const assetId = AssetRecordType.createId()
+    editor.createAssets([
+      {
+        id: assetId,
+        typeName: 'asset',
+        type: 'image',
+        meta: {},
+        props: {
+          name: `Emoji ${item.emoji}`,
+          src: item.gifUrl,
+          w: size,
+          h: size,
+          mimeType: 'image/gif',
+          isAnimated: true,
+        },
+      },
+    ])
+
+    const shapeId = createShapeId()
+    editor.createShape({
+      id: shapeId,
+      type: 'image',
+      x,
+      y,
+      props: { assetId, w: size, h: size },
+      meta: {
+        isEmoji: true,
+        emojiChar: item.emoji,
+        isGif: true,
+        isPlaying: true,
+        gifTitle: item.title,
+        gifSource: 'noto-emoji',
+        originalSrc: item.gifUrl,
+        stillSrc: item.gifUrl,
+      },
+    })
+    editor.select(shapeId)
+
+    urlToOfflineDataUrl(item.gifUrl).then(async (dataUrl) => {
+      if (!editor) return
+      const isOfflineGif = dataUrl && dataUrl.startsWith('data:image/gif')
+      if (isOfflineGif) {
+        editor.updateAssets([
+          {
+            id: assetId,
+            type: 'image',
+            props: { ...editor.getAsset(assetId)?.props, src: dataUrl },
+          } as any,
+        ])
+      }
+      const stillSrc = await getGifStillFrame(item.gifUrl)
+      if (stillSrc) {
+        editor.updateShape({
+          id: shapeId,
+          type: 'image',
+          meta: {
+            ...editor.getShape(shapeId)?.meta,
+            stillSrc,
+            originalSrc: isOfflineGif ? dataUrl : item.gifUrl,
+            isGif: true,
+            isPlaying: true,
+          },
+        })
+      }
+    })
   }
 
   const dragData = (e: React.DragEvent, payload: object, plain: string) => {
@@ -93,73 +304,30 @@ export const MiroStickersPanel: React.FC<MiroStickersPanelProps> = ({
   }
 
   // ---- Reusable section renderers -------------------------------------
-  const renderStickers = (list: MiroSticker[]) => (
-    <div className="stickers-grid">
-      {list.map((sticker) => (
-        <div
-          key={sticker.id}
-          className="sticker-item"
-          title={sticker.name}
-          draggable={true}
-          onDragStart={(e) =>
-            dragData(e, { type: 'sticker', svg: sticker.svg, name: sticker.name }, sticker.name)
-          }
-          onClick={() => spawnSticker(sticker)}
-        >
-          <img
-            src={sticker.svg}
-            alt={sticker.name}
-            draggable={false}
-            style={{ pointerEvents: 'none', userSelect: 'none' }}
-          />
-        </div>
-      ))}
-    </div>
-  )
-
-  const renderEmojiButtons = (list: string[], cls: string, keyPrefix = '') => (
-    <div className={cls}>
-      {list.map((em) => (
-        <button
-          key={`${keyPrefix}${em}`}
-          className={cls === 'quick-emojis-row' ? 'quick-emoji-btn' : 'emoji-grid-btn'}
-          draggable={true}
-          onDragStart={(e) => dragData(e, { type: 'emoji', emoji: em }, em)}
-          onClick={() => spawnEmoji(em)}
-          title={`Add ${em}`}
-        >
-          {em}
-        </button>
-      ))}
-    </div>
-  )
-
   const isDark =
     typeof document !== 'undefined' &&
     (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.classList.contains('dark-theme'))
 
-  const getResolvedIconColor = (color: string) => {
-    if (color === 'default') {
-      return isDark ? '#f8fafc' : '#1f2937'
+  const handleWheelHorizontal = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.currentTarget.scrollLeft += e.deltaY
     }
-    return color
   }
 
-  const renderIcons = (limit?: number) => {
-    const list = limit ? filteredIcons.slice(0, limit) : filteredIcons
-    const resolvedColor = getResolvedIconColor(iconColor)
+  const renderIcons = () => {
+    const resolvedColor = isDark ? '#f8fafc' : '#1c1917'
     return (
-      <div className="icons-grid">
-        {list.map((ic) => {
+      <div className="tray-icons-hgrid">
+        {localIcons.map((ic) => {
           const url = iconToSvgDataUrl(ic.name, resolvedColor, 128)
           return (
             <button
-              key={ic.name}
-              className="icon-grid-btn"
+              key={`local_${ic.name}`}
+              className="tray-icon-btn"
               title={ic.label}
               draggable={true}
               onDragStart={(e) => dragData(e, { type: 'sticker', svg: url, name: ic.label }, ic.label)}
-              onClick={() => spawnSvgImage(ic.label, url, 96)}
+              onClick={() => spawnSvgImage(ic.label, url, 96, resolvedColor)}
             >
               <img
                 src={iconToSvgDataUrl(ic.name, resolvedColor, 48)}
@@ -169,137 +337,303 @@ export const MiroStickersPanel: React.FC<MiroStickersPanelProps> = ({
             </button>
           )
         })}
+        {dedupedRemoteIcons.map((ic) => {
+          const previewSrc = `${ic.previewUrl}?height=48&color=${encodeURIComponent(resolvedColor)}`
+          const fullSrc = `${ic.previewUrl}?height=128&color=${encodeURIComponent(resolvedColor)}`
+          return (
+            <button
+              key={`iconify_${ic.id}`}
+              className="tray-icon-btn is-remote-iconify"
+              title={`${ic.title} · Iconify`}
+              draggable={true}
+              onDragStart={(e) =>
+                dragData(
+                  e,
+                  {
+                    type: 'sticker',
+                    svg: fullSrc,
+                    iconifyId: ic.id,
+                    strokeColor: resolvedColor,
+                    name: ic.title,
+                  },
+                  ic.title
+                )
+              }
+              onClick={() => spawnRemoteIconifyIcon(ic, resolvedColor)}
+            >
+              <img src={previewSrc} alt={ic.title} loading="lazy" draggable={false} />
+            </button>
+          )
+        })}
       </div>
     )
   }
 
-  const sectionHeader = (title: string, tab: StickerTab) => (
-    <div className="section-header">
-      <span className="section-title">{title}</span>
-      <button className="show-all-btn" onClick={() => setActiveTab(tab)}>
-        Show all
-      </button>
-    </div>
-  )
+  const hasActiveFilter =
+    (activeTab === 'stickers' && activePack !== 'all') ||
+    (activeTab === 'icons' && iconSetFilter !== 'all')
+
+  const totalEmojiCount = filteredAnimatedEmojis.length + filteredClassicEmojis.length
+  const totalIconCount = localIcons.length + dedupedRemoteIcons.length
 
   return (
-    <div className="miro-stickers-panel" ref={panelRef}>
-      <div className="panel-header">
-        <div className="panel-title-wrap">
-          <MiroStickerIcon size={20} className="panel-icon-accent" />
-          <span className="panel-title-text">Stickers, Smileys &amp; Icons</span>
-        </div>
-        <button className="panel-close-btn" onClick={onClose} title="Close panel">
-          <X size={18} />
-        </button>
-      </div>
-
-      <div className="panel-search-box">
-        <Search size={16} className="search-icon" />
-        <input
-          type="text"
-          className="search-input"
-          placeholder="Search stickers, smileys and icons..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          autoFocus
-        />
-        {searchQuery && (
-          <button className="search-clear-btn" onClick={() => setSearchQuery('')}>
-            <X size={14} />
+    <div
+      className={`studio-bottom-tray stickers-bottom-tray ${isExpanded ? 'is-expanded' : ''}`}
+      ref={panelRef}
+    >
+      {/* Compact Header: Smileys / Stickers / Icons tabs | Search + Motion/Filter + Expand + Close */}
+      <div className="tray-header-row">
+        <div className="tray-segmented-pills" role="tablist" aria-label="Reactions and Symbols">
+          <button
+            type="button"
+            className={`tray-pill-btn ${activeTab === 'emojis' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('emojis')
+              setFilterOpen(false)
+            }}
+          >
+            <Smile size={13} />
+            <span>Smileys</span>
           </button>
-        )}
-      </div>
+          <button
+            type="button"
+            className={`tray-pill-btn ${activeTab === 'stickers' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('stickers')
+              setFilterOpen(false)
+            }}
+          >
+            <MiroStickerIcon size={13} />
+            <span>Stickers</span>
+          </button>
+          <button
+            type="button"
+            className={`tray-pill-btn ${activeTab === 'icons' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('icons')
+              setFilterOpen(false)
+            }}
+          >
+            <Shapes size={13} />
+            <span>Icons</span>
+          </button>
+        </div>
 
-      <div className="panel-nav-tabs">
-        <button className={`nav-tab-btn ${activeTab === 'all' ? 'active' : ''}`} onClick={() => setActiveTab('all')}>
-          <LayoutGrid size={14} />
-          <span>All</span>
-        </button>
-        <button className={`nav-tab-btn ${activeTab === 'stickers' ? 'active' : ''}`} onClick={() => setActiveTab('stickers')}>
-          <MiroStickerIcon size={14} />
-          <span>Stickers</span>
-        </button>
-        <button className={`nav-tab-btn ${activeTab === 'emojis' ? 'active' : ''}`} onClick={() => setActiveTab('emojis')}>
-          <Smile size={14} />
-          <span>Smileys</span>
-        </button>
-        <button className={`nav-tab-btn ${activeTab === 'icons' ? 'active' : ''}`} onClick={() => setActiveTab('icons')}>
-          <Shapes size={14} />
-          <span>Icons</span>
-        </button>
-      </div>
+        <div className="tray-header-right">
+          {activeTab === 'emojis' && (
+            <button
+              type="button"
+              className={`tray-motion-pill ${emojiMotionMode ? 'active' : ''}`}
+              onClick={() => setEmojiMotionMode((v) => !v)}
+              title={emojiMotionMode ? 'Show all classic smileys' : 'Show animated Motion smileys'}
+            >
+              <Sparkles size={12} />
+              <span>Motion</span>
+            </button>
+          )}
 
-      <div className="panel-content-body">
-        {/* ALL: Stickers > Smileys > Icons */}
-        {activeTab === 'all' && (
-          <div className="tab-pane-content">
-            {filteredStickers.length > 0 && (
-              <div className="all-section">
-                {sectionHeader(`Stickers (${filteredStickers.length})`, 'stickers')}
-                {renderStickers(filteredStickers.slice(0, 8))}
-              </div>
+          <div className="tray-search-box">
+            <Search size={14} className="tray-search-icon" />
+            <input
+              type="text"
+              className="tray-search-input"
+              placeholder={
+                activeTab === 'emojis'
+                  ? emojiMotionMode
+                    ? 'Search animated smileys...'
+                    : 'Search smileys...'
+                  : activeTab === 'stickers'
+                    ? 'Search stickers, peeps, UI...'
+                    : 'Search 200k+ vector icons...'
+              }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              autoFocus
+            />
+            {isSearchingIcons && activeTab === 'icons' && (
+              <Loader2 size={14} className="search-spinner" />
             )}
-            {filteredEmojis.length > 0 && (
-              <div className="all-section">
-                {sectionHeader('Smileys & Emojis', 'emojis')}
-                {renderEmojiButtons(filteredEmojis.slice(0, 24), 'quick-emojis-row')}
-              </div>
-            )}
-            {filteredIcons.length > 0 && (
-              <div className="all-section">
-                {sectionHeader('Icons', 'icons')}
-                {renderIcons(16)}
-              </div>
+            {searchQuery && !(isSearchingIcons && activeTab === 'icons') && (
+              <button type="button" className="tray-search-clear" onClick={() => setSearchQuery('')}>
+                <X size={13} />
+              </button>
             )}
           </div>
+
+          {activeTab !== 'emojis' && (
+            <div className="tray-filter-wrap" ref={filterRef}>
+              <button
+                type="button"
+                className={`tray-filter-btn ${filterOpen || hasActiveFilter ? 'active' : ''}`}
+                onClick={() => setFilterOpen((v) => !v)}
+                title={activeTab === 'stickers' ? 'Filter sticker packs' : 'Filter Iconify icon sets'}
+              >
+                <SlidersHorizontal size={14} />
+                {hasActiveFilter && <span className="tray-filter-dot" />}
+              </button>
+
+              {filterOpen && (
+                <div className="tray-filter-popover" role="menu">
+                  {activeTab === 'stickers' && (
+                    <>
+                      <div className="tray-filter-popover-title">Sticker Packs</div>
+                      {STICKER_PACKS.map((pack) => {
+                        const count =
+                          pack.id === 'all'
+                            ? searchFilteredStickers.length
+                            : searchFilteredStickers.filter((s) => s.category === pack.id).length
+                        return (
+                          <button
+                            key={pack.id}
+                            type="button"
+                            className={`tray-filter-option ${activePack === pack.id ? 'active' : ''}`}
+                            onClick={() => {
+                              setActivePack(pack.id)
+                              setFilterOpen(false)
+                            }}
+                          >
+                            <span>{pack.label}</span>
+                            <span className="tray-filter-count">{count}</span>
+                          </button>
+                        )
+                      })}
+                    </>
+                  )}
+
+                  {activeTab === 'icons' && (
+                    <>
+                      <div className="tray-filter-popover-title">Vector Icon Sets</div>
+                      {ICON_SET_FILTERS.map((setOpt) => (
+                        <button
+                          key={setOpt.id}
+                          type="button"
+                          className={`tray-filter-option ${iconSetFilter === setOpt.id ? 'active' : ''}`}
+                          onClick={() => {
+                            setIconSetFilter(setOpt.id)
+                            setFilterOpen(false)
+                          }}
+                        >
+                          <span>{setOpt.label}</span>
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className={`tray-filter-btn tray-expand-btn ${isExpanded ? 'active' : ''}`}
+            onClick={() => setIsExpanded((v) => !v)}
+            title={isExpanded ? 'Collapse tray' : 'Expand tray to browse more'}
+          >
+            {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
+
+          <button type="button" className="tray-close-btn" onClick={onClose} title="Close tray (Esc)">
+            <X size={16} />
+          </button>
+        </div>
+      </div>
+
+      {/* Horizontal Left-to-Right Scrolling Area */}
+      <div className="tray-hscroll-strip" onWheel={handleWheelHorizontal}>
+        {activeTab === 'emojis' && (
+          <>
+            <div className="tray-emojis-hgrid">
+              {filteredAnimatedEmojis.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="tray-emoji-btn is-animated-noto"
+                  draggable={true}
+                  onDragStart={(e) =>
+                    dragData(
+                      e,
+                      {
+                        type: 'gif',
+                        src: item.gifUrl,
+                        thumbnail: item.gifUrl,
+                        w: 104,
+                        h: 104,
+                        name: `Emoji ${item.emoji}`,
+                        isEmoji: true,
+                        emojiChar: item.emoji,
+                        gifSource: 'noto-emoji',
+                      },
+                      item.emoji
+                    )
+                  }
+                  onClick={() => spawnAnimatedEmoji(item)}
+                  title={`${item.title} (Animated)`}
+                >
+                  <img src={item.gifUrl} alt={item.title} loading="lazy" draggable={false} />
+                </button>
+              ))}
+              {filteredClassicEmojis.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  className="tray-emoji-btn"
+                  draggable={true}
+                  onDragStart={(e) => dragData(e, { type: 'emoji', emoji: em }, em)}
+                  onClick={() => spawnEmoji(em)}
+                  title={`Add ${em}`}
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+            {totalEmojiCount === 0 && (
+              <div className="panel-empty-state">No smileys found matching &ldquo;{searchQuery}&rdquo;</div>
+            )}
+          </>
         )}
 
         {activeTab === 'stickers' && (
-          <div className="tab-pane-content">
-            {renderStickers(filteredStickers)}
+          <>
+            <div className="tray-stickers-hgrid">
+              {filteredStickers.map((sticker) => {
+                const isInkPaper =
+                  sticker.category === 'sketch' ||
+                  sticker.category === 'personas' ||
+                  sticker.category === 'wireframe'
+                return (
+                  <div
+                    key={sticker.id}
+                    className={`tray-sticker-item ${isInkPaper ? 'is-sketch' : ''}`}
+                    title={sticker.name}
+                    draggable={true}
+                    onDragStart={(e) =>
+                      dragData(e, { type: 'sticker', svg: sticker.svg, name: sticker.name }, sticker.name)
+                    }
+                    onClick={() => spawnSticker(sticker)}
+                  >
+                    <img
+                      src={sticker.svg}
+                      alt={sticker.name}
+                      draggable={false}
+                      style={{ pointerEvents: 'none', userSelect: 'none' }}
+                    />
+                  </div>
+                )
+              })}
+            </div>
             {filteredStickers.length === 0 && (
               <div className="panel-empty-state">No stickers found matching &ldquo;{searchQuery}&rdquo;</div>
             )}
-          </div>
-        )}
-
-        {activeTab === 'emojis' && (
-          <div className="tab-pane-content">
-            <div className="emoji-section">
-              {renderEmojiButtons(filteredEmojis, 'emojis-grid')}
-            </div>
-            {filteredEmojis.length === 0 && (
-              <div className="panel-empty-state">No smileys found matching &ldquo;{searchQuery}&rdquo;</div>
-            )}
-          </div>
+          </>
         )}
 
         {activeTab === 'icons' && (
-          <div className="tab-pane-content">
-            <div className="icon-color-row">
-              <span className="icon-color-label">Color:</span>
-              <div className="icon-color-dots">
-                {ICON_COLORS.map((c) => {
-                  const isDefault = c === 'default'
-                  const swatchColor = isDefault ? (isDark ? '#f8fafc' : '#1f2937') : c
-                  return (
-                    <button
-                      key={c}
-                      className={`icon-color-dot ${iconColor === c ? 'active' : ''}`}
-                      style={{ backgroundColor: swatchColor }}
-                      onClick={() => setIconColor(c)}
-                      title={isDefault ? 'Default' : c}
-                    />
-                  )
-                })}
-              </div>
-            </div>
+          <>
             {renderIcons()}
-            {filteredIcons.length === 0 && (
+            {totalIconCount === 0 && !isSearchingIcons && (
               <div className="panel-empty-state">No icons found matching &ldquo;{searchQuery}&rdquo;</div>
             )}
-          </div>
+          </>
         )}
       </div>
     </div>

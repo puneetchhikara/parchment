@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Keyboard &amp; Trackpad Shortcuts — Parchment Docs</title>
+    <meta name="description" content="Complete reference of Parchment keyboard shortcuts, mouse/trackpad gestures, double-click Post-its, and canvas navigation." />
+    <link rel="icon" type="image/png" href="../assets/parchment_icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./docs.css" />
+  </head>
+  <body>
+    <header class="docs-topbar">
+      <div class="docs-topbar-inner">
+        <div class="docs-brand-group">
+          <button type="button" class="docs-menu-toggle" id="docsMenuToggle" aria-label="Toggle Navigation">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <a href="../index.html" class="docs-brand-link">
+            <img src="../assets/parchment_icon.png" width="28" height="28" alt="Parchment" />
+            <span class="docs-brand-name">Parchment</span>
+          </a>
+          <a href="./index.html" class="docs-pill-tag">Docs</a>
+        </div>
+        <div class="docs-search-wrap">
+          <div class="docs-search-box">
+            <svg class="docs-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="docsSearchInput" class="docs-search-input" placeholder="Search guides, MCP tools, shortcuts..." autocomplete="off" />
+            <span class="docs-search-kbd">⌘K</span>
+          </div>
+          <div id="docsSearchResults" class="docs-search-results"></div>
+        </div>
+        <div class="docs-topbar-actions">
+          <a href="../index.html" class="docs-nav-link">Home</a>
+          <a href="../pricing.html" class="docs-nav-link">Pricing</a>
+          <a href="../updates.html" class="docs-nav-link">Updates</a>
+          <a href="../download.html" class="docs-cta-btn">Try Free</a>
+        </div>
+      </div>
+    </header>
+
+    <div id="docsSidebarBackdrop" class="docs-sidebar-backdrop"></div>
+
+    <div class="docs-shell">
+      <aside id="docsSidebar" class="docs-sidebar" aria-label="Documentation Navigation">
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Start Here</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./index.html" class="docs-sidebar-link">Overview</a></li>
+            <li><a href="./getting-started.html" class="docs-sidebar-link">Getting Started &amp; Install</a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Canvas &amp; Studio UI</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./studio-tools.html" class="docs-sidebar-link">Studio Dock &amp; Cursors</a></li>
+            <li><a href="./creative-library.html" class="docs-sidebar-link">Creative Library &amp; Toolbox</a></li>
+            <li><a href="./templates.html" class="docs-sidebar-link">27 Templates &amp; Miro Import</a></li>
+            <li><a href="./focus-ambience.html" class="docs-sidebar-link">Focus Timer &amp; Ambience</a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">AI &amp; Agentic Workflows</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./mcp-server.html" class="docs-sidebar-link">Local MCP Server <span class="docs-link-badge">New</span></a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Data &amp; Reference</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./storage-backups.html" class="docs-sidebar-link">Storage, Backups &amp; Sync</a></li>
+            <li><a href="./shortcuts.html" class="docs-sidebar-link active" aria-current="page">Keyboard Shortcuts</a></li>
+          </ul>
+        </div>
+      </aside>
+
+      <main class="docs-main">
+        <article class="docs-article">
+          <div class="docs-breadcrumb">
+            <a href="./index.html">Docs</a>
+            <span>/</span>
+            <span>Data &amp; Reference</span>
+          </div>
+
+          <h1>Keyboard &amp; Trackpad Shortcuts</h1>
+          <p class="docs-lead">
+            Fast single-key tool switching, macOS trackpad 2D panning, and universal clipboard actions. On Windows, substitute <span class="docs-kbd">Ctrl</span> for <span class="docs-kbd">⌘</span>.
+          </p>
+
+          <h2 id="tool-shortcuts">Canvas Tools</h2>
+          <div class="docs-table-wrap">
+            <table class="docs-table">
+              <thead>
+                <tr><th>Action</th><th>Shortcut</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Select Tool</td><td><span class="docs-kbd">V</span></td></tr>
+                <tr><td>Hand / Pan Tool</td><td><span class="docs-kbd">H</span> or hold <span class="docs-kbd">Space</span> + Drag</td></tr>
+                <tr><td>Sticky Note (Post-it)</td><td><span class="docs-kbd">S</span> or <strong>Double-click blank canvas</strong></td></tr>
+                <tr><td>Text Box</td><td><span class="docs-kbd">T</span></td></tr>
+                <tr><td>Rectangle</td><td><span class="docs-kbd">R</span></td></tr>
+                <tr><td>Ellipse / Circle</td><td><span class="docs-kbd">O</span></td></tr>
+                <tr><td>Connector Arrow</td><td><span class="docs-kbd">A</span></td></tr>
+                <tr><td>Frame Container</td><td><span class="docs-kbd">F</span></td></tr>
+                <tr><td>Draw / Pen</td><td><span class="docs-kbd">D</span></td></tr>
+                <tr><td>Eraser</td><td><span class="docs-kbd">E</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="navigation-shortcuts">Navigation &amp; Superzoom</h2>
+          <div class="docs-table-wrap">
+            <table class="docs-table">
+              <thead>
+                <tr><th>Action</th><th>Shortcut / Gesture</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>2D Smooth Pan (macOS Trackpad)</td><td>Two-finger slide in any direction</td></tr>
+                <tr><td>Zoom In / Out (0.3% – 2000%)</td><td>Trackpad pinch, or <span class="docs-kbd">⌘</span> <span class="docs-kbd">+</span> / <span class="docs-kbd">⌘</span> <span class="docs-kbd">-</span></td></tr>
+                <tr><td>Zoom to 100%</td><td><span class="docs-kbd">Shift</span> <span class="docs-kbd">0</span></td></tr>
+                <tr><td>Zoom to Fit All Shapes</td><td><span class="docs-kbd">Shift</span> <span class="docs-kbd">1</span></td></tr>
+                <tr><td>Dashboard / Canvas History Back &amp; Forward</td><td>Mouse Back / Forward side buttons</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="editing-shortcuts">Editing, Clipboard &amp; Search</h2>
+          <div class="docs-table-wrap">
+            <table class="docs-table">
+              <thead>
+                <tr><th>Action</th><th>Shortcut</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Undo (including full batch MCP edits)</td><td><span class="docs-kbd">⌘Z</span></td></tr>
+                <tr><td>Redo</td><td><span class="docs-kbd">⌘⇧Z</span></td></tr>
+                <tr><td>Copy / Smart Copy Selection</td><td><span class="docs-kbd">⌘C</span></td></tr>
+                <tr><td>Copy Selection (or Full Board) as Markdown</td><td><span class="docs-kbd">⌘⇧M</span></td></tr>
+                <tr><td>Universal Paste (URLs, Images, Code, Miro stickies)</td><td><span class="docs-kbd">⌘V</span></td></tr>
+                <tr><td>Deep Canvas &amp; Workspace Search</td><td><span class="docs-kbd">⌘K</span></td></tr>
+                <tr><td>Delete Selected Shapes</td><td><span class="docs-kbd">Backspace</span> or <span class="docs-kbd">Delete</span></td></tr>
+                <tr><td>Dismiss Open Tray / Modal</td><td><span class="docs-kbd">Esc</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="docs-pager">
+            <a class="docs-pager-link" href="./storage-backups.html">
+              <span class="docs-pager-dir">← Previous</span>
+              <span class="docs-pager-title">Storage, Backups &amp; Sync</span>
+            </a>
+            <a class="docs-pager-link next" href="./index.html">
+              <span class="docs-pager-dir">Back to Start →</span>
+              <span class="docs-pager-title">Documentation Overview</span>
+            </a>
+          </div>
+        </article>
+      </main>
+
+      <aside class="docs-toc" aria-label="On This Page">
+        <div class="docs-toc-title">On This Page</div>
+        <ul id="docsTocList" class="docs-toc-list"></ul>
+      </aside>
+    </div>
+
+    <script src="./docs.js"></script>
+  </body>
+</html>

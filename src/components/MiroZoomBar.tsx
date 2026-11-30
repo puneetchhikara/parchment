@@ -36,6 +36,7 @@ import {
   setBoardBackground,
   type BoardBackgroundId,
 } from '../utils/boardBackgroundManager'
+import { getModKeyLabel, isMacPlatform } from '../utils/platform'
 
 interface MiroZoomBarProps {
   editor: Editor | null
@@ -53,6 +54,9 @@ export function formatZoomPercentage(zoom: number): string {
   return `${percent.toFixed(1)}%`
 }
 
+const MOD_KEY = getModKeyLabel()
+const ALT_KEY = isMacPlatform() ? '⌥' : 'Alt'
+
 const ZOOM_PRESETS = [
   { label: '0.6% (Full Board)', zoom: 0.00625 },
   { label: '2.5%', zoom: 0.025 },
@@ -60,10 +64,10 @@ const ZOOM_PRESETS = [
   { label: '10%', zoom: 0.1 },
   { label: '50%', zoom: 0.5 },
   { label: '70%', zoom: 0.7 },
-  { label: '100%', zoom: 1.0, shortcut: 'Ctrl 0' },
+  { label: '100%', zoom: 1.0, shortcut: `${MOD_KEY} 0` },
   { label: '400%', zoom: 4.0 },
   { label: '1200%', zoom: 12.0 },
-  { label: '2000%', zoom: 20.0, shortcut: 'Alt 3' },
+  { label: '2000%', zoom: 20.0, shortcut: `${ALT_KEY} 3` },
 ]
 
 export function MiroMinimapIcon({ size = 18 }: { size?: number }) {
@@ -246,28 +250,21 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
           <MiroMinimap editor={editor} isOpen={showMinimap} onClose={() => setShowMinimap(false)} />
         )}
 
-        {/* BOTTOM DOCK BAR (Matching Miro Screenshot) */}
+        {/* BOTTOM DOCK BAR: Frosted Glass Zoom + Minimap Preview Capsule */}
         <div className="miro-zoombar-dock">
-          {/* 1. Navigation Map / Minimap Toggle */}
+          {/* 1. Zoom Out ( - ) */}
           <button
-            className={`zoom-btn minimap-toggle-btn ${showMinimap ? 'active' : ''}`}
-            title="Navigation map (M)"
-            onClick={() => setShowMinimap(!showMinimap)}
-          >
-            <MiroMinimapIcon size={18} />
-          </button>
-
-          {/* 2. Zoom Out ( - ) */}
-          <button
+            type="button"
             className="zoom-btn"
-            title="Zoom Out (Ctrl -)"
+            title={`Zoom Out (${MOD_KEY} -)`}
             onClick={handleZoomOut}
           >
-            <Minus size={15} />
+            <Minus size={14} />
           </button>
 
-          {/* 3. Clickable Zoom Percentage Button (Pill) */}
+          {/* 2. Clickable Zoom Percentage Button (Pill) */}
           <button
+            type="button"
             className={`zoom-percentage-btn ${viewControlsOpen ? 'active' : ''}`}
             title="View controls & Zoom settings"
             onClick={() => {
@@ -278,17 +275,21 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
             {displayZoomText}
           </button>
 
-          {/* 4. Zoom In ( + ) */}
+          {/* 3. Zoom In ( + ) */}
           <button
+            type="button"
             className="zoom-btn"
-            title="Zoom In (Ctrl +)"
+            title={`Zoom In (${MOD_KEY} +)`}
             onClick={handleZoomIn}
           >
-            <Plus size={15} />
+            <Plus size={14} />
           </button>
 
-          {/* 5. Board Background (Decoupled Property) */}
+          <span className="zoombar-divider" />
+
+          {/* 4. Board Background (Decoupled Property) */}
           <button
+            type="button"
             className={`zoom-btn bg-palette-btn ${boardBgMenuOpen ? 'active' : ''}`}
             title="Board Background (Pure White, Pure Black, Graph Paper, Warm Parchment...)"
             onClick={() => {
@@ -296,16 +297,42 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
               setViewControlsOpen(false)
             }}
           >
-            <Palette size={15} />
+            <Palette size={14} />
           </button>
 
-          {/* 6. Help / Shortcuts ( ? ) */}
+          {/* 5. Help / Shortcuts ( ? ) */}
           <button
+            type="button"
             className="zoom-btn help-btn"
             title="Shortcuts & Help"
             onClick={() => setHelpOpen(true)}
           >
-            <HelpCircle size={16} />
+            <HelpCircle size={15} />
+          </button>
+
+          {/* 6. Compact Integrated Minimap Preview Box */}
+          <button
+            type="button"
+            className={`zoom-minimap-preview-btn ${showMinimap ? 'active' : ''}`}
+            title="Toggle Minimap (M)"
+            onClick={() => setShowMinimap(!showMinimap)}
+          >
+            <svg width="34" height="22" viewBox="0 0 34 22" fill="none" aria-hidden="true">
+              <rect x="3" y="4" width="7" height="5" rx="1" fill="currentColor" fillOpacity="0.28" />
+              <rect x="13" y="5" width="8" height="4" rx="1" fill="currentColor" fillOpacity="0.22" />
+              <rect x="23" y="11" width="7" height="6" rx="1" fill="currentColor" fillOpacity="0.28" />
+              <rect x="7" y="13" width="6" height="4" rx="1" fill="currentColor" fillOpacity="0.2" />
+              <rect
+                x="8"
+                y="4"
+                width="17"
+                height="13"
+                rx="2"
+                stroke="#D97706"
+                strokeWidth="1.3"
+                fill="rgba(217, 119, 6, 0.08)"
+              />
+            </svg>
           </button>
         </div>
 
@@ -589,8 +616,8 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
           <div className="miro-modal help-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div className="modal-title-group">
-                <h3>📜 Parchment Shortcuts & Guide</h3>
-                <span className="modal-subtitle">100% Offline • Local-First Personal Miro</span>
+                <h3>Parchment Shortcuts &amp; Guide</h3>
+                <span className="modal-subtitle">Local-First Infinite Paper Canvas</span>
               </div>
               <button className="modal-close-btn" onClick={() => setHelpOpen(false)}>
                 <X size={18} />
@@ -625,11 +652,11 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
                 </div>
                 <div className="shortcut-row">
                   <span className="shortcut-action">Fit to Screen</span>
-                  <kbd>Alt + 1</kbd>
+                  <kbd>{ALT_KEY} + 1</kbd>
                 </div>
                 <div className="shortcut-row">
                   <span className="shortcut-action">Reset to 100%</span>
-                  <kbd>Ctrl + 0</kbd>
+                  <kbd>{MOD_KEY} + 0</kbd>
                 </div>
                 <div className="shortcut-row">
                   <span className="shortcut-action">Show Minimap</span>

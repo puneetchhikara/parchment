@@ -18,26 +18,67 @@ interface OnboardingModalProps {
   onComplete: (name: string) => void
 }
 
+interface FtuxStatus {
+  storageRoot: string
+  existingBoardsCount: number
+  existingSpaces: string[]
+  onboardingCompleted: boolean
+  userName?: string
+  hasExistingData: boolean
+}
+
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComplete }) => {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
+  const [step, setStep] = useState<0 | 1 | 2 | 3 | 4>(1)
   const [nameInput, setNameInput] = useState('')
   const [syncOption, setSyncOption] = useState<'none' | 'google-drive' | 'icloud'>('none')
   const [startOption, setStartOption] = useState<'blank' | 'starter'>('blank')
+  const [ftuxStatus, setFtuxStatus] = useState<FtuxStatus | null>(null)
+  const [existingChoice, setExistingChoice] = useState<'continue' | 'fresh'>('continue')
+  const [isApplyingChoice, setIsApplyingChoice] = useState(false)
 
-  const defaultStorage = isMacPlatform()
-    ? '~/Documents/Parchment'
-    : '%USERPROFILE%\\Documents\\Parchment'
+  const defaultStorage = ftuxStatus?.storageRoot || (isMacPlatform()
+    ? '~/Parchment'
+    : '%USERPROFILE%\\Documents\\Parchment')
 
   useEffect(() => {
-    // Try to guess first name from system or leave blank
-    if (isOpen) {
-      setStep(1)
+    if (!isOpen) return
+    let cancelled = false
+    setStep(1)
+    fetch('/api/system/ftux-status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: FtuxStatus | null) => {
+        if (cancelled || !data) return
+        setFtuxStatus(data)
+        if (data.userName && !nameInput) {
+          setNameInput(data.userName)
+        }
+        if (data.hasExistingData && data.existingBoardsCount > 0) {
+          setStep(0)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
     }
   }, [isOpen])
 
   if (!isOpen) return null
 
-  const handleNext = () => {
+  const handleNext = async () => {
+    if (step === 0) {
+      if (existingChoice === 'continue') {
+        await handleFinish()
+        return
+      }
+      // Safely archive old boards before starting fresh
+      setIsApplyingChoice(true)
+      try {
+        await fetch('/api/system/fresh-start', { method: 'POST' })
+      } catch {}
+      setIsApplyingChoice(false)
+      setStep(1)
+      return
+    }
     if (step === 1) {
       const finalName = nameInput.trim() || 'Creator'
       setNameInput(finalName)
@@ -47,7 +88,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
     } else if (step === 3) {
       setStep(4)
     } else if (step === 4) {
-      handleFinish()
+      await handleFinish()
     }
   }
 
@@ -123,6 +164,69 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
 
         {/* Content Body */}
         <div style={{ padding: '28px 32px', minHeight: '320px', display: 'flex', flexDirection: 'column' }}>
+          {/* STEP 0: Existing Folder Detection */}
+          {step === 0 && ftuxStatus && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#c2410c', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                <Folder size={14} />
+                <span>Existing Parchment Folder Detected</span>
+              </div>
+              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#1a1815', margin: 0, lineHeight: 1.25 }}>
+                Welcome back — we found {ftuxStatus.existingBoardsCount} board{ftuxStatus.existingBoardsCount === 1 ? '' : 's'}
+              </h2>
+              <p style={{ fontSize: '0.88rem', color: '#66615b', margin: 0, lineHeight: 1.5 }}>
+                Parchment detected existing boards in <code style={{ fontSize: '0.8rem' }}>{ftuxStatus.storageRoot}</code>
+                {ftuxStatus.existingSpaces.length > 0 ? ` (${ftuxStatus.existingSpaces.join(', ')})` : ''}. Would you like to continue with them or start fresh?
+              </p>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '4px' }}>
+                <div
+                  onClick={() => setExistingChoice('continue')}
+                  style={{
+                    padding: '14px 16px',
+                    borderRadius: '10px',
+                    border: `1.5px solid ${existingChoice === 'continue' ? '#c2410c' : '#e5dfd0'}`,
+                    backgroundColor: existingChoice === 'continue' ? '#fffaf8' : '#ffffff',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#1a1815' }}>Continue with Existing Boards</div>
+                    <div style={{ fontSize: '0.76rem', color: '#66615b', marginTop: '2px' }}>
+                      Recognize your existing folders and open right where you left off.
+                    </div>
+                  </div>
+                  {existingChoice === 'continue' && <CheckCircle2 size={18} color="#c2410c" />}
+                </div>
+
+                <div
+                  onClick={() => setExistingChoice('fresh')}
+                  style={{
+                    padding: '14px 16px',
+                    borderRadius: '10px',
+                    border: `1.5px solid ${existingChoice === 'fresh' ? '#c2410c' : '#e5dfd0'}`,
+                    backgroundColor: existingChoice === 'fresh' ? '#fffaf8' : '#ffffff',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#1a1815' }}>Start Fresh</div>
+                    <div style={{ fontSize: '0.76rem', color: '#66615b', marginTop: '2px' }}>
+                      Safely archive your existing boards into <code>.backups/</code> and begin with a clean workspace.
+                    </div>
+                  </div>
+                  {existingChoice === 'fresh' && <CheckCircle2 size={18} color="#c2410c" />}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* STEP 1: Name & Persona */}
           {step === 1 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -401,6 +505,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
           <button
             type="button"
             onClick={handleNext}
+            disabled={isApplyingChoice}
             style={{
               backgroundColor: '#c2410c',
               color: '#ffffff',
@@ -409,14 +514,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
               padding: '10px 20px',
               fontSize: '0.92rem',
               fontWeight: 600,
-              cursor: 'pointer',
+              cursor: isApplyingChoice ? 'wait' : 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
               boxShadow: '0 2px 8px rgba(194, 65, 12, 0.28)',
             }}
           >
-            <span>{step === 4 ? 'Launch Parchment' : 'Continue'}</span>
+            <span>
+              {isApplyingChoice
+                ? 'Archiving...'
+                : step === 0
+                ? existingChoice === 'continue'
+                  ? 'Continue with Existing Boards'
+                  : 'Archive & Start Fresh'
+                : step === 4
+                ? 'Launch Parchment'
+                : 'Continue'}
+            </span>
             <ArrowRight size={16} />
           </button>
         </div>

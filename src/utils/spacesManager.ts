@@ -1,4 +1,8 @@
 import { getCurrentAuthor } from './userProfile'
+import { extractSnapshotAssetsToDisk, offloadThumbnailToLocalAsset } from './assetStorage'
+import { buildSemanticGraphFromSnapshot, extractShapePlainText } from './spatialContext'
+import { isMacPlatform } from './platform'
+import { fetchBoardMeta, getTabClientId } from './boardSyncGuard'
 
 export interface BoardSummary {
   id: string
@@ -53,7 +57,7 @@ export async function fetchSpacesAndBoards(): Promise<{ spaces: string[]; boards
           const spaceName = typeof sp === 'string' ? sp : sp.name || 'Personal'
           if (Array.isArray(sp.boards)) {
             for (const b of sp.boards) {
-              const bTitle = b.title || b.name?.replace(/\.parchment$/, '') || 'Untitled Board'
+              const bTitle = b.title || b.name?.replace(/\.parchment$/, '') || 'Untitled Parchment 1'
               diskBoards.push({
                 id: `${spaceName}__${bTitle}`,
                 title: bTitle,
@@ -173,53 +177,55 @@ export async function createSpace(name: string): Promise<boolean> {
 /**
  * Saves a board into its space in Documents/Parchment/<space>/<title>.parchment
  */
+export interface SaveBoardOptions {
+  expectedRevision?: string | null
+  clientId?: string
+  force?: boolean
+}
+
+export interface SaveBoardResult {
+  ok: boolean
+  revision?: string | null
+  conflict?: 'revision_conflict' | 'lease_held'
+  currentRevision?: string | null
+  holderId?: string | null
+  offlineFallback?: boolean
+}
+
 export async function saveBoardToSpace(
   space: string,
   title: string,
   snapshot: any,
-  thumbnail?: string | null
-): Promise<void> {
+  thumbnail?: string | null,
+  options?: SaveBoardOptions
+): Promise<SaveBoardResult> {
   const cleanSpace = space.trim() || 'Personal'
-  const cleanTitle = title.trim() || 'Untitled Board'
+  const cleanTitle = title.trim() || 'Untitled Parchment 1'
   const boardId = `${cleanSpace}__${cleanTitle}`
   const now = new Date().toISOString()
-  const finalThumbnail = thumbnail !== undefined ? thumbnail : (snapshot?.thumbnail || null)
+  const rawThumbnail = thumbnail !== undefined ? thumbnail : (snapshot?.thumbnail || null)
 
   const rawSnapshot = snapshot?.snapshot || snapshot
-  let shapes: any[] = []
-  if (Array.isArray(snapshot?.shapes) && snapshot.shapes.length > 0) {
-    shapes = snapshot.shapes
-  } else if (Array.isArray(snapshot) && snapshot.length > 0) {
-    shapes = snapshot
-  } else if (rawSnapshot?.document?.store) {
-    shapes = Object.values(rawSnapshot.document.store).filter((r: any) => r.typeName === 'shape')
-  }
+  const hasDocumentStore = Boolean(rawSnapshot?.document?.store && typeof rawSnapshot.document.store === 'object')
 
-  let existingAssets: any[] = []
-  if (Array.isArray(snapshot?.assets) && snapshot.assets.length > 0) {
-    existingAssets = snapshot.assets
-  } else if (rawSnapshot?.document?.store) {
-    existingAssets = Object.values(rawSnapshot.document.store).filter((r: any) => r.typeName === 'asset')
-  }
+  // Self-heal missing asset records in document.store for any image shape pointing to legacy fallback src
+  let preparedSnapshot = rawSnapshot
+  if (hasDocumentStore) {
+    const store = rawSnapshot.document.store
+    const shapeRecords = Object.values(store).filter((r: any) => r?.typeName === 'shape')
+    let healedStore: Record<string, any> | null = null
 
-  const assetMap = new Map<string, any>()
-  for (const asset of existingAssets) {
-    if (asset?.id) assetMap.set(asset.id, asset)
-  }
-
-  // Self-heal: ensure every image shape has a corresponding asset entry
-  for (const shape of shapes) {
-    if (shape.type === 'image' && shape.props?.assetId) {
-      const assetId = shape.props.assetId
-      if (!assetMap.has(assetId)) {
+    for (const shape of shapeRecords as any[]) {
+      if (shape.type === 'image' && shape.props?.assetId && !store[shape.props.assetId]) {
         const fallbackSrc =
           shape.meta?.stillSrc ||
           shape.meta?.originalSrc ||
           shape.props?.src ||
           ''
         if (fallbackSrc) {
-          const synthesized = {
-            id: assetId,
+          const targetStore = (healedStore ??= { ...store })
+          targetStore[shape.props.assetId] = {
+            id: shape.props.assetId,
             typeName: 'asset',
             type: 'image',
             props: {
@@ -232,16 +238,26 @@ export async function saveBoardToSpace(
             },
             meta: {},
           }
-          assetMap.set(assetId, synthesized)
-          if (rawSnapshot?.document?.store) {
-            rawSnapshot.document.store[assetId] = synthesized
-          }
         }
+      }
+    }
+
+    if (healedStore) {
+      preparedSnapshot = {
+        ...rawSnapshot,
+        document: {
+          ...rawSnapshot.document,
+          store: healedStore,
+        },
       }
     }
   }
 
-  const finalAssets = Array.from(assetMap.values())
+  // Offload inline base64 media & raster thumbnail to content-addressed .assets/<sha256>.<ext>
+  const [cleanSnapshot, finalThumbnail] = await Promise.all([
+    extractSnapshotAssetsToDisk(preparedSnapshot),
+    offloadThumbnailToLocalAsset(rawThumbnail),
+  ])
 
   // Preserve isStarred from existing recents if not explicitly passed
   let existingStarred = snapshot?.isStarred
@@ -256,26 +272,81 @@ export async function saveBoardToSpace(
     }
   }
 
-  const payload = {
+  // Schema v2 writes semanticGraph at top + snapshot as single source of truth (no redundant top-level shapes/assets copy)
+  const semanticGraph = buildSemanticGraphFromSnapshot(
+    cleanTitle,
+    cleanSpace,
+    cleanSnapshot,
+    finalThumbnail
+  )
+
+  const payload: Record<string, any> = {
+    schemaVersion: 2,
     space: cleanSpace,
     title: cleanTitle,
-    thumbnail: finalThumbnail,
-    shapes,
-    assets: finalAssets,
-    snapshot: rawSnapshot,
     updatedAt: now,
-    author: getCurrentAuthor(),
+    author: snapshot?.author || getCurrentAuthor(),
     isStarred: !!existingStarred,
+    semanticGraph,
+    thumbnail: finalThumbnail ?? null,
+    snapshot: cleanSnapshot,
+    ...(snapshot?.createdAt ? { createdAt: snapshot.createdAt } : {}),
+    ...(snapshot?.boardBackground ? { boardBackground: snapshot.boardBackground } : {}),
+  }
+  if (!hasDocumentStore && Array.isArray(snapshot?.shapes)) {
+    payload.shapes = snapshot.shapes
+    if (Array.isArray(snapshot?.assets)) {
+      payload.assets = snapshot.assets
+    }
   }
 
-  // 1. Sync to local filesystem via launcher API
+  // 1. Sync to local filesystem via launcher API (with optimistic revision & lease guard headers)
+  let diskRevision: string | null = null
+  let offlineFallback = false
+  const saveHeaders: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (options?.clientId) {
+    saveHeaders['X-Parchment-Client-Id'] = options.clientId
+  }
+  if (options?.expectedRevision) {
+    saveHeaders['X-Parchment-Expected-Revision'] = options.expectedRevision
+  }
+  if (options?.force) {
+    saveHeaders['X-Parchment-Force'] = '1'
+  }
+
   try {
-    await fetch('/api/boards/save', {
+    const res = await fetch('/api/boards/save', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: saveHeaders,
       body: JSON.stringify(payload),
     })
+
+    if (res.status === 409) {
+      const errBody = await res.json().catch(() => ({}))
+      return {
+        ok: false,
+        conflict: 'revision_conflict',
+        currentRevision: errBody?.currentRevision ?? null,
+      }
+    }
+
+    if (res.status === 423) {
+      const errBody = await res.json().catch(() => ({}))
+      return {
+        ok: false,
+        conflict: 'lease_held',
+        holderId: errBody?.holderId ?? null,
+      }
+    }
+
+    if (!res.ok) {
+      return { ok: false }
+    }
+
+    const okBody = await res.json().catch(() => ({}))
+    diskRevision = okBody?.revision || res.headers.get('X-Parchment-Revision') || null
   } catch (err) {
+    offlineFallback = true
     console.warn('Filesystem save error (will fallback to localStorage):', err)
   }
 
@@ -302,16 +373,26 @@ export async function saveBoardToSpace(
       createdAt: now,
       author: getCurrentAuthor(),
       isStarred: !!existingStarred,
-      thumbnail: finalThumbnail,
+      thumbnail: finalThumbnail ?? null,
     })
   }
 
   // Sort recents by updatedAt
   boards.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-  localStorage.setItem(RECENT_KEY, JSON.stringify(boards))
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(boards))
+  } catch {}
 
   // 3. Save active board snapshot in localStorage backup
-  localStorage.setItem(`parchment_board_data__${boardId}`, JSON.stringify(payload))
+  try {
+    localStorage.setItem(`parchment_board_data__${boardId}`, JSON.stringify(payload))
+  } catch {}
+
+  return {
+    ok: true,
+    revision: diskRevision,
+    offlineFallback,
+  }
 }
 
 /**
@@ -447,11 +528,11 @@ export function extractSearchableContentFromBoard(boardData: any): SearchableCon
     if (!s) continue
     const shapeType = s.type || 'shape'
 
-    // 1. Text in notes / stickies
-    if (s.props?.text && typeof s.props.text === 'string' && s.props.text.trim()) {
-      const clean = s.props.text.trim()
+    // 1. RichText (ProseMirror AST) or legacy plain text in notes / stickies / text / geo shapes
+    const richOrPlain = extractShapePlainText(s.props?.richText || s.props?.text)
+    if (richOrPlain) {
       items.push({
-        text: clean,
+        text: richOrPlain,
         type: shapeType === 'note' ? 'Sticky note' : shapeType === 'text' ? 'Text' : 'Shape label',
       })
     }
@@ -462,21 +543,39 @@ export function extractSearchableContentFromBoard(boardData: any): SearchableCon
       items.push({ text: clean, type: 'Label' })
     }
 
-    // 3. Titles (frames, cards)
-    if (s.props?.title && typeof s.props.title === 'string' && s.props.title.trim()) {
-      const clean = s.props.title.trim()
-      items.push({ text: clean, type: shapeType === 'frame' ? 'Frame' : 'Title' })
+    // 3. Titles (frames use props.name or props.title)
+    const frameOrTitle =
+      (typeof s.props?.title === 'string' && s.props.title.trim()) ||
+      (shapeType === 'frame' && typeof s.props?.name === 'string' && s.props.name.trim()) ||
+      ''
+    if (frameOrTitle) {
+      items.push({ text: frameOrTitle, type: shapeType === 'frame' ? 'Frame' : 'Title' })
     }
 
-    // 4. Image names
-    if (s.props?.name && typeof s.props.name === 'string' && s.props.name.trim()) {
-      const clean = s.props.name.trim()
-      items.push({ text: clean, type: 'Image' })
+    // 4. Image / asset names & alt text
+    if (shapeType !== 'frame' && s.props?.name && typeof s.props.name === 'string' && s.props.name.trim()) {
+      items.push({ text: s.props.name.trim(), type: 'Image' })
+    }
+    if (typeof s.props?.altText === 'string' && s.props.altText.trim()) {
+      items.push({ text: s.props.altText.trim(), type: 'Alt text' })
     }
 
-    // 5. Meta fields
-    if (s.meta?.title && typeof s.meta.title === 'string' && s.meta.title.trim()) {
-      items.push({ text: s.meta.title.trim(), type: 'Meta title' })
+    // 5. Meta fields & bookmark URLs
+    const metaLabel = s.meta?.title || s.meta?.brandName || s.meta?.gifTitle
+    if (typeof metaLabel === 'string' && metaLabel.trim()) {
+      items.push({ text: metaLabel.trim(), type: 'Meta title' })
+    }
+    if (typeof s.props?.url === 'string' && s.props.url.trim() && !s.props.url.startsWith('data:')) {
+      items.push({ text: s.props.url.trim(), type: 'Link' })
+    }
+  }
+
+  if (items.length === 0 && boardData.semanticGraph) {
+    for (const f of boardData.semanticGraph.frames || []) {
+      if (f?.title) items.push({ text: String(f.title), type: 'Frame' })
+    }
+    for (const n of boardData.semanticGraph.nodes || []) {
+      if (n?.text) items.push({ text: String(n.text), type: n.type === 'note' ? 'Sticky note' : 'Shape' })
     }
   }
 
@@ -508,7 +607,9 @@ export async function getBoardDetails(space: string, title: string): Promise<Boa
   const cleanSpace = space.trim() || 'Personal'
   const cleanTitle = title.trim()
   const boardId = `${cleanSpace}__${cleanTitle}`
-  const filePath = `Documents\\Parchment\\${cleanSpace}\\${cleanTitle}.parchment`
+  const filePath = isMacPlatform()
+    ? `~/Parchment/${cleanSpace}/${cleanTitle}.parchment`
+    : `Documents\\Parchment\\${cleanSpace}\\${cleanTitle}.parchment`
 
   const boardData = await loadBoardFromSpace(cleanSpace, cleanTitle)
   let fileSizeStr = '12.4 KB'
@@ -548,7 +649,11 @@ export async function getBoardDetails(space: string, title: string): Promise<Boa
     }
 
     const shapeList: any[] = boardData.shapes ||
-      (boardData.document?.store ? Object.values(boardData.document.store).filter((r: any) => r.typeName === 'shape') : [])
+      (boardData.snapshot?.document?.store
+        ? Object.values(boardData.snapshot.document.store).filter((r: any) => r.typeName === 'shape')
+        : boardData.document?.store
+          ? Object.values(boardData.document.store).filter((r: any) => r.typeName === 'shape')
+          : [])
 
     for (const s of shapeList) {
       total++
@@ -640,7 +745,7 @@ export async function fetchTrashBoards(): Promise<TrashedBoardSummary[]> {
       if (Array.isArray(data.trash)) {
         for (const item of data.trash) {
           const originalSpace = item.originalSpace || item.space || 'Personal'
-          const title = item.title || 'Untitled Board'
+          const title = item.title || 'Untitled Parchment 1'
           diskTrash.push({
             id: `trash__${originalSpace}__${title}`,
             title,
@@ -851,21 +956,138 @@ export async function deleteBoard(space: string, title: string): Promise<boolean
 }
 
 /**
- * Generates a unique board title for a given space, avoiding collisions (e.g. Untitled Board, Untitled Board 1, etc.)
+ * Generates a unique board title for a given space, avoiding collisions (e.g. Untitled Parchment 1, Untitled Parchment 2, etc.)
  */
-export async function getUniqueBoardTitle(space: string, baseTitle = 'Untitled Board'): Promise<string> {
+export async function getUniqueBoardTitle(space: string, baseTitle = 'Untitled Parchment'): Promise<string> {
   const boards = await fetchBoards()
   const spaceBoards = boards.filter(b => (b.space || 'Personal').toLowerCase() === (space || 'Personal').toLowerCase())
   const existingTitles = new Set(spaceBoards.map(b => b.title.trim().toLowerCase()))
 
-  if (!existingTitles.has(baseTitle.trim().toLowerCase())) {
-    return baseTitle.trim()
+  const trimmedBase = baseTitle.trim()
+  const isDefaultUntitled =
+    !trimmedBase ||
+    trimmedBase.toLowerCase() === 'untitled parchment' ||
+    trimmedBase.toLowerCase() === 'untitled board'
+
+  if (isDefaultUntitled) {
+    let index = 1
+    while (existingTitles.has(`untitled parchment ${index}`)) {
+      index++
+    }
+    return `Untitled Parchment ${index}`
+  }
+
+  if (!existingTitles.has(trimmedBase.toLowerCase())) {
+    return trimmedBase
   }
 
   let index = 1
-  while (existingTitles.has(`${baseTitle.trim()} ${index}`.toLowerCase())) {
+  while (existingTitles.has(`${trimmedBase} ${index}`.toLowerCase())) {
     index++
   }
-  return `${baseTitle.trim()} ${index}`
+  return `${trimmedBase} ${index}`
+}
+
+export interface LegacyMigrationResult {
+  migrated: number
+  skipped: number
+  failed: number
+  bytesBefore: number
+  bytesAfter: number
+  bytesSaved: number
+}
+
+/**
+ * Safely upgrades all legacy v1 .parchment boards to Schema v2 (.assets/ + semanticGraph)
+ * while respecting active multi-window leases and optimistic disk revisions.
+ */
+export async function migrateLegacyV1BoardsToV2(): Promise<LegacyMigrationResult> {
+  const empty: LegacyMigrationResult = {
+    migrated: 0,
+    skipped: 0,
+    failed: 0,
+    bytesBefore: 0,
+    bytesAfter: 0,
+    bytesSaved: 0,
+  }
+
+  let statsBefore: any
+  try {
+    const res = await fetch('/api/storage/stats', { cache: 'no-store' })
+    if (!res.ok) return empty
+    statsBefore = await res.json()
+  } catch {
+    return empty
+  }
+
+  const bytesBefore = Number(statsBefore?.boardsJsonBytes) || 0
+  const legacyBoards: Array<{ space: string; title: string; schemaVersion: number }> = (
+    statsBefore?.boards || []
+  ).filter((b: any) => Number(b?.schemaVersion || 1) < 2)
+
+  let migrated = 0
+  let skipped = 0
+  let failed = 0
+  const clientId = getTabClientId()
+
+  for (const b of legacyBoards) {
+    try {
+      const meta = await fetchBoardMeta(b.space, b.title)
+      if (meta?.leaseHolder && !meta.isLeaseOwner) {
+        skipped++
+        continue
+      }
+
+      const loadRes = await fetch(
+        `/api/board?space=${encodeURIComponent(b.space)}&title=${encodeURIComponent(b.title)}`,
+        { cache: 'no-store' }
+      )
+      if (!loadRes.ok) {
+        failed++
+        continue
+      }
+      const rev = loadRes.headers.get('X-Parchment-Revision') || meta?.revision || undefined
+      const data = await loadRes.json()
+      if (!data || typeof data !== 'object') {
+        failed++
+        continue
+      }
+
+      const saveRes = await saveBoardToSpace(
+        b.space,
+        b.title,
+        data,
+        data.thumbnail ?? null,
+        { expectedRevision: rev, clientId }
+      )
+      if (saveRes.ok) {
+        migrated++
+      } else if (saveRes.conflict) {
+        skipped++
+      } else {
+        failed++
+      }
+    } catch {
+      failed++
+    }
+  }
+
+  let bytesAfter = bytesBefore
+  try {
+    const resAfter = await fetch('/api/storage/stats', { cache: 'no-store' })
+    if (resAfter.ok) {
+      const statsAfter = await resAfter.json()
+      bytesAfter = Number(statsAfter?.boardsJsonBytes) || bytesAfter
+    }
+  } catch {}
+
+  return {
+    migrated,
+    skipped,
+    failed,
+    bytesBefore,
+    bytesAfter,
+    bytesSaved: Math.max(0, bytesBefore - bytesAfter),
+  }
 }
 

@@ -10,6 +10,7 @@ import {
   Info,
   Inbox,
   Clock,
+  ArrowUpCircle,
 } from 'lucide-react'
 import {
   getNotifications,
@@ -82,6 +83,8 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
         return <Cloud size={14} className="notif-icon-sync" />
       case 'inbox':
         return <Inbox size={14} className="notif-icon-inbox" />
+      case 'update':
+        return <ArrowUpCircle size={14} className="notif-icon-update" />
       default:
         return <Info size={14} className="notif-icon-info" />
     }
@@ -170,6 +173,23 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                     >
                       <Inbox size={12} />
                       <span>Open Inbox Drawer</span>
+                    </button>
+                  )}
+                  {item.type === 'update' && (
+                    <button
+                      type="button"
+                      className="notif-card-action-btn"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        markNotificationAsRead(item.id)
+                        onClose()
+                        window.dispatchEvent(
+                          new CustomEvent('parchment:open-settings-tab', { detail: { tab: 'updates' } })
+                        )
+                      }}
+                    >
+                      <ArrowUpCircle size={12} />
+                      <span>{item.actionLabel || 'Review Update'}</span>
                     </button>
                   )}
                 </div>

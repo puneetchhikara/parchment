@@ -271,4 +271,132 @@ document.addEventListener('DOMContentLoaded', () => {
   if (captureSubmit) {
     captureSubmit.addEventListener('click', doCaptureSpawn);
   }
+
+  // ---------------------------------------------------------
+  // 6. Local MCP Config Tabs & Copy Button
+  // ---------------------------------------------------------
+  const MCP_SNIPPETS = {
+    http: JSON.stringify(
+      {
+        mcpServers: {
+          parchment: {
+            url: 'http://127.0.0.1:41732/mcp',
+          },
+        },
+      },
+      null,
+      2
+    ),
+    stdio: JSON.stringify(
+      {
+        mcpServers: {
+          parchment: {
+            command: '/Applications/Parchment.app/Contents/MacOS/Parchment',
+            args: ['--mcp'],
+          },
+        },
+      },
+      null,
+      2
+    ),
+    inspect:
+      '# Print clean Markdown outline of any drag-dropped .parchment file\n/Applications/Parchment.app/Contents/MacOS/Parchment --inspect \\\n  "/Users/you/Parchment/Personal/Architecture.parchment"\n\n# Or structured JSON (strips base64 payloads automatically)\n/Applications/Parchment.app/Contents/MacOS/Parchment --inspect \\\n  "/Users/you/Parchment/Personal/Architecture.parchment" --json',
+  };
+
+  const mcpTabs = document.querySelectorAll('[data-mcp-tab]');
+  const mcpCodeBlock = document.getElementById('mcpHomeCodeBlock');
+  const mcpCopyBtn = document.getElementById('mcpHomeCopyBtn');
+
+  if (mcpTabs.length > 0 && mcpCodeBlock) {
+    mcpTabs.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-mcp-tab') || 'http';
+        mcpTabs.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        mcpCodeBlock.textContent = MCP_SNIPPETS[key] || MCP_SNIPPETS.http;
+      });
+    });
+  }
+
+  if (mcpCopyBtn && mcpCodeBlock) {
+    mcpCopyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(mcpCodeBlock.textContent || '');
+        mcpCopyBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          mcpCopyBtn.textContent = 'Copy';
+        }, 1800);
+      } catch {
+        mcpCopyBtn.textContent = 'Copy failed';
+        setTimeout(() => {
+          mcpCopyBtn.textContent = 'Copy';
+        }, 1800);
+      }
+    });
+  }
+
+  // ---------------------------------------------------------
+  // 7. Mobile Navigation Drawer (Shared across all pages)
+  // ---------------------------------------------------------
+  const navMobileToggle = document.getElementById('navMobileToggle');
+  const navMobileDrawer = document.getElementById('navMobileDrawer');
+
+  if (navMobileToggle && navMobileDrawer) {
+    navMobileToggle.addEventListener('click', () => {
+      const isOpen = navMobileDrawer.classList.toggle('open');
+      navMobileToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+
+    navMobileDrawer.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => {
+        navMobileDrawer.classList.remove('open');
+        navMobileToggle.setAttribute('aria-expanded', 'false');
+      });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && navMobileDrawer.classList.contains('open')) {
+        navMobileDrawer.classList.remove('open');
+        navMobileToggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  // ---------------------------------------------------------
+  // 8. Auto-Detect OS Highlight on Download Page
+  // ---------------------------------------------------------
+  const macCard = document.getElementById('macos');
+  const winCard = document.getElementById('windows');
+  const osBadgeMac = document.getElementById('osBadgeMac');
+  const osBadgeWin = document.getElementById('osBadgeWin');
+
+  if (macCard && winCard) {
+    const platformHint = `${navigator.platform || ''} ${navigator.userAgent || ''}`.toLowerCase();
+    if (platformHint.includes('mac')) {
+      macCard.classList.add('recommended');
+      if (osBadgeMac) osBadgeMac.hidden = false;
+    } else if (platformHint.includes('win')) {
+      winCard.classList.add('recommended');
+      if (osBadgeWin) osBadgeWin.hidden = false;
+    }
+  }
+
+  // ---------------------------------------------------------
+  // 9. Generic Copy Command Buttons ([data-copy-text])
+  // ---------------------------------------------------------
+  document.querySelectorAll('[data-copy-text]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const text = btn.getAttribute('data-copy-text') || '';
+      const original = btn.textContent || 'Copy';
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = 'Copied!';
+      } catch {
+        btn.textContent = 'Copy failed';
+      }
+      setTimeout(() => {
+        btn.textContent = original;
+      }, 1800);
+    });
+  });
 });

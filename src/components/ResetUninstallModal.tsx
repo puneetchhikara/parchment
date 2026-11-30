@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { AlertTriangle, Trash2, ShieldCheck, X, Loader2 } from 'lucide-react'
+import { isMacPlatform } from '../utils/platform'
 
 interface ResetUninstallModalProps {
   isOpen: boolean
@@ -9,6 +10,9 @@ interface ResetUninstallModalProps {
 export const ResetUninstallModal: React.FC<ResetUninstallModalProps> = ({ isOpen, onClose }) => {
   const [isWiping, setIsWiping] = useState(false)
   const [confirmStep, setConfirmStep] = useState<'options' | 'confirm_wipe'>('options')
+  const isMac = isMacPlatform()
+  const defaultBoardsPath = isMac ? '~/Parchment' : '%USERPROFILE%\\Documents\\Parchment'
+  const appLabel = isMac ? 'Parchment.app' : 'Parchment.exe'
 
   if (!isOpen) return null
 
@@ -116,7 +120,7 @@ export const ResetUninstallModal: React.FC<ResetUninstallModalProps> = ({ isOpen
                   <span>Uninstall App (Preserve My Boards)</span>
                 </div>
                 <div style={{ fontSize: '0.8rem', color: '#66615b', lineHeight: 1.45, paddingLeft: '26px' }}>
-                  Removes application caches, preferences, and Google Drive tokens. Moves <code>Parchment.app</code> to Trash. Your boards in <code>~/Documents/Parchment</code> will remain 100% safe.
+                  Removes application caches, preferences, and Google Drive tokens. {isMac ? <>Moves <code>{appLabel}</code> to Trash.</> : <>Removes <code>{appLabel}</code> and shortcuts.</>} Your boards in <code>{defaultBoardsPath}</code> will remain 100% safe.
                 </div>
               </div>
 
@@ -140,7 +144,7 @@ export const ResetUninstallModal: React.FC<ResetUninstallModalProps> = ({ isOpen
                   <span>Complete Clean Wipe (Remove Everything)</span>
                 </div>
                 <div style={{ fontSize: '0.8rem', color: '#7f1d1d', lineHeight: 1.45, paddingLeft: '26px' }}>
-                  Permanently deletes all boards in <code>~/Documents/Parchment</code>, wipes settings, revokes cloud tokens, and moves the application to Trash.
+                  Permanently deletes all boards in <code>{defaultBoardsPath}</code>, wipes settings, revokes cloud tokens, and removes the application.
                 </div>
               </div>
             </>
@@ -160,7 +164,7 @@ export const ResetUninstallModal: React.FC<ResetUninstallModalProps> = ({ isOpen
                     Are you absolutely sure?
                   </div>
                   <div style={{ fontSize: '0.82rem', color: '#7f1d1d', lineHeight: 1.45 }}>
-                    This action cannot be undone. All diagrams, stickies, and folders in your <code>~/Documents/Parchment</code> folder will be permanently deleted.
+                    This action cannot be undone. All diagrams, stickies, and folders in your <code>{defaultBoardsPath}</code> folder will be permanently deleted.
                   </div>
                 </div>
               </div>

@@ -42,6 +42,16 @@ export const TOOLBOX_CATALOG: ToolboxTool[] = [
     isAvailable: true,
   },
   {
+    id: 'quick_reactions',
+    name: 'Quick Reactions',
+    category: 'utilities',
+    icon: 'Heart',
+    badge: 'Reactions',
+    description: '12 tactile reaction stamps (+1, heart, rocket, idea, blocker) to drag onto the canvas or badge cards.',
+    shortcut: 'R',
+    isAvailable: true,
+  },
+  {
     id: 'video_memo',
     name: 'Video & Screen Note',
     category: 'media',

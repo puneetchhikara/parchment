@@ -3,7 +3,7 @@
  * Tracks persistent and transient notifications across Canvas & Dashboard
  */
 
-export type NotificationType = 'info' | 'success' | 'warning' | 'error' | 'sync' | 'inbox'
+export type NotificationType = 'info' | 'success' | 'warning' | 'error' | 'sync' | 'inbox' | 'update'
 
 export interface ParchmentNotification {
   id: string

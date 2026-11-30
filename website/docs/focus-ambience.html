@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Focus Timer &amp; Nature Ambience — Parchment Docs</title>
+    <meta name="description" content="Use Parchment's Pomodoro focus timer, 6 synthesized offline soundscapes (Rain, Forest, Waves, Fire, Wind, Night), and the top-right Dynamic Island audio controller." />
+    <link rel="icon" type="image/png" href="../assets/parchment_icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./docs.css" />
+  </head>
+  <body>
+    <header class="docs-topbar">
+      <div class="docs-topbar-inner">
+        <div class="docs-brand-group">
+          <button type="button" class="docs-menu-toggle" id="docsMenuToggle" aria-label="Toggle Navigation">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <a href="../index.html" class="docs-brand-link">
+            <img src="../assets/parchment_icon.png" width="28" height="28" alt="Parchment" />
+            <span class="docs-brand-name">Parchment</span>
+          </a>
+          <a href="./index.html" class="docs-pill-tag">Docs</a>
+        </div>
+        <div class="docs-search-wrap">
+          <div class="docs-search-box">
+            <svg class="docs-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="docsSearchInput" class="docs-search-input" placeholder="Search guides, MCP tools, shortcuts..." autocomplete="off" />
+            <span class="docs-search-kbd">⌘K</span>
+          </div>
+          <div id="docsSearchResults" class="docs-search-results"></div>
+        </div>
+        <div class="docs-topbar-actions">
+          <a href="../index.html" class="docs-nav-link">Home</a>
+          <a href="../pricing.html" class="docs-nav-link">Pricing</a>
+          <a href="../updates.html" class="docs-nav-link">Updates</a>
+          <a href="../download.html" class="docs-cta-btn">Try Free</a>
+        </div>
+      </div>
+    </header>
+
+    <div id="docsSidebarBackdrop" class="docs-sidebar-backdrop"></div>
+
+    <div class="docs-shell">
+      <aside id="docsSidebar" class="docs-sidebar" aria-label="Documentation Navigation">
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Start Here</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./index.html" class="docs-sidebar-link">Overview</a></li>
+            <li><a href="./getting-started.html" class="docs-sidebar-link">Getting Started &amp; Install</a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Canvas &amp; Studio UI</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./studio-tools.html" class="docs-sidebar-link">Studio Dock &amp; Cursors</a></li>
+            <li><a href="./creative-library.html" class="docs-sidebar-link">Creative Library &amp; Toolbox</a></li>
+            <li><a href="./templates.html" class="docs-sidebar-link">27 Templates &amp; Miro Import</a></li>
+            <li><a href="./focus-ambience.html" class="docs-sidebar-link active" aria-current="page">Focus Timer &amp; Ambience</a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">AI &amp; Agentic Workflows</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./mcp-server.html" class="docs-sidebar-link">Local MCP Server <span class="docs-link-badge">New</span></a></li>
+          </ul>
+        </div>
+        <div class="docs-sidebar-group">
+          <div class="docs-sidebar-heading">Data &amp; Reference</div>
+          <ul class="docs-sidebar-list">
+            <li><a href="./storage-backups.html" class="docs-sidebar-link">Storage, Backups &amp; Sync</a></li>
+            <li><a href="./shortcuts.html" class="docs-sidebar-link">Keyboard Shortcuts</a></li>
+          </ul>
+        </div>
+      </aside>
+
+      <main class="docs-main">
+        <article class="docs-article">
+          <div class="docs-breadcrumb">
+            <a href="./index.html">Docs</a>
+            <span>/</span>
+            <span>Canvas &amp; Studio UI</span>
+          </div>
+
+          <h1>Focus Timer &amp; Nature Ambience</h1>
+          <p class="docs-lead">
+            Built for distraction-free solo ideation: an integrated Pomodoro &amp; countdown sprint timer plus 6 synthesized offline soundscapes controlled from a top-right Dynamic Island bar.
+          </p>
+
+          <h2 id="pomodoro-timer">Pomodoro &amp; Custom Countdown Timer</h2>
+          <p>Open the <strong>Timer</strong> popover from the top-right capsule bar:</p>
+          <ul>
+            <li><strong>Pomodoro Mode:</strong> One-click presets for <strong>Focus (25m)</strong>, <strong>Break (5m)</strong>, and <strong>Long Break (15m)</strong> with cycle indicators and a gentle chime on completion.</li>
+            <li><strong>Custom Timer Mode:</strong> Click the numeric display directly to type exact minutes and seconds, or step by ±1 minute.</li>
+            <li><strong>Running Badge:</strong> Closing the popover leaves a compact live countdown badge in the top-right capsule while you sketch.</li>
+          </ul>
+
+          <h2 id="nature-ambience">6 Atmospheric Offline Soundscapes</h2>
+          <p>All audio is synthesized locally via Web Audio API — zero audio streaming, zero network calls, and near-zero CPU overhead:</p>
+          <div class="docs-table-wrap">
+            <table class="docs-table">
+              <thead>
+                <tr>
+                  <th>Soundscape</th>
+                  <th>Atmosphere &amp; Theme</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Rain</strong></td><td>Gentle rainfall wash with cool sky-blue card gradient &amp; raindrop backdrop</td></tr>
+                <tr><td><strong>Forest</strong></td><td>Soft canopy breeze and birdsong with emerald foliage scenery</td></tr>
+                <tr><td><strong>Waves</strong></td><td>Rhythmic ocean surf with teal tide wave illustration</td></tr>
+                <tr><td><strong>Fire</strong></td><td>Warm crackling hearth glow with ember halo &amp; logs icon</td></tr>
+                <tr><td><strong>Wind</strong></td><td>Airy alpine gusts with flowing breeze contours</td></tr>
+                <tr><td><strong>Night</strong></td><td>Calm evening crickets under a crescent moon indigo card</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="dynamic-island">Dynamic Island Ambience Widget</h2>
+          <p>Once you start any soundscape, the Music button smoothly expands into a compact top-right <strong>Dynamic Island</strong> pill matching the active ambience color theme:</p>
+          <ul>
+            <li><strong>Pause / Play Button:</strong> Pause or resume the soundscape directly in 1 click without losing your selected ambience.</li>
+            <li><strong>Mute / Unmute Button:</strong> Instantly silence/restore volume while keeping the active track selected.</li>
+            <li><strong>Volume Slider &amp; Switcher:</strong> Click anywhere on the Dynamic Island body to reopen the Music popover and adjust volume or switch soundscapes.</li>
+          </ul>
+
+          <div class="docs-pager">
+            <a class="docs-pager-link" href="./templates.html">
+              <span class="docs-pager-dir">← Previous</span>
+              <span class="docs-pager-title">27 Templates &amp; Miro Import</span>
+            </a>
+            <a class="docs-pager-link next" href="./mcp-server.html">
+              <span class="docs-pager-dir">Next →</span>
+              <span class="docs-pager-title">Local MCP Server</span>
+            </a>
+          </div>
+        </article>
+      </main>
+
+      <aside class="docs-toc" aria-label="On This Page">
+        <div class="docs-toc-title">On This Page</div>
+        <ul id="docsTocList" class="docs-toc-list"></ul>
+      </aside>
+    </div>
+
+    <script src="./docs.js"></script>
+  </body>
+</html>

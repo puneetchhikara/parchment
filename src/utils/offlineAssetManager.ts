@@ -4,6 +4,7 @@
  * are saved offline within the board files (.parchment) and work 100% disconnected.
  */
 import type { Editor } from 'tldraw'
+import { offloadDataUrlToLocalAsset } from './assetStorage'
 
 // In-memory cache for downloaded data URLs to avoid re-fetching
 const dataUrlCache = new Map<string, string>()
@@ -15,7 +16,7 @@ const stillFrameCache = new Map<string, string>()
  */
 export async function urlToOfflineDataUrl(url: string): Promise<string> {
   if (!url) return url
-  if (url.startsWith('data:') || url.startsWith('blob:')) return url
+  if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('/api/assets/')) return url
   if (dataUrlCache.has(url)) return dataUrlCache.get(url)!
 
   const isGif =
@@ -156,7 +157,7 @@ export async function ensureEditorAssetsOffline(editor: Editor): Promise<void> {
     for (const asset of assets) {
       if (asset.type === 'image' && asset.props?.src) {
         const src = asset.props.src
-        if (src.startsWith('http://') || src.startsWith('https://')) {
+        if ((src.startsWith('http://') || src.startsWith('https://')) && !src.includes('/api/assets/')) {
           try {
             const isGif =
               asset.props?.isAnimated ||
@@ -166,17 +167,20 @@ export async function ensureEditorAssetsOffline(editor: Editor): Promise<void> {
               src.includes('tenor.com')
 
             const offlineSrc = await urlToOfflineDataUrl(src)
-            if (offlineSrc && offlineSrc.startsWith('data:')) {
+            if (offlineSrc && (offlineSrc.startsWith('data:') || offlineSrc.startsWith('/api/assets/'))) {
               // Never replace animated GIF with static PNG
-              if (isGif && !offlineSrc.startsWith('data:image/gif')) {
+              if (isGif && offlineSrc.startsWith('data:') && !offlineSrc.startsWith('data:image/gif')) {
                 continue
               }
+              const storedSrc = offlineSrc.startsWith('data:')
+                ? await offloadDataUrlToLocalAsset(offlineSrc, asset.props?.mimeType || undefined)
+                : offlineSrc
               updates.push({
                 id: asset.id,
                 type: 'image',
                 props: {
                   ...asset.props,
-                  src: offlineSrc,
+                  src: storedSrc,
                 },
               })
             }
