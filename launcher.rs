@@ -5972,6 +5972,20 @@ fn spawn_app_window(app_url: &str, clean_orphans: bool) -> Option<std::process::
 
     #[cfg(target_os = "windows")]
     {
+        // Pre-seed ParchmentAppProfile so Microsoft Edge never hijacks FTUX with
+        // "We are now syncing your browsing data across all your devices" / FRE modals.
+        let default_profile_dir = temp_profile.join("Default");
+        let _ = fs::create_dir_all(&default_profile_dir);
+        let first_run_marker = temp_profile.join("First Run");
+        if !first_run_marker.exists() {
+            let _ = fs::write(&first_run_marker, b"");
+        }
+        let prefs_path = default_profile_dir.join("Preferences");
+        if !prefs_path.exists() {
+            let prefs_json = r#"{"browser":{"has_seen_welcome_page":true,"show_home_button":false},"signin":{"allowed":false,"allowed_on_next_startup":false},"sync":{"suppress_start":true},"edge":{"first_run_completed":true,"show_hub_apps_tower":false},"distribution":{"skip_first_run_ui":true,"do_not_create_desktop_shortcut":true}}"#;
+            let _ = fs::write(&prefs_path, prefs_json.as_bytes());
+        }
+
         let edge_exe = find_edge_path();
         log(&format!("Spawning edge: {:?} with url: {}", edge_exe, app_url));
 
@@ -5987,8 +6001,12 @@ fn spawn_app_window(app_url: &str, clean_orphans: bool) -> Option<std::process::
             .arg(format!("--user-data-dir={}", temp_profile.display()))
             .arg("--no-first-run")
             .arg("--no-default-browser-check")
+            .arg("--disable-sync")
+            .arg("--no-service-autorun")
+            .arg("--disable-component-update")
+            .arg("--disable-background-networking")
             .arg("--disable-pinch")
-            .arg("--disable-features=Translate")
+            .arg("--disable-features=Translate,msImplicitSignin,msEdgeAccountConsistency,msSignInConsistency,msEdgeFirstRunExperience,msUndersideButton")
             .arg("--disable-extensions")
             .arg("--disable-background-mode")
             .arg("--disable-backgrounding-occluded-windows")
