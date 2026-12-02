@@ -46,11 +46,11 @@ export const VSCODE_THEMES: VSCodeThemeDefinition[] = [
       sidebarBg: '#f4f4f6',
       cardBg: '#ffffff',
       cardBorder: '#e9e9ee',
-      accent: '#D94E28',
+      accent: '#18181b',
       textPrimary: '#111113',
       textSecondary: '#6e6e77',
       titleBarColor: '#f4f4f6',
-      swatch: ['#ffffff', '#f4f4f6', '#D94E28', '#111113'],
+      swatch: ['#ffffff', '#f4f4f6', '#18181b', '#71717a'],
     },
   },
   {
@@ -445,7 +445,7 @@ export function getAccentColor(): AccentColorId {
   } catch {
     // ignore
   }
-  return 'vermilion'
+  return 'graphite'
 }
 
 export function applyAccentColor(id?: AccentColorId): AccentColorDef {
@@ -484,7 +484,7 @@ export function getDashboardAtmosphere(): DashboardAtmosphere {
   } catch {
     // ignore
   }
-  return 'horizon'
+  return 'minimal'
 }
 
 export function setDashboardAtmosphere(mode: DashboardAtmosphere): DashboardAtmosphere {
