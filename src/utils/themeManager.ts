@@ -37,20 +37,20 @@ export interface VSCodeThemeDefinition {
 export const VSCODE_THEMES: VSCodeThemeDefinition[] = [
   {
     id: 'paper-ledger',
-    name: 'Paper Ledger',
+    name: 'Studio Neutral',
     type: 'light',
-    description: 'Clean ivory stationery paper aesthetic with Fraunces serif and signature terracotta accent',
+    description: 'Clean native studio neutral aesthetic with Inter typography and variable accent',
     colors: {
-      canvasBg: '#faf9f6',
-      canvasDot: 'rgba(210, 206, 196, 0.7)',
-      sidebarBg: '#f4f2ee',
+      canvasBg: '#ffffff',
+      canvasDot: 'rgba(17, 17, 19, 0.14)',
+      sidebarBg: '#f4f4f6',
       cardBg: '#ffffff',
-      cardBorder: '#e8e6e1',
-      accent: '#c2410c',
-      textPrimary: '#18181b',
-      textSecondary: '#52525b',
-      titleBarColor: '#faf9f6',
-      swatch: ['#faf9f6', '#f4f2ee', '#c2410c', '#18181b'],
+      cardBorder: '#e9e9ee',
+      accent: '#D94E28',
+      textPrimary: '#111113',
+      textSecondary: '#6e6e77',
+      titleBarColor: '#f4f4f6',
+      swatch: ['#ffffff', '#f4f4f6', '#D94E28', '#111113'],
     },
   },
   {
@@ -415,4 +415,93 @@ export function toggleAppTheme(editor?: any): ThemeSettings {
 
 export function toggleBoardTheme(editor?: any): ThemeSettings {
   return toggleAppTheme(editor)
+}
+
+// ---------------------------------------------------------------------
+// Variable Accent Color & Dashboard Atmosphere
+// ---------------------------------------------------------------------
+export type AccentColorId = 'vermilion' | 'graphite' | 'cobalt' | 'forest' | 'iris'
+
+export interface AccentColorDef {
+  id: AccentColorId
+  name: string
+  color: string
+  hover: string
+  soft: string
+}
+
+export const ACCENT_COLORS: AccentColorDef[] = [
+  { id: 'vermilion', name: 'Vermilion', color: '#D94E28', hover: '#C1411E', soft: 'rgba(217, 78, 40, 0.10)' },
+  { id: 'graphite', name: 'Graphite', color: '#18181B', hover: '#27272A', soft: 'rgba(24, 24, 27, 0.08)' },
+  { id: 'cobalt', name: 'Cobalt', color: '#2563EB', hover: '#1D4ED8', soft: 'rgba(37, 99, 235, 0.10)' },
+  { id: 'forest', name: 'Forest', color: '#15803D', hover: '#166534', soft: 'rgba(21, 128, 61, 0.10)' },
+  { id: 'iris', name: 'Iris', color: '#6D28D9', hover: '#5B21B6', soft: 'rgba(109, 40, 217, 0.10)' },
+]
+
+const ACCENT_STORAGE_KEY = 'parchment_accent_color'
+const ATMOSPHERE_STORAGE_KEY = 'parchment_dashboard_atmosphere'
+
+export function getAccentColor(): AccentColorId {
+  try {
+    const val = localStorage.getItem(ACCENT_STORAGE_KEY) as AccentColorId | null
+    if (val && ACCENT_COLORS.some((c) => c.id === val)) return val
+  } catch {
+    // ignore
+  }
+  return 'vermilion'
+}
+
+export function applyAccentColor(id?: AccentColorId): AccentColorDef {
+  const targetId = id || getAccentColor()
+  const def = ACCENT_COLORS.find((c) => c.id === targetId) || ACCENT_COLORS[0]
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement
+    root.style.setProperty('--parchment-accent', def.color)
+    root.style.setProperty('--parchment-accent-hover', def.hover)
+    root.style.setProperty('--parchment-accent-soft', def.soft)
+    root.style.setProperty('--accent-terracotta', def.color)
+    root.setAttribute('data-accent', def.id)
+  }
+  return def
+}
+
+export function setAccentColor(id: AccentColorId): AccentColorDef {
+  try {
+    localStorage.setItem(ACCENT_STORAGE_KEY, id)
+  } catch {
+    // ignore
+  }
+  const def = applyAccentColor(id)
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('parchment_accent_changed', { detail: { id: def.id, def } }))
+  }
+  return def
+}
+
+export type DashboardAtmosphere = 'horizon' | 'minimal'
+
+export function getDashboardAtmosphere(): DashboardAtmosphere {
+  try {
+    const val = localStorage.getItem(ATMOSPHERE_STORAGE_KEY) as DashboardAtmosphere | null
+    if (val === 'horizon' || val === 'minimal') return val
+  } catch {
+    // ignore
+  }
+  return 'horizon'
+}
+
+export function setDashboardAtmosphere(mode: DashboardAtmosphere): DashboardAtmosphere {
+  try {
+    localStorage.setItem(ATMOSPHERE_STORAGE_KEY, mode)
+  } catch {
+    // ignore
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('parchment_atmosphere_changed', { detail: { mode } }))
+  }
+  return mode
+}
+
+if (typeof document !== 'undefined') {
+  applyAccentColor()
 }

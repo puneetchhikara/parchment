@@ -96,8 +96,10 @@ import {
 } from '../utils/spacesManager'
 import {
   getResolvedTheme,
+  getDashboardAtmosphere,
   type ThemeMode,
   type ResolvedTheme,
+  type DashboardAtmosphere,
 } from '../utils/themeManager'
 import { generateSvgThumbnailFromShapes } from '../utils/localPersistence'
 import { inlineLocalAssetsForExport } from '../utils/assetStorage'
@@ -205,6 +207,16 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
   const [versionHistoryTarget, setVersionHistoryTarget] = useState<{ space: string; title: string } | null>(null)
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
   const [unreadNotifCount, setUnreadNotifCount] = useState(0)
+  const [atmosphere, setAtmosphere] = useState<DashboardAtmosphere>(() => getDashboardAtmosphere())
+
+  useEffect(() => {
+    const onAtmos = (e: Event) => {
+      const mode = (e as CustomEvent)?.detail?.mode as DashboardAtmosphere | undefined
+      setAtmosphere(mode || getDashboardAtmosphere())
+    }
+    window.addEventListener('parchment_atmosphere_changed', onAtmos)
+    return () => window.removeEventListener('parchment_atmosphere_changed', onAtmos)
+  }, [])
 
   useEffect(() => {
     setUnreadNotifCount(getUnreadCount())
@@ -1021,12 +1033,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
     }
   }
 
-  // Theme color for card thumbnail
-  const getCardThemeColor = (idx: number) => {
-    const colors = ['#e0f2fe', '#fef3c7', '#f3e8ff', '#dcfce7', '#fee2e2', '#ffedd5']
-    return colors[idx % colors.length]
-  }
-
   // Helper to sanitize board thumbnails on the dashboard:
   // If board did not explicitly choose a dark preset, default to standard paper white background
   const getSanitizedThumbnail = (board: BoardSummary) => {
@@ -1466,6 +1472,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                   {folders.map((fld) => {
                     const isOverThis = dragOverTarget === `folder:${fld}`
                     const isCurrentFolderOfDragged = draggedBoard?.space === fld
+                    const folderCount = boards.filter((b) => b.space === fld).length
                     return (
                       <button
                         key={fld}
@@ -1496,11 +1503,38 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                       >
                         <Folder size={16} className={`space-folder-icon ${isOverThis ? 'drop-icon-folder' : ''}`} />
                         <span className="space-name">{fld}</span>
+                        {folderCount > 0 && <span className="sidebar-count-pill">{folderCount}</span>}
                       </button>
                     )
                   })}
                 </div>
               </div>
+
+              {/* Pinned / Starred Quick Access */}
+              {boards.some((b) => b.isStarred) && (
+                <div className="sidebar-starred-section">
+                  <div className="spaces-header">
+                    <span className="spaces-title">PINNED</span>
+                  </div>
+                  <div className="spaces-list">
+                    {boards
+                      .filter((b) => b.isStarred)
+                      .slice(0, 4)
+                      .map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          className="space-item sidebar-pinned-item"
+                          onClick={() => onOpenBoard(b.space, b.title)}
+                          title={`${b.title} (${b.space})`}
+                        >
+                          <Star size={13} className="sidebar-pinned-star" fill="currentColor" />
+                          <span className="space-name">{b.title}</span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -1551,6 +1585,9 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
 
       {/* MAIN DASHBOARD CONTENT */}
       <main className={`dashboard-main ${navTab === 'home' ? 'dashboard-main-home' : ''}`}>
+        {navTab === 'home' && atmosphere === 'horizon' && (
+          <div className="home-atmosphere-banner" aria-hidden="true" />
+        )}
         {/* Top Header (only on non-home tabs) */}
         {navTab !== 'home' && (
           <header className="dashboard-topbar">
@@ -1717,28 +1754,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                       <span>Update Available</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="home-hero-notif-btn"
-                    onClick={() => setNavTab('notifications')}
-                    title={unreadNotifCount > 0 ? `${unreadNotifCount} unread notifications` : 'Notifications'}
-                    aria-label="Notifications"
-                  >
-                    <Bell size={16} />
-                    {unreadNotifCount > 0 && <span className="home-notif-badge">{unreadNotifCount}</span>}
-                  </button>
-                  <button
-                    type="button"
-                    className="dashboard-main-settings-btn"
-                    onClick={() => handleOpenSettings('general')}
-                    title="Settings"
-                    aria-label="Settings"
-                    style={{ position: 'relative' }}
-                  >
-                    <Settings size={15} />
-                    <span>Settings</span>
-                    {hasActionableUpdate && <span className="settings-update-dot" aria-hidden="true" />}
-                  </button>
                 </div>
               </div>
 
@@ -2307,7 +2322,7 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
             {viewMode === 'card' ? (
               /* Card View (Grid) */
               <div className="boards-grid">
-                {displayBoards.map((board, idx) => (
+                {displayBoards.map((board) => (
                   <div
                     key={board.id}
                     className={`board-card ${draggedBoard?.id === board.id ? 'is-dragging' : ''}`}
@@ -2333,7 +2348,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                     {/* Card Thumbnail Art */}
                     <div
                       className={`board-card-thumb ${board.thumbnail ? 'has-live-thumb' : ''}`}
-                      style={{ backgroundColor: board.thumbnail ? undefined : getCardThemeColor(idx) }}
                     >
                       {board.thumbnail ? (
                         renderCardThumbnail(board, false)

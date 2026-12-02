@@ -885,7 +885,7 @@ runTest('Shortcuts, Bottom-Layer Board Ordering, Neutral Monochrome & Borderless
   // 4. App.css: Neutral monochrome accent & hero banner sitting directly on background
   const cssPath = path.join(rootDir, 'src', 'App.css')
   const cssContent = fs.readFileSync(cssPath, 'utf-8')
-  assert(cssContent.includes('--miro-blue: #18181b;'), 'Light theme accent must be neutral monochrome (#18181b)')
+  assert(cssContent.includes('--miro-blue: #111113;') || cssContent.includes('--miro-blue: #18181b;'), 'Light theme accent must be neutral monochrome (#111113 / #18181b)')
   assert(cssContent.includes('--miro-blue: #f4f4f5;'), 'Dark theme accent must be neutral monochrome (#f4f4f5)')
   assert(cssContent.includes('.home-hero-card {') && cssContent.includes('background: transparent !important;'), 'Home hero must sit directly on background')
   assert(cssContent.includes('.home-hero-stats {') && cssContent.includes('background: transparent !important;'), 'Home stats must sit directly on background')
@@ -1457,8 +1457,7 @@ runTest('Unified Notification Center, Bottom Sidebar & Bottom-Center Toasts', ()
     dashContent.includes('sidebar-notifications-btn') &&
     dashContent.includes('sidebar-notif-badge') &&
     dashContent.includes('dashboard-notifications-view') &&
-    dashContent.includes('notif-filter-tab') &&
-    dashContent.includes('home-hero-notif-btn'),
+    dashContent.includes('notif-filter-tab'),
     'ParchmentDashboard must integrate bottom sidebar notifications button and right-side notifications view'
   )
 
@@ -1587,7 +1586,7 @@ runTest('Auto-Updater — Rust endpoints, SHA-256 verification, board backup & U
     'AppSettingsModal must include Updates tab with breaking-change guard'
   )
   assert(
-    dashContent.includes('dashboard-main-settings-btn') &&
+    dashContent.includes('sidebar-settings-btn') &&
       dashContent.includes('update-available-pill') &&
       topBarContent.includes('update-available-pill'),
     'Dashboard and TopBar must surface Settings and Update Available controls'
