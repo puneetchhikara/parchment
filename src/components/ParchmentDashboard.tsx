@@ -1661,16 +1661,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                         <span>New Board</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="topbar-notif-btn"
-                      onClick={() => setNavTab('notifications')}
-                      title={unreadNotifCount > 0 ? `${unreadNotifCount} unread notifications` : 'Notifications'}
-                      aria-label="Notifications"
-                    >
-                      <Bell size={16} />
-                      {unreadNotifCount > 0 && <span className="topbar-notif-dot" />}
-                    </button>
                     {hasActionableUpdate && (
                       <button
                         type="button"
@@ -1682,17 +1672,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                         <span>Update Available</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="topbar-notif-btn"
-                      onClick={() => handleOpenSettings('general')}
-                      title="Settings"
-                      aria-label="Settings"
-                      style={{ position: 'relative' }}
-                    >
-                      <Settings size={16} />
-                      {hasActionableUpdate && <span className="settings-update-dot" aria-hidden="true" />}
-                    </button>
                     {navTab === 'trash' && trashBoards.length > 0 && (
                       <button
                         className="btn-empty-trash"
@@ -2609,6 +2588,9 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
           </>
         )}
           </>
+        )}
+        {navTab === 'home' && atmosphere === 'horizon' && (
+          <div className="home-footer-illustration" aria-hidden="true" />
         )}
       </main>
 

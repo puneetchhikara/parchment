@@ -1276,9 +1276,12 @@ const EMBEDDED_ICONS_SVG: &[u8] = include_bytes!("dist/icons.svg");
 const EMBEDDED_FAVICON_SVG: &[u8] = include_bytes!("dist/favicon.svg");
 const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png");
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
+const EMBEDDED_HEADER_HORIZON_LIGHT: &[u8] = include_bytes!("dist/assets/header-horizon-light.jpg");
+const EMBEDDED_HEADER_HORIZON_DARK: &[u8] = include_bytes!("dist/assets/header-horizon-dark.jpg");
+const EMBEDDED_FOOTER_HORIZON_LIGHT: &[u8] = include_bytes!("dist/assets/footer-horizon-light.jpg");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-DdWOYuoL.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-Dbabbdm_.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-DpGw33YE.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-9c5HyHXB.js");
 #[cfg(target_os = "windows")]
 const EMBEDDED_PARCHMENT_ICO: &[u8] = include_bytes!("Parchment.ico");
 
@@ -1296,6 +1299,12 @@ fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         Some(("image/png", EMBEDDED_PARCHMENT_ICON))
     } else if clean == "parchment-logo.png" {
         Some(("image/png", EMBEDDED_PARCHMENT_LOGO))
+    } else if clean == "assets/header-horizon-light.jpg" {
+        Some(("image/jpeg", EMBEDDED_HEADER_HORIZON_LIGHT))
+    } else if clean == "assets/header-horizon-dark.jpg" {
+        Some(("image/jpeg", EMBEDDED_HEADER_HORIZON_DARK))
+    } else if clean == "assets/footer-horizon-light.jpg" {
+        Some(("image/jpeg", EMBEDDED_FOOTER_HORIZON_LIGHT))
     } else if clean.ends_with(".css") {
         Some(("text/css; charset=utf-8", EMBEDDED_INDEX_CSS))
     } else if clean.ends_with(".js") {

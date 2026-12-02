@@ -13,7 +13,7 @@
     "platforms":  {
                       "windows-x86_64":  {
                                              "url":  "https://parchment-c8k.pages.dev/assets/Parchment-windows-x64.exe",
-                                             "sha256":  "a999227c0748426be70950cc2db1d14a59add86057c2c7b6aa647a0bedc78611"
+                                             "sha256":  "71657f377085647b856fb8030cb5657ff4e67ecddc555728f562fc5b6ae86aa2"
                                          }
                   }
 }
