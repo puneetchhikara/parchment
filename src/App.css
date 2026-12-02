@@ -54,10 +54,15 @@ html, body {
 }
 
 ::-webkit-scrollbar-button,
-*::-webkit-scrollbar-button {
+*::-webkit-scrollbar-button,
+::-webkit-scrollbar-button:single-button,
+*::-webkit-scrollbar-button:single-button,
+::-webkit-scrollbar-button:start:decrement,
+::-webkit-scrollbar-button:end:increment {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
+  background: transparent !important;
 }
 
 ::-webkit-scrollbar-thumb,
@@ -18786,8 +18791,6 @@ body.dark-theme .tray-chip-btn:hover {
   overflow-x: auto;
   overflow-y: hidden;
   padding: 2px 1px 4px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(120, 113, 108, 0.32) transparent;
 }
 
 .tray-hscroll-strip::-webkit-scrollbar {

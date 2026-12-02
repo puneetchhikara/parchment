@@ -1280,8 +1280,8 @@ const EMBEDDED_HEADER_HORIZON_LIGHT: &[u8] = include_bytes!("dist/assets/header-
 const EMBEDDED_HEADER_HORIZON_DARK: &[u8] = include_bytes!("dist/assets/header-horizon-dark.jpg");
 const EMBEDDED_FOOTER_HORIZON_LIGHT: &[u8] = include_bytes!("dist/assets/footer-horizon-light.jpg");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-BMRM1cTZ.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-y83kGJks.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-Hz8Vmd9x.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-Dw8MmgQY.js");
 #[cfg(target_os = "windows")]
 const EMBEDDED_PARCHMENT_ICO: &[u8] = include_bytes!("Parchment.ico");
 #[cfg(target_os = "windows")]
@@ -5964,6 +5964,10 @@ fn run_frameless_webview(app_url: &str, shutdown_flag: Arc<AtomicBool>) {
 
     let data_dir = std::env::temp_dir().join("ParchmentWebView2");
     let _ = fs::create_dir_all(&data_dir);
+    std::env::set_var(
+        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+        "--disable-features=FluentScrollbar,msOverlayScrollbarWin11",
+    );
     let mut web_context = WebContext::new(Some(data_dir));
 
     let _webview = WebViewBuilder::with_web_context(&mut web_context)
