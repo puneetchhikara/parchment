@@ -1041,7 +1041,9 @@ export function App() {
       if (idleState && typeof idleState.handleDoubleClickOnCanvas === 'function') {
         idleState.handleDoubleClickOnCanvas = () => {
           if (ed.getIsReadonly()) return
-          spawnStickyNoteAtPoint(ed, ed.inputs.currentPagePoint)
+          const pt = ed.inputs.currentPagePoint
+          if (ed.getShapeAtPoint(pt, { hitInside: true, margin: 4 })) return
+          spawnStickyNoteAtPoint(ed, pt)
         }
       }
     } catch {}

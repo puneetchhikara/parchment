@@ -117,7 +117,11 @@ const TableComponent: React.FC<{
     }
     focusInput()
     const raf = requestAnimationFrame(focusInput)
-    return () => cancelAnimationFrame(raf)
+    const timer = window.setTimeout(focusInput, 20)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.clearTimeout(timer)
+    }
   }, [editingCell])
 
   // Deselect internal cell if table loses selection
