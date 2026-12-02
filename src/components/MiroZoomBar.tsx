@@ -3,9 +3,6 @@ import type { Editor } from 'tldraw'
 import { react } from 'tldraw'
 import {
   Scan,
-  Minus,
-  Plus,
-  HelpCircle,
   X,
   Maximize2,
   Minimize2,
@@ -186,7 +183,12 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
       }
     }
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    const handleOpenHelp = () => setHelpOpen(true)
+    window.addEventListener('parchment:open-help', handleOpenHelp)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('parchment:open-help', handleOpenHelp)
+    }
   }, [])
 
   const toggleFullscreen = () => {
@@ -195,16 +197,6 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
     } else {
       document.exitFullscreen().catch(() => {})
     }
-  }
-
-  const handleZoomIn = () => {
-    if (!editor) return
-    editor.zoomIn(undefined, { animation: { duration: 180 } })
-  }
-
-  const handleZoomOut = () => {
-    if (!editor) return
-    editor.zoomOut(undefined, { animation: { duration: 180 } })
   }
 
   const handleFit = () => {
@@ -251,19 +243,9 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
         className="miro-zoombar-container"
         ref={containerRef}
       >
-        {/* BOTTOM DOCK BAR: Frosted Glass Zoom + Minimap Preview Capsule */}
+        {/* BOTTOM DOCK BAR: Compact Zoom + Board Background + Minimap Preview Capsule */}
         <div className="miro-zoombar-dock">
-          {/* 1. Zoom Out ( - ) */}
-          <button
-            type="button"
-            className="zoom-btn"
-            title={`Zoom Out (${MOD_KEY} -)`}
-            onClick={handleZoomOut}
-          >
-            <Minus size={14} />
-          </button>
-
-          {/* 2. Clickable Zoom Percentage Button (Pill) */}
+          {/* 1. Clickable Zoom Percentage Button (Opens Zoom & View Controls) */}
           <button
             type="button"
             className={`zoom-percentage-btn ${viewControlsOpen ? 'active' : ''}`}
@@ -271,52 +253,43 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
             onClick={() => {
               setViewControlsOpen(!viewControlsOpen)
               setGridSubmenuOpen(false)
+              setBoardBgMenuOpen(false)
+              setShowMinimap(false)
             }}
           >
             {displayZoomText}
           </button>
 
-          {/* 3. Zoom In ( + ) */}
-          <button
-            type="button"
-            className="zoom-btn"
-            title={`Zoom In (${MOD_KEY} +)`}
-            onClick={handleZoomIn}
-          >
-            <Plus size={14} />
-          </button>
-
           <span className="zoombar-divider" />
 
-          {/* 4. Board Background (Decoupled Property) */}
+          {/* 2. Board Background */}
           <button
             type="button"
             className={`zoom-btn bg-palette-btn ${boardBgMenuOpen ? 'active' : ''}`}
-            title="Board Background (Pure White, Pure Black, Graph Paper, Warm Parchment...)"
+            title="Board Background (Pure White, Pure Black, Graph Paper, Charcoal...)"
             onClick={() => {
-              setBoardBgMenuOpen(!boardBgMenuOpen)
+              const next = !boardBgMenuOpen
+              setBoardBgMenuOpen(next)
               setViewControlsOpen(false)
+              if (next) setShowMinimap(false)
             }}
           >
             <Palette size={14} />
           </button>
 
-          {/* 5. Help / Shortcuts ( ? ) */}
-          <button
-            type="button"
-            className="zoom-btn help-btn"
-            title="Shortcuts & Help"
-            onClick={() => setHelpOpen(true)}
-          >
-            <HelpCircle size={15} />
-          </button>
-
-          {/* 6. Compact Integrated Minimap Preview Box */}
+          {/* 3. Compact Integrated Minimap Preview Box */}
           <button
             type="button"
             className={`zoom-minimap-preview-btn ${showMinimap ? 'active' : ''}`}
             title="Toggle Minimap (M)"
-            onClick={() => setShowMinimap(!showMinimap)}
+            onClick={() => {
+              const next = !showMinimap
+              setShowMinimap(next)
+              if (next) {
+                setBoardBgMenuOpen(false)
+                setViewControlsOpen(false)
+              }
+            }}
           >
             <svg width="34" height="22" viewBox="0 0 34 22" fill="none" aria-hidden="true">
               <rect x="3" y="4" width="7" height="5" rx="1" fill="currentColor" fillOpacity="0.28" />
@@ -346,7 +319,6 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
                 <Palette size={14} className="board-bg-icon" />
                 <span className="board-bg-title">Board Background</span>
               </div>
-              <span className="board-bg-pill">Independent</span>
             </div>
             <div className="board-bg-grid">
               {BOARD_BACKGROUNDS.map((bg) => {

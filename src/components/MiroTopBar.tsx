@@ -18,6 +18,7 @@ import {
   Copy,
   ArrowUpCircle,
   X,
+  HelpCircle,
 } from 'lucide-react'
 import {
   getCachedUpdateState,
@@ -492,6 +493,17 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
               <span>Update Available</span>
             </button>
           )}
+
+          {/* Shortcuts & Help icon button */}
+          <button
+            type="button"
+            className="miro-icon-btn help-btn"
+            onClick={() => window.dispatchEvent(new CustomEvent('parchment:open-help'))}
+            title="Shortcuts & Help"
+            aria-label="Shortcuts & Help"
+          >
+            <HelpCircle size={15} />
+          </button>
 
           {/* Settings icon button */}
           {onOpenSettings && (

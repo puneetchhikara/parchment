@@ -23153,3 +23153,188 @@ body.dark-theme .pomo-primary-btn {
   background: #f4f4f5 !important;
   color: #111113 !important;
 }
+
+/* =========================================================
+   WAVE 3: FINAL STUDIO POLISH
+   ========================================================= */
+
+/* 1. Larger, Grounded Sidebar Brand Logo */
+.dashboard-sidebar .sidebar-brand-box {
+  padding: 6px 8px 14px !important;
+  gap: 10px !important;
+}
+
+.dashboard-sidebar .brand-avatar {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+}
+
+.dashboard-sidebar .brand-logo-img {
+  width: 32px !important;
+  height: 32px !important;
+}
+
+.dashboard-sidebar .brand-name {
+  font-size: 18.5px !important;
+  line-height: 1 !important;
+}
+
+/* 2. Global Serif Lockout (Only .brand-name keeps serif) */
+.miro-title-text,
+.miro-title-input,
+.board-bg-title,
+.theme-label-title,
+.template-card-title,
+.template-hero-title,
+.template-gallery-title {
+  font-family: var(--font-sans) !important;
+}
+
+.miro-title-text,
+.miro-title-input {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  color: #111113 !important;
+}
+
+[data-theme="dark"] .miro-title-text,
+[data-theme="dark"] .miro-title-input,
+body.dark-theme .miro-title-text,
+body.dark-theme .miro-title-input {
+  color: #f4f4f5 !important;
+}
+
+/* 3. Templates Gallery Tab Neutralization */
+.template-gallery-card,
+.template-card {
+  background: #ffffff !important;
+  border: 1px solid rgba(17, 17, 19, 0.08) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.template-gallery-card:hover,
+.template-card:hover {
+  border-color: rgba(17, 17, 19, 0.16) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.template-card-preview,
+.template-preview-stage,
+.template-card-thumb {
+  background: #f2f3f5 !important;
+  border-bottom: 1px solid rgba(17, 17, 19, 0.06) !important;
+}
+
+.template-category-tab.active {
+  background: #18181b !important;
+  color: #ffffff !important;
+  border-color: #18181b !important;
+}
+
+[data-theme="dark"] .template-gallery-card,
+[data-theme="dark"] .template-card,
+body.dark-theme .template-gallery-card,
+body.dark-theme .template-card {
+  background: #18181b !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="dark"] .template-card-preview,
+[data-theme="dark"] .template-preview-stage,
+[data-theme="dark"] .template-card-thumb,
+body.dark-theme .template-card-preview,
+body.dark-theme .template-preview-stage,
+body.dark-theme .template-card-thumb {
+  background: #1c1c21 !important;
+  border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* 4. Left Dock Pure Grayscale (Neutralize more-shapes-btn & shape tiles) */
+.studio-stencil-btn.more-shapes-btn,
+[data-theme="dark"] .studio-stencil-btn.more-shapes-btn,
+body.dark-theme .studio-stencil-btn.more-shapes-btn {
+  background: var(--studio-tile-bg) !important;
+  border: 1px solid rgba(17, 17, 19, 0.12) !important;
+  color: #3f3f46 !important;
+}
+
+.studio-stencil-btn.more-shapes-btn:hover,
+.studio-stencil-btn.more-shapes-btn.active {
+  background: var(--studio-tile-hover) !important;
+  border-color: rgba(17, 17, 19, 0.22) !important;
+  color: #111113 !important;
+}
+
+[data-theme="dark"] .studio-stencil-btn.more-shapes-btn,
+body.dark-theme .studio-stencil-btn.more-shapes-btn {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #d4d4d8 !important;
+}
+
+[data-theme="dark"] .studio-stencil-btn.more-shapes-btn:hover,
+[data-theme="dark"] .studio-stencil-btn.more-shapes-btn.active,
+body.dark-theme .studio-stencil-btn.more-shapes-btn:hover,
+body.dark-theme .studio-stencil-btn.more-shapes-btn.active {
+  color: #f4f4f5 !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+/* 5. Settings Header Alignment & Neutral Reset Button + Swatch Checkmark */
+.affinity-settings-title {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  line-height: 1.1 !important;
+}
+
+.affinity-settings-title svg {
+  flex-shrink: 0;
+  color: #52525b;
+}
+
+.settings-action-btn.danger {
+  background: #ffffff !important;
+  color: #3f3f46 !important;
+  border: 1px solid rgba(17, 17, 19, 0.14) !important;
+  border-radius: 7px !important;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.03) !important;
+}
+
+.settings-action-btn.danger:hover {
+  background: #f4f4f6 !important;
+  color: #111113 !important;
+  border-color: rgba(17, 17, 19, 0.22) !important;
+}
+
+[data-theme="dark"] .settings-action-btn.danger,
+body.dark-theme .settings-action-btn.danger {
+  background: #232327 !important;
+  color: #d4d4d8 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.swatch-check-badge {
+  background: #18181b !important;
+  color: #ffffff !important;
+  border-color: #ffffff !important;
+}
+
+[data-theme="dark"] .swatch-check-badge,
+body.dark-theme .swatch-check-badge {
+  background: #f4f4f5 !important;
+  color: #111113 !important;
+}
+
+/* 6. Dark-Board Tldraw Watermark Polish */
+.parchment-canvas-wrapper:has(.dark-canvas-bg) .tl-watermark_SEE-LICENSE {
+  filter: invert(1) opacity(0.42) !important;
+}
+
+/* 7. Prevent Bottom Tray Overlap with Compact ZoomBar */
+.studio-bottom-tray {
+  max-width: calc(100vw - 340px) !important;
+}

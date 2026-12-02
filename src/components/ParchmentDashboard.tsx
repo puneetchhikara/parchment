@@ -1773,50 +1773,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
                 </div>
               )}
             </section>
-
-            {/* Right Column: Templates for Design Quick Shelf */}
-            <section className="templates-quick-shelf">
-              <div className="shelf-header">
-                <div className="shelf-title-wrap">
-                  <h3 className="shelf-title">Templates for Design</h3>
-                  <span className="shelf-sub">Curated frameworks to quickly jumpstart your next design sprint</span>
-                </div>
-                <button
-                  type="button"
-                  className="shelf-see-all-btn"
-                  onClick={() => setNavTab('templates')}
-                >
-                  <span>Explore all</span>
-                  <LayoutTemplate size={13} />
-                </button>
-              </div>
-
-              <div className="shelf-grid">
-                {/* 6 compact designer templates: clean name only, subtle hover elevation, direct click-to-use */}
-                {DESIGNER_TEMPLATES.slice(0, 6).map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    className="shelf-card"
-                    onClick={() => {
-                      if (onCreateBoardFromTemplate) {
-                        onCreateBoardFromTemplate(folders[0] || activeFolder || 'Personal', tpl.id)
-                      }
-                    }}
-                    title={`Start with ${tpl.title}`}
-                  >
-                    <div className="shelf-card-preview-wrap">
-                      <div
-                        className="shelf-card-canvas"
-                        dangerouslySetInnerHTML={{ __html: tpl.thumbnailSvg }}
-                      />
-                    </div>
-                    <div className="shelf-card-info">
-                      <span className="shelf-card-title">{tpl.title}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
           </div>
         )}
 
@@ -2037,15 +1993,6 @@ export const ParchmentDashboard: React.FC<ParchmentDashboardProps> = ({
           </div>
         ) : (
           <>
-            {/* Recent Boards Section Heading - only render on home tab; other tabs already have topbar heading */}
-            {navTab === 'home' && (
-              <div className="recent-boards-section-header">
-                <h3 className="recent-boards-heading">
-                  Recently opened pages
-                </h3>
-              </div>
-            )}
-
             {/* Boards Section Header & Interactive Sort Filters & View Mode Switcher */}
             <div className="boards-filter-bar">
           <div className="filter-left-group">

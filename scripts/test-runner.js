@@ -671,8 +671,6 @@ runTest('Designer Templates & Crazy Eights Implementation', () => {
   const dashPath = path.join(rootDir, 'src', 'components', 'ParchmentDashboard.tsx')
   const dashContent = fs.readFileSync(dashPath, 'utf-8')
   assert(dashContent.includes("navTab === 'templates'"), 'Dashboard must have templates tab in navTab')
-  assert(dashContent.includes('Templates for Design'), 'Dashboard must render Templates for Design quick shelf')
-  assert(dashContent.includes('Explore all'), 'Dashboard templates quick shelf must have Explore all button')
   assert(dashContent.includes('dashboard-templates-view'), 'Dashboard must render dedicated templates gallery view')
   assert(dashContent.includes('onCreateBoardFromTemplate'), 'Dashboard must accept onCreateBoardFromTemplate prop')
 
@@ -875,11 +873,10 @@ runTest('Shortcuts, Bottom-Layer Board Ordering, Neutral Monochrome & Borderless
   assert(appContent.includes('enforceBoardLayerOrder'), 'Must implement enforceBoardLayerOrder to lock boards at bottom layer')
   assert(appContent.includes('editor.bringToFront([id])') || appContent.includes('editor.bringToFront([shapeId])'), 'Must bring dropped components to front')
 
-  // 3. ParchmentDashboard: Clean curated quick shelf + Explore all button (no cluttering view-more accordion)
+  // 3. ParchmentDashboard: Clean Home without cluttering template shelf/accordion
   const dashPath = path.join(rootDir, 'src', 'components', 'ParchmentDashboard.tsx')
   const dashContent = fs.readFileSync(dashPath, 'utf-8')
-  assert(dashContent.includes('shelf-grid'), 'Must use shelf-grid instead of sidescroll row')
-  assert(dashContent.includes('shelf-see-all-btn'), 'Must provide Explore all button for templates')
+  assert(dashContent.includes('dashboard-templates-view'), 'Must provide dedicated Templates gallery view')
   assert(!dashContent.includes('shelf-view-more-btn'), 'Must remove view more toggle to prevent dumping all templates on dashboard')
 
   // 4. App.css: Neutral monochrome accent & hero banner sitting directly on background
@@ -930,11 +927,11 @@ runTest('Interactive Template Preview Canvas with Real Shapes, Pan & Zoom', () =
 // TEST 34: De-Cluttered Studio Dashboard, Side-by-Side Hero & 30% Zoomed-Out Thumbnails
 // ---------------------------------------------------------------------
 runTest('De-Cluttered Studio Dashboard, Side-by-Side Hero & 30% Zoomed-Out Thumbnails', () => {
-  // 1. ParchmentDashboard side-by-side split grid & 3 visible templates
+  // 1. ParchmentDashboard clean home & dedicated templates tab
   const dashPath = path.join(rootDir, 'src', 'components', 'ParchmentDashboard.tsx')
   const dashContent = fs.readFileSync(dashPath, 'utf-8')
   assert(dashContent.includes('home-top-split-section'), 'ParchmentDashboard must mount home-top-split-section')
-  assert(dashContent.includes('DESIGNER_TEMPLATES.slice(0, 6)') || dashContent.includes('DESIGNER_TEMPLATES.slice(0, 3)'), 'ParchmentDashboard must display curated templates quick shelf')
+  assert(dashContent.includes('DESIGNER_TEMPLATES'), 'ParchmentDashboard must render DESIGNER_TEMPLATES in Templates tab')
 
   // 2. localPersistence 30% zoom out calculation
   const lpPath = path.join(rootDir, 'src', 'utils', 'localPersistence.ts')
