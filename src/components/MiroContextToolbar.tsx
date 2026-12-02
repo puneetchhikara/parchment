@@ -76,6 +76,10 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
   const [arrowStrokeMenuOpen, setArrowStrokeMenuOpen] = useState(false)
 
   // Table specific menu states
+  const [tableGridMenuOpen, setTableGridMenuOpen] = useState(false)
+  const [gridHoverDims, setGridHoverDims] = useState<{ r: number; c: number } | null>(null)
+  const [gridInputCols, setGridInputCols] = useState('')
+  const [gridInputRows, setGridInputRows] = useState('')
   const [tableThemeMenuOpen, setTableThemeMenuOpen] = useState(false)
   const [tableMoreMenuOpen, setTableMoreMenuOpen] = useState(false)
 
@@ -102,6 +106,7 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
     setArrowTypeMenuOpen(false)
     setArrowColorMenuOpen(false)
     setArrowStrokeMenuOpen(false)
+    setTableGridMenuOpen(false)
     setTableThemeMenuOpen(false)
     setTableMoreMenuOpen(false)
     setSvgColorMenuOpen(false)
@@ -579,6 +584,31 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
       setTableThemeMenuOpen(false)
     }
 
+    const handleResizeTable = (targetRows: number, targetCols: number) => {
+      const nextRows = Math.max(1, Math.min(30, Math.round(targetRows)))
+      const nextCols = Math.max(1, Math.min(20, Math.round(targetCols)))
+      const nextData: string[][] = Array.from({ length: nextRows }, (_, r) =>
+        Array.from({ length: nextCols }, (_, c) => data[r]?.[c] ?? '')
+      )
+      const nextW = Math.max(160, tableProps.w + (nextCols - cols) * 110)
+      const nextH = Math.max(110, tableProps.h + (nextRows - rows) * 38)
+      editor.updateShape({
+        id: primaryShape.id,
+        type: 'table',
+        props: {
+          ...tableProps,
+          rows: nextRows,
+          cols: nextCols,
+          w: nextW,
+          h: nextH,
+          data: nextData,
+        },
+      })
+      setTableGridMenuOpen(false)
+      setGridHoverDims(null)
+      triggerParchmentToast(`Resized table to ${nextRows} × ${nextCols}`, '⊞')
+    }
+
     const handleClearContents = () => {
       const emptyData = data.map((row) => row.map(() => ''))
       editor.updateShape({
@@ -630,72 +660,337 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Table Badge Chip */}
-        <div className="context-item-wrapper">
-          <div
-            className="context-title-chip"
+        {/* Clickable Table Dimensions Chip + Figma-style Grid Picker */}
+        <div className="context-item-wrapper" style={{ position: 'relative' }}>
+          <button
+            type="button"
+            className={`context-btn ${tableGridMenuOpen ? 'active' : ''}`}
+            title="Click to resize table grid"
+            onClick={() => {
+              const nextOpen = !tableGridMenuOpen
+              closeAllMenus()
+              if (nextOpen) {
+                setGridInputCols(String(cols))
+                setGridInputRows(String(rows))
+                setGridHoverDims(null)
+                setTableGridMenuOpen(true)
+              }
+            }}
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              padding: '4px 10px',
+              padding: '4px 9px',
               fontSize: '12px',
               fontWeight: 600,
               color: '#1e293b',
-              backgroundColor: '#f1f5f9',
+              backgroundColor: tableGridMenuOpen ? '#e2e8f0' : '#f1f5f9',
               borderRadius: '6px',
+              height: '28px',
             }}
           >
-            <TableIcon size={14} strokeWidth={2.2} />
-            <span>Table · {rows} × {cols}</span>
-          </div>
+            <TableIcon size={13} strokeWidth={2.2} />
+            <span>{rows} × {cols}</span>
+            <ChevronDown size={11} style={{ opacity: 0.65 }} />
+          </button>
+
+          {tableGridMenuOpen && (
+            <div
+              className="context-dropdown"
+              onMouseLeave={() => setGridHoverDims(null)}
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                left: 0,
+                backgroundColor: '#ffffff',
+                borderRadius: '10px',
+                boxShadow: '0 10px 30px rgba(0,0,0,0.16)',
+                border: '1px solid #e2e8f0',
+                padding: '10px',
+                zIndex: 1000,
+                width: '204px',
+                boxSizing: 'border-box',
+              }}
+            >
+              {/* Figma-style Cols x Rows numeric inputs */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  marginBottom: '10px',
+                }}
+              >
+                <div
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '6px',
+                    padding: '3px 6px',
+                  }}
+                  title="Columns"
+                >
+                  <span style={{ fontSize: '10px', fontWeight: 600, color: '#64748b' }}>C</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={gridHoverDims ? gridHoverDims.c : gridInputCols}
+                    onChange={(e) => {
+                      setGridHoverDims(null)
+                      setGridInputCols(e.target.value)
+                    }}
+                    onKeyDown={(e) => {
+                      e.stopPropagation()
+                      if (e.key === 'Enter') {
+                        const cVal = parseInt(gridInputCols, 10) || cols
+                        const rVal = parseInt(gridInputRows, 10) || rows
+                        handleResizeTable(rVal, cVal)
+                      }
+                    }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    style={{
+                      width: '100%',
+                      border: 'none',
+                      background: 'transparent',
+                      outline: 'none',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      color: '#0f172a',
+                      textAlign: 'center',
+                    }}
+                  />
+                </div>
+                <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>×</span>
+                <div
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '6px',
+                    padding: '3px 6px',
+                  }}
+                  title="Rows"
+                >
+                  <span style={{ fontSize: '10px', fontWeight: 600, color: '#64748b' }}>R</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={gridHoverDims ? gridHoverDims.r : gridInputRows}
+                    onChange={(e) => {
+                      setGridHoverDims(null)
+                      setGridInputRows(e.target.value)
+                    }}
+                    onKeyDown={(e) => {
+                      e.stopPropagation()
+                      if (e.key === 'Enter') {
+                        const cVal = parseInt(gridInputCols, 10) || cols
+                        const rVal = parseInt(gridInputRows, 10) || rows
+                        handleResizeTable(rVal, cVal)
+                      }
+                    }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    style={{
+                      width: '100%',
+                      border: 'none',
+                      background: 'transparent',
+                      outline: 'none',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      color: '#0f172a',
+                      textAlign: 'center',
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* 8x8 Interactive Grid Matrix */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(8, 1fr)',
+                  gap: '3px',
+                }}
+              >
+                {Array.from({ length: 8 }, (_, rIdx) =>
+                  Array.from({ length: 8 }, (_, cIdx) => {
+                    const rNum = rIdx + 1
+                    const cNum = cIdx + 1
+                    const isHovered = gridHoverDims
+                      ? rNum <= gridHoverDims.r && cNum <= gridHoverDims.c
+                      : false
+                    const isCurrent = !gridHoverDims && rNum <= rows && cNum <= cols
+                    return (
+                      <button
+                        key={`${rNum}-${cNum}`}
+                        type="button"
+                        onMouseEnter={() => setGridHoverDims({ r: rNum, c: cNum })}
+                        onClick={() => handleResizeTable(rNum, cNum)}
+                        title={`${rNum} rows × ${cNum} cols`}
+                        style={{
+                          width: '100%',
+                          aspectRatio: '1 / 1',
+                          borderRadius: '3px',
+                          border: isHovered
+                            ? '1px solid #475569'
+                            : isCurrent
+                            ? '1px solid #94a3b8'
+                            : '1px solid #e2e8f0',
+                          backgroundColor: isHovered
+                            ? '#cbd5e1'
+                            : isCurrent
+                            ? '#e2e8f0'
+                            : '#f8fafc',
+                          cursor: 'pointer',
+                          padding: 0,
+                          transition: 'background-color 0.06s ease, border-color 0.06s ease',
+                        }}
+                      />
+                    )
+                  })
+                )}
+              </div>
+
+              <div
+                style={{
+                  marginTop: '8px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  fontSize: '11px',
+                  color: '#64748b',
+                  fontWeight: 500,
+                }}
+              >
+                <span>
+                  {gridHoverDims
+                    ? `${gridHoverDims.r} rows × ${gridHoverDims.c} cols`
+                    : `${rows} rows × ${cols} cols`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cVal = parseInt(gridInputCols, 10) || cols
+                    const rVal = parseInt(gridInputRows, 10) || rows
+                    handleResizeTable(rVal, cVal)
+                  }}
+                  style={{
+                    border: 'none',
+                    background: '#f1f5f9',
+                    color: '#334155',
+                    borderRadius: '4px',
+                    padding: '2px 7px',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Apply
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="context-toolbar-divider" />
 
-        {/* Row Controls */}
-        <button
-          className="context-btn"
-          title="Add Row (+)"
-          onClick={handleAddRow}
-          style={{ display: 'flex', alignItems: 'center', gap: '3px', padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
+        {/* Clustered Row - / + Control */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '2px',
+            backgroundColor: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            borderRadius: '7px',
+            padding: '2px 4px',
+            height: '28px',
+            boxSizing: 'border-box',
+          }}
         >
-          <Plus size={14} strokeWidth={2.5} />
-          <span>Row</span>
-        </button>
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              color: '#64748b',
+              padding: '0 4px',
+              userSelect: 'none',
+            }}
+          >
+            Row
+          </span>
+          <button
+            type="button"
+            className="context-btn"
+            title="Remove Last Row (-)"
+            onClick={handleRemoveRow}
+            style={{ width: '22px', height: '22px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '4px' }}
+          >
+            <Minus size={13} strokeWidth={2.3} />
+          </button>
+          <button
+            type="button"
+            className="context-btn"
+            title="Add Row (+)"
+            onClick={handleAddRow}
+            style={{ width: '22px', height: '22px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '4px' }}
+          >
+            <Plus size={13} strokeWidth={2.3} />
+          </button>
+        </div>
 
-        <button
-          className="context-btn"
-          title="Remove Last Row (-)"
-          onClick={handleRemoveRow}
-          style={{ display: 'flex', alignItems: 'center', gap: '3px', padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
+        {/* Clustered Col - / + Control */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '2px',
+            backgroundColor: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            borderRadius: '7px',
+            padding: '2px 4px',
+            height: '28px',
+            boxSizing: 'border-box',
+          }}
         >
-          <Minus size={14} strokeWidth={2.5} />
-          <span>Row</span>
-        </button>
-
-        <div className="context-toolbar-divider" />
-
-        {/* Column Controls */}
-        <button
-          className="context-btn"
-          title="Add Column (+)"
-          onClick={handleAddCol}
-          style={{ display: 'flex', alignItems: 'center', gap: '3px', padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
-        >
-          <Plus size={14} strokeWidth={2.5} />
-          <span>Col</span>
-        </button>
-
-        <button
-          className="context-btn"
-          title="Remove Last Column (-)"
-          onClick={handleRemoveCol}
-          style={{ display: 'flex', alignItems: 'center', gap: '3px', padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
-        >
-          <Minus size={14} strokeWidth={2.5} />
-          <span>Col</span>
-        </button>
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              color: '#64748b',
+              padding: '0 4px',
+              userSelect: 'none',
+            }}
+          >
+            Col
+          </span>
+          <button
+            type="button"
+            className="context-btn"
+            title="Remove Last Column (-)"
+            onClick={handleRemoveCol}
+            style={{ width: '22px', height: '22px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '4px' }}
+          >
+            <Minus size={13} strokeWidth={2.3} />
+          </button>
+          <button
+            type="button"
+            className="context-btn"
+            title="Add Column (+)"
+            onClick={handleAddCol}
+            style={{ width: '22px', height: '22px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '4px' }}
+          >
+            <Plus size={13} strokeWidth={2.3} />
+          </button>
+        </div>
 
         <div className="context-toolbar-divider" />
 

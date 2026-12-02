@@ -5501,6 +5501,16 @@ body.dark-theme .connector-snap-dot {
   padding: 0 10px !important;
 }
 
+.parchment-table-edge-pill {
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.parchment-table-edge-pill:hover {
+  background-color: #f3f4f6 !important;
+  border-color: #9ca3af !important;
+  color: #111827 !important;
+}
+
 .connector-context-toolbar {
   gap: 4px !important;
   padding: 0 8px !important;

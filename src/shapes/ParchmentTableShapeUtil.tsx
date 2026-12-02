@@ -108,10 +108,16 @@ const TableComponent: React.FC<{
 
   // Focus active input when cell enters edit mode
   useEffect(() => {
-    if (editingCell && activeInputRef.current) {
-      activeInputRef.current.focus()
-      activeInputRef.current.select()
+    if (!editingCell) return
+    const focusInput = () => {
+      if (activeInputRef.current) {
+        activeInputRef.current.focus()
+        activeInputRef.current.select()
+      }
     }
+    focusInput()
+    const raf = requestAnimationFrame(focusInput)
+    return () => cancelAnimationFrame(raf)
   }, [editingCell])
 
   // Deselect internal cell if table loses selection
@@ -298,8 +304,10 @@ const TableComponent: React.FC<{
                     return (
                       <td
                         key={cIdx}
-                        onClick={() => {
-                          if (!editingCell) {
+                        onClick={(e) => {
+                          if (editingCell) {
+                            e.stopPropagation()
+                          } else {
                             setSelectedCell({ r: rIdx, c: cIdx })
                           }
                         }}
@@ -320,7 +328,7 @@ const TableComponent: React.FC<{
                           fontWeight: isHeader ? 600 : 400,
                           verticalAlign: 'middle',
                           position: 'relative',
-                          cursor: isCellEditing ? 'text' : 'grab',
+                          cursor: isCellEditing ? 'text' : 'default',
                           outline:
                             isCellSelected && !isCellEditing
                               ? '2px solid #3b82f6'
@@ -334,6 +342,7 @@ const TableComponent: React.FC<{
                           <input
                             ref={activeInputRef}
                             type="text"
+                            autoFocus
                             value={cellText}
                             placeholder={isHeader ? `Col ${cIdx + 1}` : ''}
                             onChange={(e) =>
@@ -344,6 +353,10 @@ const TableComponent: React.FC<{
                             }
                             onBlur={() => setEditingCell(null)}
                             onPointerDown={(e) => e.stopPropagation()}
+                            onPointerUp={(e) => e.stopPropagation()}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            onDoubleClick={(e) => e.stopPropagation()}
                             style={{
                               width: '100%',
                               background: 'transparent',
@@ -386,10 +399,11 @@ const TableComponent: React.FC<{
         </table>
       </div>
 
-      {/* Add Row Button at bottom (offset right so it does not collide with center connector handle) */}
+      {/* Add Row Button at bottom (subtle neutral pill, offset from corner/connector handles) */}
       {isSelected && (
         <button
           type="button"
+          className="parchment-table-edge-pill"
           onPointerDown={(e) => {
             e.stopPropagation()
             addRow()
@@ -398,31 +412,32 @@ const TableComponent: React.FC<{
           style={{
             position: 'absolute',
             bottom: '-28px',
-            right: '16px',
-            backgroundColor: '#1a1815',
-            color: '#ffffff',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
+            right: '24px',
+            backgroundColor: '#ffffff',
+            color: '#475569',
+            border: '1px solid #d1d5db',
             borderRadius: '999px',
-            padding: '4px 12px',
+            padding: '3px 10px',
             fontSize: '11px',
-            fontWeight: 600,
+            fontWeight: 500,
             display: 'flex',
             alignItems: 'center',
-            gap: '5px',
+            gap: '4px',
             cursor: 'pointer',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.18)',
+            boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
             zIndex: 50,
             pointerEvents: 'all',
           }}
         >
-          <Plus size={12} strokeWidth={2.5} /> Row
+          <Plus size={11} strokeWidth={2.2} /> Row
         </button>
       )}
 
-      {/* Add Column Button on right (offset top so it does not collide with center connector handle) */}
+      {/* Add Column Button on right (subtle neutral pill, offset from corner/connector handles) */}
       {isSelected && (
         <button
           type="button"
+          className="parchment-table-edge-pill"
           onPointerDown={(e) => {
             e.stopPropagation()
             addCol()
@@ -430,25 +445,25 @@ const TableComponent: React.FC<{
           title="Add column to right"
           style={{
             position: 'absolute',
-            right: '-32px',
-            top: '12px',
-            backgroundColor: '#1a1815',
-            color: '#ffffff',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
+            right: '-30px',
+            top: '28px',
+            backgroundColor: '#ffffff',
+            color: '#475569',
+            border: '1px solid #d1d5db',
             borderRadius: '999px',
-            padding: '4px 10px',
+            padding: '3px 9px',
             fontSize: '11px',
-            fontWeight: 600,
+            fontWeight: 500,
             display: 'flex',
             alignItems: 'center',
-            gap: '5px',
+            gap: '4px',
             cursor: 'pointer',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.18)',
+            boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
             zIndex: 50,
             pointerEvents: 'all',
           }}
         >
-          <Plus size={12} strokeWidth={2.5} /> Col
+          <Plus size={11} strokeWidth={2.2} /> Col
         </button>
       )}
     </HTMLContainer>
@@ -482,7 +497,7 @@ export class ParchmentTableShapeUtil extends BaseBoxShapeUtil<TLTableShape> {
     }
   }
 
-  override canEdit = () => true
+  override canEdit = () => false
   override isAspectRatioLocked = () => false
 
   override component(shape: TLTableShape) {
