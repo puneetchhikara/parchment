@@ -92,6 +92,12 @@ import {
   getGifStillFrame,
 } from './utils/offlineAssetManager'
 import { applyTheme, getResolvedTheme } from './utils/themeManager'
+import {
+  BOARD_BACKGROUNDS,
+  getActiveBoardBackgroundId,
+  setBoardBackground,
+  type BoardBackgroundId,
+} from './utils/boardBackgroundManager'
 import { smartCopySelection, triggerParchmentToast } from './utils/parchmentClipboard'
 import { isMacPlatform } from './utils/platform'
 import { fetchIconifySvgDataUrl } from './utils/iconLibrary'
@@ -409,6 +415,7 @@ export function App() {
           shapes,
           assets,
           snapshot,
+          boardBackground: getActiveBoardBackgroundId(),
           updatedAt: new Date().toISOString(),
           thumbnail: thumb || null,
         },
@@ -731,6 +738,13 @@ export function App() {
       if (res.ok) {
         boardRevisionRef.current = res.headers.get('X-Parchment-Revision') || lease.revision || null
         const data = await res.json()
+
+        // Restore per-board background style (defaults to 'warm-paper' / Parchment if board has none saved)
+        const rawBg = data.boardBackground || data.snapshot?.boardBackground
+        const validBg: BoardBackgroundId = BOARD_BACKGROUNDS.some((b) => b.id === rawBg)
+          ? (rawBg as BoardBackgroundId)
+          : 'warm-paper'
+        setBoardBackground(validBg, true)
 
         // 1. Restore backing assets first if available
         if (data.assets && Array.isArray(data.assets) && data.assets.length > 0) {
@@ -1160,6 +1174,22 @@ export function App() {
       }
     }
   }, [loadBoardIntoEditor, flushSaveBoard, releaseActiveLeaseIfAny, setConflictSafe])
+
+  // Persist per-board background changes immediately when user picks a background inside an open board
+  useEffect(() => {
+    const handleBgChanged = () => {
+      if (!editor || isBoardLoadingRef.current || isDashboardViewRef.current) return
+      if (boardConflictRef.current !== null) return
+      hasUnsavedLocalEditsRef.current = true
+      const curTitle = boardMetaRef.current.title
+      const curSpace = boardMetaRef.current.space || 'Personal'
+      if (curTitle) {
+        void flushSaveBoard(editor, curSpace, curTitle)
+      }
+    }
+    window.addEventListener('parchment_board_background_changed', handleBgChanged)
+    return () => window.removeEventListener('parchment_board_background_changed', handleBgChanged)
+  }, [editor, flushSaveBoard])
 
   // Flush save and release board lease when closing browser window or switching pages
   useEffect(() => {
@@ -2800,6 +2830,7 @@ export function App() {
     setConflictSafe(null)
     setTitle(uniqueTitle)
     boardMetaRef.current = { title: uniqueTitle, space: _space }
+    setBoardBackground('warm-paper', true)
     pushNavState({ view: 'board', space: _space, title: uniqueTitle })
     setIsDashboardView(false)
 
@@ -2835,6 +2866,7 @@ export function App() {
 
     setTitle(uniqueTitle)
     boardMetaRef.current = { title: uniqueTitle, space }
+    setBoardBackground('warm-paper', true)
     pushNavState({ view: 'board', space, title: uniqueTitle })
     setIsDashboardView(false)
 
