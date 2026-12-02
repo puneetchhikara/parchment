@@ -1284,6 +1284,8 @@ const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-BDYqnoTK.css
 const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-B53IEiLF.js");
 #[cfg(target_os = "windows")]
 const EMBEDDED_PARCHMENT_ICO: &[u8] = include_bytes!("Parchment.ico");
+#[cfg(target_os = "windows")]
+const EMBEDDED_WEBVIEW2_LOADER: &[u8] = include_bytes!("WebView2Loader.dll");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -7570,6 +7572,7 @@ fn run_native_install_cli() {
 
                             let target_ico = install_dir.join("Parchment.ico");
                             let _ = fs::write(&target_ico, EMBEDDED_PARCHMENT_ICO);
+                            let _ = fs::write(install_dir.join("WebView2Loader.dll"), EMBEDDED_WEBVIEW2_LOADER);
                             let target_ico_str = target_ico.to_string_lossy().to_string();
 
                             let exe_kb = fs::metadata(&target_exe).map(|m| (m.len() / 1024).max(1)).unwrap_or(10000);
