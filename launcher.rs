@@ -1280,8 +1280,8 @@ const EMBEDDED_HEADER_HORIZON_LIGHT: &[u8] = include_bytes!("dist/assets/header-
 const EMBEDDED_HEADER_HORIZON_DARK: &[u8] = include_bytes!("dist/assets/header-horizon-dark.jpg");
 const EMBEDDED_FOOTER_HORIZON_LIGHT: &[u8] = include_bytes!("dist/assets/footer-horizon-light.jpg");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-B9vm-1Ig.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-CrLLU4Vf.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-CxhRUqf0.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-Bcpf-rLH.js");
 #[cfg(target_os = "windows")]
 const EMBEDDED_PARCHMENT_ICO: &[u8] = include_bytes!("Parchment.ico");
 
@@ -5924,6 +5924,98 @@ fn set_titlebar_theme(_dark: bool, _force_front: bool) {
     // No-op on macOS: avoids System Events AppleEvents / Automation TCC prompts
 }
 
+#[cfg(all(target_os = "windows", feature = "frameless_webview"))]
+fn run_frameless_webview(app_url: &str, shutdown_flag: Arc<AtomicBool>) {
+    use tao::dpi::LogicalSize;
+    use tao::event::{Event, WindowEvent};
+    use tao::event_loop::{ControlFlow, EventLoopBuilder};
+    use tao::platform::windows::WindowExtWindows;
+    use tao::window::WindowBuilder;
+    use wry::{WebContext, WebViewBuilder};
+
+    #[derive(Debug, Clone, Copy)]
+    enum UserEvent {
+        Drag,
+        Minimize,
+        Maximize,
+        Close,
+    }
+
+    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    let proxy = event_loop.create_proxy();
+
+    let window = WindowBuilder::new()
+        .with_title("Parchment")
+        .with_decorations(false)
+        .with_resizable(true)
+        .with_inner_size(LogicalSize::new(1380.0, 860.0))
+        .with_min_inner_size(LogicalSize::new(900.0, 600.0))
+        .build(&event_loop)
+        .expect("Failed to create Parchment frameless window");
+
+    // Windows 11 native rounded corners (DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2)
+    unsafe {
+        let hwnd = window.hwnd() as *mut std::ffi::c_void;
+        let corner_pref: u32 = 2;
+        DwmSetWindowAttribute(hwnd, 33, &corner_pref as *const _ as *const _, 4);
+    }
+
+    let data_dir = std::env::temp_dir().join("ParchmentWebView2");
+    let _ = fs::create_dir_all(&data_dir);
+    let mut web_context = WebContext::new(Some(data_dir));
+
+    let _webview = WebViewBuilder::with_web_context(&mut web_context)
+        .with_url(app_url)
+        .with_initialization_script("window.__PARCHMENT_FRAMELESS__ = true;")
+        .with_ipc_handler(move |req| {
+            let body = req.body().trim();
+            match body {
+                "drag" => {
+                    let _ = proxy.send_event(UserEvent::Drag);
+                }
+                "minimize" => {
+                    let _ = proxy.send_event(UserEvent::Minimize);
+                }
+                "maximize" => {
+                    let _ = proxy.send_event(UserEvent::Maximize);
+                }
+                "close" => {
+                    let _ = proxy.send_event(UserEvent::Close);
+                }
+                _ => {}
+            }
+        })
+        .build(&window)
+        .expect("Failed to create Parchment WebView2");
+
+    event_loop.run(move |event, _, control_flow| {
+        *control_flow = ControlFlow::Wait;
+        match event {
+            Event::UserEvent(UserEvent::Drag) => {
+                let _ = window.drag_window();
+            }
+            Event::UserEvent(UserEvent::Minimize) => {
+                window.set_minimized(true);
+            }
+            Event::UserEvent(UserEvent::Maximize) => {
+                window.set_maximized(!window.is_maximized());
+            }
+            Event::UserEvent(UserEvent::Close) => {
+                shutdown_flag.store(false, Ordering::Relaxed);
+                *control_flow = ControlFlow::Exit;
+            }
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                shutdown_flag.store(false, Ordering::Relaxed);
+                *control_flow = ControlFlow::Exit;
+            }
+            _ => {}
+        }
+    });
+}
+
 #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
 fn set_titlebar_theme(_dark: bool, _force_front: bool) {}
 
@@ -7736,79 +7828,91 @@ fn main() {
     log("Starting browser initialization...");
     let query_suffix = build_board_query_from_args();
     let app_url = format!("http://127.0.0.1:{}/{}", port, query_suffix);
-    let mut child = spawn_app_window(&app_url, true);
 
-    let start_time = Instant::now();
-    let mut pending_shutdown: Option<Instant> = None;
+    #[cfg(all(target_os = "windows", feature = "frameless_webview"))]
+    {
+        run_frameless_webview(&app_url, Arc::clone(&is_running));
+    }
 
-    loop {
-        sleep_ms(500);
+    #[cfg(not(all(target_os = "windows", feature = "frameless_webview")))]
+    {
+        let mut child = spawn_app_window(&app_url, true);
 
-        // 1. Check if child process exited (informational logging only, don't crash server as Chromium delegates)
-        if let Some(ref mut c) = child {
-            if let Ok(Some(status)) = c.try_wait() {
-                if !status.success() && start_time.elapsed() > Duration::from_secs(5) {
-                    log(&format!("Window launcher status: {:?}", status));
+        let start_time = Instant::now();
+        let mut pending_shutdown: Option<Instant> = None;
+
+        loop {
+            sleep_ms(500);
+
+            // 1. Check if child process exited (informational logging only, don't crash server as Chromium delegates)
+            if let Some(ref mut c) = child {
+                if let Ok(Some(status)) = c.try_wait() {
+                    if !status.success() && start_time.elapsed() > Duration::from_secs(5) {
+                        log(&format!("Window launcher status: {:?}", status));
+                    }
                 }
             }
-        }
 
-        // 2. Check if shutdown was requested via beacon
-        if shutdown_requested.load(Ordering::Relaxed) {
-            if start_time.elapsed() < Duration::from_secs(8) {
-                log("Ignoring shutdown beacon during startup grace period");
-                shutdown_requested.store(false, Ordering::Relaxed);
-                pending_shutdown = None;
-            } else if pending_shutdown.is_none() {
-                pending_shutdown = Some(Instant::now());
-                log("Shutdown beacon received, pending confirmation check");
+            // 2. Check if shutdown was requested via beacon
+            if shutdown_requested.load(Ordering::Relaxed) {
+                if start_time.elapsed() < Duration::from_secs(8) {
+                    log("Ignoring shutdown beacon during startup grace period");
+                    shutdown_requested.store(false, Ordering::Relaxed);
+                    pending_shutdown = None;
+                } else if pending_shutdown.is_none() {
+                    pending_shutdown = Some(Instant::now());
+                    log("Shutdown beacon received, pending confirmation check");
+                }
             }
-        }
 
-        // 3. If shutdown is pending, give 1.5 seconds to see if an actual page load (reload) occurred
-        if let Some(shutdown_time) = pending_shutdown {
-            let page_load_time = if let Ok(lock) = last_page_load.lock() {
-                *lock
+            // 3. If shutdown is pending, give 1.5 seconds to see if an actual page load (reload) occurred
+            if let Some(shutdown_time) = pending_shutdown {
+                let page_load_time = if let Ok(lock) = last_page_load.lock() {
+                    *lock
+                } else {
+                    start_time
+                };
+
+                if page_load_time > shutdown_time {
+                    log("HTML page load detected after shutdown beacon, cancelling pending shutdown (reload detected)");
+                    shutdown_requested.store(false, Ordering::Relaxed);
+                    pending_shutdown = None;
+                } else if shutdown_time.elapsed() > Duration::from_millis(1500) {
+                    log("Window closed: confirmed shutdown after grace period");
+                    break;
+                }
+            }
+
+            // 4. Heartbeat safety net
+            let elapsed = start_time.elapsed();
+            let idle_time = if let Ok(lock) = last_active.lock() {
+                lock.elapsed()
             } else {
-                start_time
+                Duration::from_secs(0)
             };
 
-            if page_load_time > shutdown_time {
-                log("HTML page load detected after shutdown beacon, cancelling pending shutdown (reload detected)");
-                shutdown_requested.store(false, Ordering::Relaxed);
-                pending_shutdown = None;
-            } else if shutdown_time.elapsed() > Duration::from_millis(1500) {
-                log("Window closed: confirmed shutdown after grace period");
+            if elapsed > Duration::from_secs(25) && idle_time > Duration::from_secs(45) {
+                log(&format!("Browser window closed (heartbeat stopped for {:?}). Exiting.", idle_time));
                 break;
             }
         }
 
-        // 4. Heartbeat safety net
-        let elapsed = start_time.elapsed();
-        let idle_time = if let Ok(lock) = last_active.lock() {
-            lock.elapsed()
-        } else {
-            Duration::from_secs(0)
-        };
-
-        if elapsed > Duration::from_secs(25) && idle_time > Duration::from_secs(45) {
-            log(&format!("Browser window closed (heartbeat stopped for {:?}). Exiting.", idle_time));
-            break;
+        log("Launcher shutting down");
+        is_running.store(false, Ordering::Relaxed);
+        if let Some(mut c) = child {
+            #[cfg(target_os = "windows")]
+            {
+                kill_process_tree(c.id());
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let _ = c.kill();
+            }
         }
     }
 
     log("Launcher shutting down");
     is_running.store(false, Ordering::Relaxed);
-    if let Some(mut c) = child {
-        #[cfg(target_os = "windows")]
-        {
-            kill_process_tree(c.id());
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let _ = c.kill();
-        }
-    }
     let _ = fs::remove_file(std::env::temp_dir().join("parchment_port.txt"));
     #[cfg(target_os = "windows")]
     unsafe {

@@ -57,6 +57,7 @@ import { MiroDiagramShapesPanel } from './components/MiroDiagramShapesPanel'
 import { MiroDotGridBackground } from './components/MiroDotGridBackground'
 import { MiroGifOverlay } from './components/MiroGifOverlay'
 import { ParchmentDashboard } from './components/ParchmentDashboard'
+import { WindowControls } from './components/WindowControls'
 import { AppSettingsModal } from './components/AppSettingsModal'
 import { MiroTimer } from './components/MiroTimer'
 import { TemplatePickerModal } from './components/TemplatePickerModal'
@@ -3067,6 +3068,7 @@ export function App() {
 
   return (
     <div className="parchment-container">
+      <WindowControls mode={isDashboardView ? 'dashboard' : 'canvas'} />
       {/* 1. Dashboard View Overlay (Active by default on launch) */}
       {isDashboardView && (
         <ParchmentDashboard

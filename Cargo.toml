@@ -1,0 +1,22 @@
+[package]
+name = "parchment"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "Parchment"
+path = "launcher.rs"
+
+[features]
+default = []
+frameless_webview = ["dep:tao", "dep:wry"]
+
+[target.'cfg(windows)'.dependencies]
+tao = { version = "0.30", optional = true }
+wry = { version = "0.47", optional = true }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

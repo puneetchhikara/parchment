@@ -141,11 +141,12 @@ if (isWin) {
     }
   }
 
-  execSync(`rustc launcher.rs -O ${linkArg}-o Parchment.exe`, {
+  execSync('cargo build --release --features frameless_webview', {
     cwd: rootDir,
     stdio: 'inherit',
     env,
   })
+  fs.copyFileSync(path.join(rootDir, 'target', 'release', 'Parchment.exe'), path.join(rootDir, 'Parchment.exe'))
   execSync(`rustc launcher.rs -O --cfg parchment_setup ${linkArg}-o Parchment-windows-x64-setup.exe`, {
     cwd: rootDir,
     stdio: 'inherit',
