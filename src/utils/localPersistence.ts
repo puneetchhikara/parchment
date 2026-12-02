@@ -377,16 +377,32 @@ export function generateSvgThumbnailFromShapes(
     }
   }
 
-  // Calculate viewBox with comfortable 10% breathing space
+  // Calculate viewBox with comfortable 14% breathing space and normalize to 16:10
   const curW = Math.max(maxX - minX, 400)
   const curH = Math.max(maxY - minY, 240)
-  const padX = curW * 0.10
-  const padY = curH * 0.10
-  const finalMinX = Math.round(minX - padX)
-  const finalMinY = Math.round(minY - padY)
-  const width = Math.round(curW + padX * 2)
-  const height = Math.round(curH + padY * 2)
-  const bg = bgOverride || (isDark ? '#141416' : '#faf9f6')
+  const padX = curW * 0.14
+  const padY = curH * 0.14
+  let finalMinX = minX - padX
+  let finalMinY = minY - padY
+  let width = curW + padX * 2
+  let height = curH + padY * 2
+
+  const targetRatio = 1.6
+  if (width / height > targetRatio) {
+    const newH = width / targetRatio
+    finalMinY -= (newH - height) / 2
+    height = newH
+  } else {
+    const newW = height * targetRatio
+    finalMinX -= (newW - width) / 2
+    width = newW
+  }
+
+  finalMinX = Math.round(finalMinX)
+  finalMinY = Math.round(finalMinY)
+  width = Math.round(width)
+  height = Math.round(height)
+  const bg = bgOverride || (isDark ? '#141417' : '#ffffff')
 
   // Render shapes (cap to 120 so rich multi-frame boards show complete artwork while keeping SVG under 40KB)
   const sortedShapes = [...renderShapes]
@@ -475,7 +491,7 @@ export function generateSvgThumbnailFromShapes(
     }
   }
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${finalMinX} ${finalMinY} ${width} ${height}" width="340" height="${Math.round((340 * height) / width)}"><rect x="${finalMinX}" y="${finalMinY}" width="${width}" height="${height}" fill="${bg}" />${elements}</svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${finalMinX} ${finalMinY} ${width} ${height}" width="480" height="300" preserveAspectRatio="xMidYMid meet"><rect x="${finalMinX}" y="${finalMinY}" width="${width}" height="${height}" fill="${bg}" />${elements}</svg>`
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
 }
 
@@ -549,9 +565,10 @@ export async function generateBoardThumbnail(editor: Editor): Promise<string | n
       targetShapeIds = targetShapeIds.slice(0, 160)
     }
 
-    // Calculate zoom-to-fit scale so the thumbnail is ~480px wide
+    // Calculate zoom-to-fit scale and proportional padding so full board extent fits cleanly
     const boardSpan = Math.max(spanX, spanY, 600)
-    const fitScale = Math.min(0.35, Math.max(0.04, 480 / boardSpan))
+    const pad = Math.max(48, Math.round(Math.max(spanX, spanY, 400) * 0.08))
+    const fitScale = Math.min(0.5, Math.max(0.06, 720 / boardSpan))
 
     // 1. Try tldraw's native toImage for high-fidelity, real-image WebP thumbnail
     try {
@@ -559,7 +576,7 @@ export async function generateBoardThumbnail(editor: Editor): Promise<string | n
         format: 'webp',
         scale: fitScale,
         background: true,
-        padding: 32,
+        padding: pad,
       })
       if (imgRes && imgRes.blob) {
         return await new Promise<string | null>((resolve) => {

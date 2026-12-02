@@ -272,25 +272,23 @@ export function applyTheme(mode?: ThemeMode, editor?: any): ThemeState {
     if (resolved === 'dark') {
       document.documentElement.classList.add('dark-theme')
       document.body.classList.add('dark-theme')
-      root.style.setProperty('--paper', '#181816')
-      root.style.setProperty('--paper-deep', '#20201e')
-      root.style.setProperty('--ink', '#f4f3ee')
-      root.style.setProperty('--ink-soft', '#b0aea5')
-      root.style.setProperty('--line', '#2d2c29')
-      root.style.setProperty('--card', '#20201e')
-      root.style.setProperty('--accent-red', '#da7756')
+      root.style.setProperty('--paper', '#111113')
+      root.style.setProperty('--paper-deep', '#161618')
+      root.style.setProperty('--ink', '#f4f4f5')
+      root.style.setProperty('--ink-soft', '#a1a1aa')
+      root.style.setProperty('--line', '#27272a')
+      root.style.setProperty('--card', '#1c1c1f')
     } else {
       document.documentElement.classList.remove('dark-theme')
       document.body.classList.remove('dark-theme')
-      root.style.setProperty('--paper', '#faf9f6')
-      root.style.setProperty('--paper-deep', '#f4f2ee')
-      root.style.setProperty('--ink', '#18181b')
-      root.style.setProperty('--ink-soft', '#52525b')
-      root.style.setProperty('--line', '#e8e6e1')
+      root.style.setProperty('--paper', '#ffffff')
+      root.style.setProperty('--paper-deep', '#f4f4f6')
+      root.style.setProperty('--ink', '#111113')
+      root.style.setProperty('--ink-soft', '#6e6e77')
+      root.style.setProperty('--line', '#e9e9ee')
       root.style.setProperty('--card', '#ffffff')
-      root.style.setProperty('--accent-red', '#da3e26')
-      root.style.setProperty('--accent-terracotta', '#c2410c')
     }
+    applyAccentColor()
 
     document.documentElement.style.colorScheme = resolved
     const metaColorScheme = document.querySelector('meta[name="color-scheme"]')
@@ -299,8 +297,7 @@ export function applyTheme(mode?: ThemeMode, editor?: any): ThemeState {
     }
 
     // 2. Meta theme-color for Edge / PWA top bar integration
-    // Light mode uses #eef1f5 (sleek light grey matching user request), dark mode uses #161616 (Obsidian dark)
-    const titleBarColor = resolved === 'dark' ? '#161616' : '#eef1f5'
+    const titleBarColor = resolved === 'dark' ? '#0e0e10' : '#f4f4f6'
     const metaThemes = document.querySelectorAll('meta[name="theme-color"]')
     metaThemes.forEach((el) => {
       el.setAttribute('content', activeVSCodeTheme.colors.titleBarColor || titleBarColor)

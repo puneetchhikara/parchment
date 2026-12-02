@@ -340,14 +340,14 @@ runTest('Move to Folder dialog and Download .parchment Backup', () => {
 // ---------------------------------------------------------------------
 runTest('Titlebar light grey integration & Parchment Bookmark "P" logo assets', () => {
   const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8')
-  assert(indexHtml.includes('name="theme-color" content="#eef1f5"'), 'index.html must have light grey theme-color #eef1f5')
+  assert(indexHtml.includes('id="meta-theme-color" content="#f4f4f6"') || indexHtml.includes('name="theme-color" content="#f4f4f6"'), 'index.html must have light grey theme-color #f4f4f6')
   assert(indexHtml.includes('rel="manifest" href="/manifest.json"'), 'index.html must reference manifest.json')
 
   const manifestJson = fs.readFileSync(path.join(rootDir, 'public', 'manifest.json'), 'utf-8')
-  assert(manifestJson.includes('"theme_color": "#eef1f5"'), 'manifest.json must have theme_color #eef1f5')
+  assert(manifestJson.includes('"theme_color": "#f4f4f6"'), 'manifest.json must have theme_color #f4f4f6')
 
   const launcherContent = fs.readFileSync(path.join(rootDir, 'launcher.rs'), 'utf-8')
-  assert(launcherContent.includes('--force-light-mode'), 'launcher.rs must launch Edge with --force-light-mode')
+  assert(launcherContent.includes('color_scheme2') && launcherContent.includes('WebUIDarkMode'), 'launcher.rs must configure Edge light frame preference and disable WebUIDarkMode')
   assert(launcherContent.includes('manifest.json'), 'launcher.rs must serve manifest.json')
 
   const iconPng = path.join(rootDir, 'public', 'parchment_icon.png')
@@ -373,8 +373,8 @@ runTest('Unified Dark/Light/System Theme, Obsidian Canvas & Adaptive Dots', () =
   assert(tmContent.includes('export function setThemeMode'), 'Must export setThemeMode')
   assert(tmContent.includes('export function getResolvedTheme'), 'Must export getResolvedTheme')
   assert(tmContent.includes('export function cycleThemeMode'), 'Must export cycleThemeMode')
-  assert(tmContent.includes('#161616'), 'Dark mode titlebar color must be #161616 (Obsidian)')
-  assert(tmContent.includes('#eef1f5'), 'Light mode titlebar color must be #eef1f5 (Light grey)')
+  assert(tmContent.includes('#0e0e10'), 'Dark mode titlebar color must be #0e0e10')
+  assert(tmContent.includes('#f4f4f6'), 'Light mode titlebar color must be #f4f4f6 (Light grey)')
 
   // 2. MiroDotGridBackground adaptive colors (Obsidian dark palette)
   const bgPath = path.join(rootDir, 'src', 'components', 'MiroDotGridBackground.tsx')

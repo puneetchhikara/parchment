@@ -1280,8 +1280,8 @@ const EMBEDDED_HEADER_HORIZON_LIGHT: &[u8] = include_bytes!("dist/assets/header-
 const EMBEDDED_HEADER_HORIZON_DARK: &[u8] = include_bytes!("dist/assets/header-horizon-dark.jpg");
 const EMBEDDED_FOOTER_HORIZON_LIGHT: &[u8] = include_bytes!("dist/assets/footer-horizon-light.jpg");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-DpGw33YE.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-9c5HyHXB.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-CU2cUQuI.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-BhsWNrtW.js");
 #[cfg(target_os = "windows")]
 const EMBEDDED_PARCHMENT_ICO: &[u8] = include_bytes!("Parchment.ico");
 
@@ -5874,8 +5874,8 @@ unsafe extern "system" fn enum_windows_proc(hwnd: *mut std::ffi::c_void, lparam:
         }
         "theme" | _ => {
             let d: i32 = if ctx.dark { 1 } else { 0 };
-            let cap: u32 = if ctx.dark { 0x00161818 } else { 0x00ECF4F7 };
-            let txt: u32 = if ctx.dark { 0x00F0F0F0 } else { 0x001A1815 };
+            let cap: u32 = if ctx.dark { 0x00100E0E } else { 0x00F6F4F4 };
+            let txt: u32 = if ctx.dark { 0x00F5F4F4 } else { 0x00131111 };
 
             DwmSetWindowAttribute(hwnd, 19, &d as *const _ as *const _, 4);
             DwmSetWindowAttribute(hwnd, 20, &d as *const _ as *const _, 4);
@@ -6047,8 +6047,12 @@ fn spawn_app_window(app_url: &str, clean_orphans: bool) -> Option<std::process::
             let _ = fs::write(&first_run_marker, b"");
         }
         let prefs_path = default_profile_dir.join("Preferences");
-        if !prefs_path.exists() {
-            let prefs_json = r#"{"browser":{"has_seen_welcome_page":true,"show_home_button":false},"signin":{"allowed":false,"allowed_on_next_startup":false},"sync":{"suppress_start":true},"edge":{"first_run_completed":true,"show_hub_apps_tower":false},"distribution":{"skip_first_run_ui":true,"do_not_create_desktop_shortcut":true}}"#;
+        let needs_prefs = match fs::read_to_string(&prefs_path) {
+            Ok(existing) => !existing.contains("\"color_scheme2\""),
+            Err(_) => true,
+        };
+        if needs_prefs {
+            let prefs_json = r#"{"browser":{"has_seen_welcome_page":true,"show_home_button":false,"theme":{"color_scheme2":1}},"signin":{"allowed":false,"allowed_on_next_startup":false},"sync":{"suppress_start":true},"edge":{"first_run_completed":true,"show_hub_apps_tower":false},"distribution":{"skip_first_run_ui":true,"do_not_create_desktop_shortcut":true}}"#;
             let _ = fs::write(&prefs_path, prefs_json.as_bytes());
         }
 
@@ -6072,12 +6076,11 @@ fn spawn_app_window(app_url: &str, clean_orphans: bool) -> Option<std::process::
             .arg("--disable-component-update")
             .arg("--disable-background-networking")
             .arg("--disable-pinch")
-            .arg("--disable-features=Translate,msImplicitSignin,msEdgeAccountConsistency,msSignInConsistency,msEdgeFirstRunExperience,msUndersideButton")
+            .arg("--disable-features=Translate,msImplicitSignin,msEdgeAccountConsistency,msSignInConsistency,msEdgeFirstRunExperience,msUndersideButton,WebUIDarkMode")
             .arg("--disable-extensions")
             .arg("--disable-background-mode")
             .arg("--disable-backgrounding-occluded-windows")
             .arg("--disable-renderer-backgrounding")
-            .arg("--force-light-mode")
             .spawn();
 
         match child_res {
