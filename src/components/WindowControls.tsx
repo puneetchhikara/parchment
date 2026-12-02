@@ -1,4 +1,8 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
+import { react, type Editor } from 'tldraw'
+import { Undo2, Redo2 } from 'lucide-react'
+import { saveBoardToLocalStorage } from '../utils/localPersistence'
+import { isMacPlatform } from '../utils/platform'
 
 type WindowCmd = 'drag' | 'minimize' | 'maximize' | 'close'
 
@@ -13,12 +17,40 @@ function sendWindowCmd(cmd: WindowCmd) {
 
 interface WindowControlsProps {
   mode: 'dashboard' | 'canvas'
+  editor?: Editor | null
+  title?: string
+  onTitleChange?: (newTitle: string) => void
+  onGoToDashboard?: () => void
 }
 
-export const WindowControls: React.FC<WindowControlsProps> = ({ mode }) => {
+export const WindowControls: React.FC<WindowControlsProps> = ({
+  mode,
+  editor,
+  title = 'Untitled Parchment',
+  onTitleChange,
+  onGoToDashboard,
+}) => {
   const isFrameless =
     typeof window !== 'undefined' &&
     Boolean((window as unknown as { __PARCHMENT_FRAMELESS__?: boolean }).__PARCHMENT_FRAMELESS__)
+
+  const [isEditingTitle, setIsEditingTitle] = useState(false)
+  const [tempTitle, setTempTitle] = useState(title)
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
+
+  useEffect(() => {
+    setTempTitle(title)
+  }, [title])
+
+  useEffect(() => {
+    if (!editor) return
+    const dispose = react('frameless-history', () => {
+      setCanUndo(editor.getCanUndo())
+      setCanRedo(editor.getCanRedo())
+    })
+    return () => dispose()
+  }, [editor])
 
   useEffect(() => {
     if (!isFrameless) return
@@ -37,6 +69,19 @@ export const WindowControls: React.FC<WindowControlsProps> = ({ mode }) => {
   }, [isFrameless, mode])
 
   if (!isFrameless) return null
+
+  const commitTitle = () => {
+    setIsEditingTitle(false)
+    const trimmed = tempTitle.trim()
+    if (trimmed && trimmed !== title) {
+      onTitleChange?.(trimmed)
+      if (editor) {
+        saveBoardToLocalStorage(editor, trimmed)
+      }
+    } else {
+      setTempTitle(title)
+    }
+  }
 
   const buttons = (
     <div className="frameless-win-btn-group" role="group" aria-label="Window controls">
@@ -93,6 +138,69 @@ export const WindowControls: React.FC<WindowControlsProps> = ({ mode }) => {
   if (mode === 'canvas') {
     return (
       <div className="frameless-canvas-bar">
+        <div className="frameless-canvas-left">
+          <button
+            type="button"
+            className="frameless-brand-btn"
+            onClick={() => onGoToDashboard?.()}
+            title="Parchment Dashboard (Home)"
+            aria-label="Parchment Dashboard (Home)"
+          >
+            <img src="/parchment_icon.png" width={18} height={18} alt="Parchment" />
+          </button>
+
+          {isEditingTitle ? (
+            <input
+              type="text"
+              className="frameless-title-input"
+              value={tempTitle}
+              size={Math.max(tempTitle.length + 1, 6)}
+              autoFocus
+              onChange={(e) => setTempTitle(e.target.value)}
+              onBlur={commitTitle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitTitle()
+                if (e.key === 'Escape') {
+                  setTempTitle(title)
+                  setIsEditingTitle(false)
+                }
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              className="frameless-title-btn"
+              onClick={() => setIsEditingTitle(true)}
+              title="Click to rename board"
+            >
+              {title}
+            </button>
+          )}
+
+          <span className="frameless-bar-divider" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="frameless-history-btn"
+            disabled={!canUndo}
+            onClick={() => editor?.undo()}
+            title={isMacPlatform() ? 'Undo (⌘Z)' : 'Undo (Ctrl+Z)'}
+            aria-label="Undo"
+          >
+            <Undo2 size={14} />
+          </button>
+          <button
+            type="button"
+            className="frameless-history-btn"
+            disabled={!canRedo}
+            onClick={() => editor?.redo()}
+            title={isMacPlatform() ? 'Redo (⌘⇧Z)' : 'Redo (Ctrl+Y)'}
+            aria-label="Redo"
+          >
+            <Redo2 size={14} />
+          </button>
+        </div>
+
         <div
           className="frameless-canvas-drag"
           onMouseDown={(e) => {

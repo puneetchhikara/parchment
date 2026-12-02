@@ -22716,13 +22716,14 @@ body.dark-theme .templates-quick-shelf .shelf-card-preview-wrap {
   top: 0;
   left: 0;
   right: 0;
-  height: 32px;
+  height: 38px;
   background: #f4f4f6;
   border-bottom: 1px solid rgba(17, 17, 19, 0.08);
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding: 0 8px;
+  justify-content: space-between;
+  padding: 0 8px 0 10px;
+  gap: 6px;
   z-index: 99995 !important;
 }
 
@@ -22730,6 +22731,122 @@ body.dark-theme .templates-quick-shelf .shelf-card-preview-wrap {
 body.dark-theme .frameless-canvas-bar {
   background: #0e0e10;
   border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.frameless-canvas-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  -webkit-app-region: no-drag;
+}
+
+.frameless-brand-btn,
+.frameless-history-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  color: #52525b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.frameless-brand-btn:hover,
+.frameless-history-btn:hover:not(:disabled) {
+  background: rgba(17, 17, 19, 0.07);
+  color: #111113;
+}
+
+.frameless-history-btn:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.frameless-title-btn {
+  height: 26px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: #111113;
+  cursor: text;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color 0.12s ease;
+}
+
+.frameless-title-btn:hover {
+  background: rgba(17, 17, 19, 0.07);
+}
+
+.frameless-title-input {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid rgba(17, 17, 19, 0.25);
+  background: #ffffff;
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: #111113;
+  outline: none;
+  min-width: 90px;
+  max-width: 260px;
+}
+
+.frameless-bar-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(17, 17, 19, 0.12);
+  margin: 0 4px;
+}
+
+[data-theme="dark"] .frameless-brand-btn,
+[data-theme="dark"] .frameless-history-btn,
+body.dark-theme .frameless-brand-btn,
+body.dark-theme .frameless-history-btn {
+  color: #a1a1aa;
+}
+
+[data-theme="dark"] .frameless-brand-btn:hover,
+[data-theme="dark"] .frameless-history-btn:hover:not(:disabled),
+body.dark-theme .frameless-brand-btn:hover,
+body.dark-theme .frameless-history-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  color: #f4f4f5;
+}
+
+[data-theme="dark"] .frameless-title-btn,
+body.dark-theme .frameless-title-btn {
+  color: #f4f4f5;
+}
+
+[data-theme="dark"] .frameless-title-btn:hover,
+body.dark-theme .frameless-title-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+[data-theme="dark"] .frameless-title-input,
+body.dark-theme .frameless-title-input {
+  background: #18181b;
+  color: #f4f4f5;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+[data-theme="dark"] .frameless-bar-divider,
+body.dark-theme .frameless-bar-divider {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .frameless-canvas-drag {
@@ -22794,13 +22911,18 @@ body.is-frameless .dashboard-main {
 }
 
 body.is-frameless-canvas .parchment-canvas-wrapper {
-  top: 32px !important;
-  height: calc(100vh - 32px) !important;
+  top: 38px !important;
+  height: calc(100vh - 38px) !important;
 }
 
 body.is-frameless-canvas .miro-topbar {
-  top: 44px !important;
+  top: 50px !important;
   right: 14px !important;
+  justify-content: flex-end !important;
+}
+
+body.is-frameless-canvas .miro-topbar-left {
+  display: none !important;
 }
 
 /* Neutralize Surface / Blueprint Swatch Checkmark */

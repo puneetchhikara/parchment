@@ -3068,7 +3068,13 @@ export function App() {
 
   return (
     <div className="parchment-container">
-      <WindowControls mode={isDashboardView ? 'dashboard' : 'canvas'} />
+      <WindowControls
+        mode={isDashboardView ? 'dashboard' : 'canvas'}
+        editor={editor}
+        title={title}
+        onTitleChange={handleTitleChange}
+        onGoToDashboard={handleGoToDashboard}
+      />
       {/* 1. Dashboard View Overlay (Active by default on launch) */}
       {isDashboardView && (
         <ParchmentDashboard
