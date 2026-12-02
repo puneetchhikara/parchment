@@ -1277,8 +1277,8 @@ const EMBEDDED_FAVICON_SVG: &[u8] = include_bytes!("dist/favicon.svg");
 const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png");
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-DpfQnrW1.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-BWvGleVu.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-DwCFT1LD.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-PAb54yfD.js");
 #[cfg(target_os = "windows")]
 const EMBEDDED_PARCHMENT_ICO: &[u8] = include_bytes!("Parchment.ico");
 
