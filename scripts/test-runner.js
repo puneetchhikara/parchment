@@ -542,7 +542,7 @@ runTest('Real-time Animated GIF canvas playback & play/pause preservation', () =
 
   // 2. offlineAssetManager must NEVER flatten animated GIFs to static canvas PNGs
   const oamPath = path.join(rootDir, 'src', 'utils', 'offlineAssetManager.ts')
-  const oamContent = fs.readFileSync(oamPath, 'utf-8')
+  const oamContent = fs.readFileSync(oamPath, 'utf-8').replace(/\r\n/g, '\n')
   assert(oamContent.includes('if (isGif) {\n    return url\n  }'), 'offlineAssetManager must preserve GIF url when fetch fails instead of canvas PNG flattening')
   assert(oamContent.includes('!offlineSrc.startsWith(\'data:image/gif\')'), 'offlineAssetManager must refuse non-GIF data URLs for GIF assets')
 
@@ -1624,6 +1624,28 @@ runTest('Installer & Uninstaller: Mac/Windows parity, FTUX folder detection, and
   assert(
     fs.existsSync(winInstallBat) && fs.existsSync(winUninstallBat),
     'Windows installer and uninstaller batch launchers must exist'
+  )
+})
+
+runTest('Stage 1 Hardening — Atomic retry, WebView2Data persistence, graceful close flush & table schema', () => {
+  const launcherContent = fs.readFileSync(path.join(rootDir, 'launcher.rs'), 'utf8')
+  const appContent = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf8')
+  const lpContent = fs.readFileSync(path.join(rootDir, 'src/utils/localPersistence.ts'), 'utf8')
+
+  assert(
+    launcherContent.includes('atomic_replace_with_retry') &&
+      launcherContent.includes('WebView2Data') &&
+      launcherContent.includes('CloseConfirmed') &&
+      launcherContent.includes('invalid_payload'),
+    'launcher.rs must implement atomic rename retry, persistent WebView2Data, close handshake, and payload validation'
+  )
+  assert(
+    appContent.includes('__parchmentRequestClose') && appContent.includes('parchment:save-state'),
+    'App.tsx must wire graceful close flush and save-state events'
+  )
+  assert(
+    lpContent.includes('"com.tldraw.shape.table"'),
+    'localPersistence.ts must include table shape schema sequence'
   )
 })
 

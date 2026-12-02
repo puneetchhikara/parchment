@@ -6,10 +6,68 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
+
+static SAVE_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn atomic_replace_with_retry(temp_file: &Path, target_file: &Path) -> bool {
+    let delays_ms = [15u64, 35, 75, 150];
+    for attempt in 0..=delays_ms.len() {
+        if fs::rename(temp_file, target_file).is_ok() {
+            return true;
+        }
+        if attempt < delays_ms.len() {
+            thread::sleep(Duration::from_millis(delays_ms[attempt]));
+        }
+    }
+    let _ = fs::remove_file(temp_file);
+    false
+}
+
+fn get_persistent_app_data_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| get_user_home_dir().join("AppData").join("Local"))
+            .join("Parchment")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        get_user_home_dir()
+            .join("Library")
+            .join("Application Support")
+            .join("Parchment")
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        get_user_home_dir().join(".parchment")
+    }
+}
+
+fn copy_dir_recursive_best_effort(src: &Path, dst: &Path) {
+    let _ = fs::create_dir_all(dst);
+    if let Ok(entries) = fs::read_dir(src) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let target = dst.join(entry.file_name());
+            if p.is_dir() {
+                copy_dir_recursive_best_effort(&p, &target);
+            } else if p.is_file() {
+                let _ = fs::copy(&p, &target);
+            }
+        }
+    }
+}
+
+fn migrate_dir_if_needed(old_dir: &Path, new_dir: &Path) {
+    if !new_dir.exists() && old_dir.exists() {
+        copy_dir_recursive_best_effort(old_dir, new_dir);
+    }
+}
 
 const PARCHMENT_VERSION: &str = "1.0.0";
 const DEFAULT_UPDATE_MANIFEST_URL: &str = "https://github.com/puneetchhikara/parchment/releases/latest/download/latest.json";
@@ -1281,7 +1339,7 @@ const EMBEDDED_HEADER_HORIZON_DARK: &[u8] = include_bytes!("dist/assets/header-h
 const EMBEDDED_FOOTER_HORIZON_LIGHT: &[u8] = include_bytes!("dist/assets/footer-horizon-light.jpg");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
 const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-pSew59WO.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-BHSIgSdD.js");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-a_xGY7my.js");
 #[cfg(target_os = "windows")]
 const EMBEDDED_PARCHMENT_ICO: &[u8] = include_bytes!("Parchment.ico");
 #[cfg(target_os = "windows")]
@@ -4668,6 +4726,23 @@ fn handle_client(
             return;
         }
 
+        let trimmed_payload = body_str.trim();
+        let is_valid_payload = !trimmed_payload.is_empty()
+            && trimmed_payload.starts_with('{')
+            && trimmed_payload.ends_with('}')
+            && (trimmed_payload.contains("\"snapshot\"") || trimmed_payload.contains("\"shapes\""));
+        if !is_valid_payload {
+            let err_body = "{\"success\":false,\"error\":\"invalid_payload\",\"message\":\"Board payload is empty or truncated.\"}";
+            let header = format!(
+                "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+                err_body.len()
+            );
+            let _ = stream.write_all(header.as_bytes());
+            let _ = stream.write_all(err_body.as_bytes());
+            let _ = stream.flush();
+            return;
+        }
+
         let space_name = extract_json_str_field(&body_str, "space").unwrap_or_else(|| "Personal".to_string());
         let board_title = extract_json_str_field(&body_str, "title").unwrap_or_else(|| "Untitled Board".to_string());
 
@@ -4685,7 +4760,8 @@ fn handle_client(
         let _ = fs::create_dir_all(&target_dir);
 
         let target_file = target_dir.join(format!("{}.parchment", clean_title));
-        let temp_file = target_dir.join(format!("{}.parchment.tmp", clean_title));
+        let seq = SAVE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let temp_file = target_dir.join(format!("{}.{}.{}.parchment.tmp", clean_title, std::process::id(), seq));
         let backup_file = target_dir.join(format!("{}.parchment.bak", clean_title));
 
         // Serialize concurrent board save operations and check lease + optimistic revision before touching disk
@@ -4798,7 +4874,7 @@ fn handle_client(
             Err(e) => Err(e),
         };
         let final_ok = if write_res.is_ok() {
-            fs::rename(&temp_file, &target_file).is_ok()
+            atomic_replace_with_retry(&temp_file, &target_file)
         } else {
             let _ = fs::remove_file(&temp_file);
             false
@@ -5941,10 +6017,15 @@ fn run_frameless_webview(app_url: &str, shutdown_flag: Arc<AtomicBool>) {
         Minimize,
         Maximize,
         Close,
+        CloseAck,
+        CloseConfirmed,
+        CloseAborted,
+        ForceCloseWatchdog,
     }
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    let loop_proxy = proxy.clone();
 
     let window = WindowBuilder::new()
         .with_title("Parchment")
@@ -5962,7 +6043,8 @@ fn run_frameless_webview(app_url: &str, shutdown_flag: Arc<AtomicBool>) {
         DwmSetWindowAttribute(hwnd, 33, &corner_pref as *const _ as *const _, 4);
     }
 
-    let data_dir = std::env::temp_dir().join("ParchmentWebView2");
+    let data_dir = get_persistent_app_data_dir().join("WebView2Data");
+    migrate_dir_if_needed(&std::env::temp_dir().join("ParchmentWebView2"), &data_dir);
     let _ = fs::create_dir_all(&data_dir);
     std::env::set_var(
         "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
@@ -5970,7 +6052,7 @@ fn run_frameless_webview(app_url: &str, shutdown_flag: Arc<AtomicBool>) {
     );
     let mut web_context = WebContext::new(Some(data_dir));
 
-    let _webview = WebViewBuilder::with_web_context(&mut web_context)
+    let webview = WebViewBuilder::with_web_context(&mut web_context)
         .with_url(app_url)
         .with_initialization_script("window.__PARCHMENT_FRAMELESS__ = true;")
         .with_ipc_handler(move |req| {
@@ -5988,11 +6070,23 @@ fn run_frameless_webview(app_url: &str, shutdown_flag: Arc<AtomicBool>) {
                 "close" => {
                     let _ = proxy.send_event(UserEvent::Close);
                 }
+                "close_ack" => {
+                    let _ = proxy.send_event(UserEvent::CloseAck);
+                }
+                "close_confirmed" => {
+                    let _ = proxy.send_event(UserEvent::CloseConfirmed);
+                }
+                "close_aborted" => {
+                    let _ = proxy.send_event(UserEvent::CloseAborted);
+                }
                 _ => {}
             }
         })
         .build(&window)
         .expect("Failed to create Parchment WebView2");
+
+    let mut closing_in_progress = false;
+    let close_ack_received = Arc::new(AtomicBool::new(false));
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -6006,16 +6100,50 @@ fn run_frameless_webview(app_url: &str, shutdown_flag: Arc<AtomicBool>) {
             Event::UserEvent(UserEvent::Maximize) => {
                 window.set_maximized(!window.is_maximized());
             }
-            Event::UserEvent(UserEvent::Close) => {
-                shutdown_flag.store(false, Ordering::Relaxed);
-                *control_flow = ControlFlow::Exit;
-            }
-            Event::WindowEvent {
+            Event::UserEvent(UserEvent::Close)
+            | Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                shutdown_flag.store(false, Ordering::Relaxed);
-                *control_flow = ControlFlow::Exit;
+                if closing_in_progress {
+                    shutdown_flag.store(false, Ordering::Relaxed);
+                    *control_flow = ControlFlow::Exit;
+                    return;
+                }
+                closing_in_progress = true;
+                close_ack_received.store(false, Ordering::SeqCst);
+                let eval_ok = webview
+                    .evaluate_script(
+                        "if (typeof window.__parchmentRequestClose === 'function') { window.__parchmentRequestClose(); } else if (window.ipc && window.ipc.postMessage) { window.ipc.postMessage('close_confirmed'); }",
+                    )
+                    .is_ok();
+                if !eval_ok {
+                    shutdown_flag.store(false, Ordering::Relaxed);
+                    *control_flow = ControlFlow::Exit;
+                } else {
+                    let wd_proxy = loop_proxy.clone();
+                    let wd_ack = Arc::clone(&close_ack_received);
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_millis(1500));
+                        if !wd_ack.load(Ordering::SeqCst) {
+                            let _ = wd_proxy.send_event(UserEvent::ForceCloseWatchdog);
+                        }
+                    });
+                }
+            }
+            Event::UserEvent(UserEvent::CloseAck) => {
+                close_ack_received.store(true, Ordering::SeqCst);
+            }
+            Event::UserEvent(UserEvent::CloseAborted) => {
+                closing_in_progress = false;
+                close_ack_received.store(false, Ordering::SeqCst);
+            }
+            Event::UserEvent(UserEvent::CloseConfirmed)
+            | Event::UserEvent(UserEvent::ForceCloseWatchdog) => {
+                if closing_in_progress {
+                    shutdown_flag.store(false, Ordering::Relaxed);
+                    *control_flow = ControlFlow::Exit;
+                }
             }
             _ => {}
         }
@@ -6119,8 +6247,9 @@ fn cleanup_stale_edge_processes(profile_dir: &Path) {
 }
 
 fn spawn_app_window(app_url: &str, clean_orphans: bool) -> Option<std::process::Child> {
-    let temp_profile = std::env::temp_dir().join("ParchmentAppProfile");
-    log(&format!("Using temp profile: {:?}", temp_profile));
+    let temp_profile = get_persistent_app_data_dir().join("ParchmentAppProfile");
+    migrate_dir_if_needed(&std::env::temp_dir().join("ParchmentAppProfile"), &temp_profile);
+    log(&format!("Using persistent profile: {:?}", temp_profile));
     if clean_orphans {
         #[cfg(target_os = "macos")]
         {

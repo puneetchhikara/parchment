@@ -291,6 +291,10 @@ export function App() {
   const isDashboardViewRef = useRef(isDashboardView)
   const boardThumbnailRef = useRef<string | null>(null)
   const lastDropTimeRef = useRef(0)
+  const isClosingRef = useRef(false)
+  const emitSaveState = useCallback((state: 'saved' | 'dirty' | 'saving' | 'error') => {
+    window.dispatchEvent(new CustomEvent('parchment:save-state', { detail: { state } }))
+  }, [])
   useEffect(() => {
     isDashboardViewRef.current = isDashboardView
   }, [isDashboardView])
@@ -406,6 +410,7 @@ export function App() {
         } catch {}
       }
 
+      emitSaveState('saving')
       const saveRes = await saveBoardToSpace(
         space,
         boardTitle,
@@ -437,6 +442,7 @@ export function App() {
           diskRevision: saveRes.currentRevision ?? null,
           hasLocalEdits: hasUnsavedLocalEditsRef.current,
         })
+        emitSaveState('saved')
         return false
       }
 
@@ -449,6 +455,7 @@ export function App() {
           kind: 'lease_held',
           holderId: saveRes.holderId || 'another Parchment window',
         })
+        emitSaveState('saved')
         return false
       }
 
@@ -461,12 +468,14 @@ export function App() {
         if (forceOverwrite) {
           setConflictSafe(null)
         }
+        emitSaveState('saved')
         return true
       }
 
+      emitSaveState('error')
       return false
     },
-    [setConflictSafe]
+    [setConflictSafe, emitSaveState]
   )
 
   // Parchment Custom Stitched Dot Grid Background + Calm Selection-Only Indicators (No Hover Outlines)
@@ -1149,6 +1158,7 @@ export function App() {
       if (entry.source !== 'user') return
 
       hasUnsavedLocalEditsRef.current = true
+      emitSaveState('dirty')
       if (boardConflictRef.current !== null) return
 
       if (saveTimerRef.current) {
@@ -1183,6 +1193,7 @@ export function App() {
       if (!editor || isBoardLoadingRef.current || isDashboardViewRef.current) return
       if (boardConflictRef.current !== null) return
       hasUnsavedLocalEditsRef.current = true
+      emitSaveState('dirty')
       const curTitle = boardMetaRef.current.title
       const curSpace = boardMetaRef.current.space || 'Personal'
       if (curTitle) {
@@ -1214,6 +1225,79 @@ export function App() {
     return () => {
       window.removeEventListener('beforeunload', handleUnload)
       window.removeEventListener('pagehide', handleUnload)
+    }
+  }, [editor, flushSaveBoard, releaseActiveLeaseIfAny])
+
+  // Graceful native window close handshake + manual retry hook
+  useEffect(() => {
+    const win = window as unknown as {
+      ipc?: { postMessage?: (msg: string) => void }
+      __parchmentRetrySave?: () => void
+      __parchmentRequestClose?: () => Promise<void>
+    }
+
+    win.__parchmentRetrySave = () => {
+      if (!editor || isBoardLoadingRef.current || isDashboardViewRef.current) return
+      const curTitle = boardMetaRef.current.title
+      const curSpace = boardMetaRef.current.space || 'Personal'
+      if (curTitle) {
+        void flushSaveBoard(editor, curSpace, curTitle)
+      }
+    }
+
+    win.__parchmentRequestClose = async () => {
+      win.ipc?.postMessage?.('close_ack')
+      if (isClosingRef.current) return
+      isClosingRef.current = true
+
+      try {
+        if (!isBoardLoadingRef.current && !isDashboardViewRef.current) {
+          const curTitle = boardMetaRef.current.title
+          const curSpace = boardMetaRef.current.space || 'Personal'
+
+          if (boardConflictRef.current !== null && hasUnsavedLocalEditsRef.current) {
+            const discard = window.confirm(
+              'This board has an unresolved disk conflict and unsaved edits. Close anyway and discard unsaved local changes?'
+            )
+            if (!discard) {
+              win.ipc?.postMessage?.('close_aborted')
+              isClosingRef.current = false
+              return
+            }
+          } else if (hasUnsavedLocalEditsRef.current && editor && curTitle) {
+            if (saveTimerRef.current) {
+              window.clearTimeout(saveTimerRef.current)
+              saveTimerRef.current = null
+            }
+            await Promise.race([
+              flushSaveBoard(editor, curSpace, curTitle),
+              new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 2000)),
+            ])
+            if (hasUnsavedLocalEditsRef.current) {
+              const forceClose = window.confirm(
+                'Parchment could not save your latest changes to disk. Close anyway?'
+              )
+              if (!forceClose) {
+                win.ipc?.postMessage?.('close_aborted')
+                isClosingRef.current = false
+                return
+              }
+            }
+          }
+          releaseActiveLeaseIfAny(undefined, undefined, true)
+        }
+      } catch {}
+
+      if (win.ipc && typeof win.ipc.postMessage === 'function') {
+        win.ipc.postMessage('close_confirmed')
+      } else {
+        fetch('/api/window/close', { method: 'POST' }).catch(() => {})
+      }
+    }
+
+    return () => {
+      delete win.__parchmentRetrySave
+      delete win.__parchmentRequestClose
     }
   }, [editor, flushSaveBoard, releaseActiveLeaseIfAny])
 
@@ -2682,8 +2766,12 @@ export function App() {
     if (dataTransfer.files && dataTransfer.files.length > 0) {
       const file = dataTransfer.files[0]
       if (file.name.endsWith('.parchment') || file.name.endsWith('.json')) {
-        const loadedTitle = await loadBoardFromFile(file, editor)
+        const curSpace = boardMetaRef.current.space || 'Personal'
+        const loadedTitle = await loadBoardFromFile(file, editor, curSpace)
         setTitle(loadedTitle)
+        boardMetaRef.current = { title: loadedTitle, space: curSpace }
+        hasUnsavedLocalEditsRef.current = false
+        emitSaveState('saved')
       } else if (file.type.startsWith('image/')) {
         const reader = new FileReader()
         reader.onload = () => {
@@ -2951,6 +3039,7 @@ export function App() {
       boardRevisionRef.current = null
       hasUnsavedLocalEditsRef.current = false
       setConflictSafe(null)
+      emitSaveState('saved')
     }
 
     pushNavState({ view: 'dashboard', space: curSpace })

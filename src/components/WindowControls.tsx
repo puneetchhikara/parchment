@@ -38,6 +38,16 @@ export const WindowControls: React.FC<WindowControlsProps> = ({
   const [tempTitle, setTempTitle] = useState(title)
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)
+  const [saveState, setSaveState] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved')
+
+  useEffect(() => {
+    const onSaveState = (e: Event) => {
+      const next = (e as CustomEvent<{ state?: 'saved' | 'dirty' | 'saving' | 'error' }>).detail?.state
+      if (next) setSaveState(next)
+    }
+    window.addEventListener('parchment:save-state', onSaveState)
+    return () => window.removeEventListener('parchment:save-state', onSaveState)
+  }, [])
 
   useEffect(() => {
     setTempTitle(title)
@@ -119,7 +129,14 @@ export const WindowControls: React.FC<WindowControlsProps> = ({
       <button
         type="button"
         className="frameless-win-btn is-close"
-        onClick={() => sendWindowCmd('close')}
+        onClick={() => {
+          const reqClose = (window as unknown as { __parchmentRequestClose?: () => void }).__parchmentRequestClose
+          if (typeof reqClose === 'function') {
+            reqClose()
+          } else {
+            sendWindowCmd('close')
+          }
+        }}
         title="Close"
         aria-label="Close"
       >
@@ -174,6 +191,44 @@ export const WindowControls: React.FC<WindowControlsProps> = ({
               title="Click to rename board"
             >
               {title}
+            </button>
+          )}
+
+          {(saveState === 'dirty' || saveState === 'saving') && (
+            <span
+              title="Unsaved changes — saving…"
+              aria-label="Unsaved changes"
+              style={{
+                width: '6px',
+                height: '6px',
+                borderRadius: '50%',
+                backgroundColor: '#94a3b8',
+                flexShrink: 0,
+                display: 'inline-block',
+              }}
+            />
+          )}
+          {saveState === 'error' && (
+            <button
+              type="button"
+              onClick={() => {
+                const retry = (window as unknown as { __parchmentRetrySave?: () => void }).__parchmentRetrySave
+                retry?.()
+              }}
+              title="Failed to save to disk — click to retry"
+              style={{
+                fontSize: '11px',
+                fontWeight: 600,
+                color: '#b91c1c',
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                borderRadius: '999px',
+                padding: '1px 8px',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              Unsaved · Retry
             </button>
           )}
 

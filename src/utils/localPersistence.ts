@@ -1,6 +1,8 @@
 import { type Editor, type TLShapeId, type TLShape, exportAs } from 'tldraw'
 import type { ParchmentBoardData } from '../types/parchment'
 import { inlineLocalAssetsForExport } from './assetStorage'
+import { BOARD_BACKGROUNDS, setBoardBackground, type BoardBackgroundId } from './boardBackgroundManager'
+import { getUniqueBoardTitle, saveBoardToSpace } from './spacesManager'
 
 const STORAGE_KEY = 'parchment_active_board_v1'
 const TITLE_STORAGE_KEY = 'parchment_active_title_v1'
@@ -247,6 +249,7 @@ export function sanitizeSnapshot(snapshot: any): any {
               "com.tldraw.shape.image": 5,
               "com.tldraw.shape.line": 5,
               "com.tldraw.shape.note": 9,
+              "com.tldraw.shape.table": 0,
               "com.tldraw.shape.text": 3,
               "com.tldraw.shape.video": 4,
               "com.tldraw.binding.arrow": 1
@@ -779,14 +782,25 @@ export async function exportBoardAsFile(editor: Editor, title: string) {
 }
 
 /**
- * Reads a local `.parchment` or `.json` file and restores it into the editor
+ * Reads a local `.parchment` or `.json` file, restores assets/background/snapshot,
+ * and saves it into `Documents/Parchment/<space>/` as a real board file.
  */
-export async function loadBoardFromFile(file: File, editor: Editor): Promise<string> {
+export async function loadBoardFromFile(
+  file: File,
+  editor: Editor,
+  targetSpace = 'Personal'
+): Promise<string> {
   const text = await file.text()
   const data = JSON.parse(text)
 
-  let snapshot = data.snapshot || data
-  let title = data.title || file.name.replace(/\.(parchment|json)$/, '')
+  const snapshot = data.snapshot || data
+  const rawTitle = (data.title || file.name.replace(/\.(parchment|json)$/i, '')).trim() || 'Imported Board'
+
+  if (data.assets && Array.isArray(data.assets) && data.assets.length > 0) {
+    try {
+      editor.createAssets(data.assets)
+    } catch {}
+  }
 
   // If it's a raw tldraw snapshot format
   if (snapshot) {
@@ -796,8 +810,33 @@ export async function loadBoardFromFile(file: File, editor: Editor): Promise<str
     }, 100)
   }
 
-  saveBoardToLocalStorage(editor, title)
-  return title
+  const rawBg = data.boardBackground || data.snapshot?.boardBackground
+  const validBg: BoardBackgroundId = BOARD_BACKGROUNDS.some((b) => b.id === rawBg)
+    ? (rawBg as BoardBackgroundId)
+    : 'warm-paper'
+  setBoardBackground(validBg, true)
+
+  const uniqueTitle = await getUniqueBoardTitle(targetSpace, rawTitle)
+  try {
+    await saveBoardToSpace(
+      targetSpace,
+      uniqueTitle,
+      {
+        title: uniqueTitle,
+        space: targetSpace,
+        shapes: editor.getCurrentPageShapes(),
+        assets: editor.getAssets(),
+        snapshot: sanitizeSnapshot(editor.getSnapshot()),
+        boardBackground: validBg,
+        updatedAt: new Date().toISOString(),
+        thumbnail: null,
+      },
+      null
+    )
+  } catch {}
+
+  saveBoardToLocalStorage(editor, uniqueTitle)
+  return uniqueTitle
 }
 
 /**

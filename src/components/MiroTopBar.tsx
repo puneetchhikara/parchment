@@ -74,6 +74,7 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
 
   const [internalCanUndo, setInternalCanUndo] = useState(canUndo)
   const [internalCanRedo, setInternalCanRedo] = useState(canRedo)
+  const [saveState, setSaveState] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved')
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(() => getCachedUpdateState())
   const [podState, setPodState] = useState<{
     activePod: 'timer' | 'music' | null
@@ -115,7 +116,15 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
       }
     }
     window.addEventListener('parchment:top-pod-state', handlePodState)
-    return () => window.removeEventListener('parchment:top-pod-state', handlePodState)
+    const onSaveState = (e: Event) => {
+      const next = (e as CustomEvent<{ state?: 'saved' | 'dirty' | 'saving' | 'error' }>).detail?.state
+      if (next) setSaveState(next)
+    }
+    window.addEventListener('parchment:save-state', onSaveState)
+    return () => {
+      window.removeEventListener('parchment:top-pod-state', handlePodState)
+      window.removeEventListener('parchment:save-state', onSaveState)
+    }
   }, [])
 
   useEffect(() => {
@@ -171,6 +180,7 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
     try {
       const loadedTitle = await loadBoardFromFile(file, editor)
       onTitleChange(loadedTitle)
+      setSaveState('saved')
       setExportMenuOpen(false)
     } catch (err) {
       alert('Error loading board file. Please check file format.')
@@ -229,6 +239,30 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
               </span>
             )}
           </div>
+
+          {saveState === 'error' && (
+            <button
+              type="button"
+              onClick={() => {
+                const retry = (window as unknown as { __parchmentRetrySave?: () => void }).__parchmentRetrySave
+                retry?.()
+              }}
+              title="Failed to save to disk — click to retry"
+              style={{
+                fontSize: '11px',
+                fontWeight: 600,
+                color: '#b91c1c',
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                borderRadius: '999px',
+                padding: '2px 8px',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              Unsaved · Retry
+            </button>
+          )}
 
           <span className="topbar-island-divider" />
 
