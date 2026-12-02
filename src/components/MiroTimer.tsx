@@ -385,6 +385,23 @@ export const MiroTimer: React.FC<MiroTimerProps> = ({
     return () => window.removeEventListener('parchment:toggle-sound-playpause', onPlayPauseToggle)
   }, [activeSound, isSoundPlaying, isMuted])
 
+  const handleStopSound = () => {
+    timerAudio.stop()
+    timerAudio.setMuted(false)
+    setActiveSound('none')
+    setIsSoundPlaying(false)
+    setIsSoundPaused(false)
+    setIsMuted(false)
+  }
+
+  useEffect(() => {
+    const onStopSound = () => {
+      handleStopSound()
+    }
+    window.addEventListener('parchment:stop-sound', onStopSound)
+    return () => window.removeEventListener('parchment:stop-sound', onStopSound)
+  }, [])
+
   // Dismiss active pod on outside click or Escape
   useEffect(() => {
     if (!activePod) return
@@ -492,10 +509,6 @@ export const MiroTimer: React.FC<MiroTimerProps> = ({
       setRemainingSeconds(totalSeconds > 0 ? totalSeconds : 1500)
     }
     setIsRunning(true)
-    if (activeSound !== 'none' && !isSoundPlaying) {
-      timerAudio.playTrack(activeSound)
-      setIsSoundPlaying(true)
-    }
   }
 
   const handlePause = () => {
@@ -985,15 +998,26 @@ export const MiroTimer: React.FC<MiroTimerProps> = ({
             </span>
             <div className="soundscape-volume-wrap">
               {activeSound !== 'none' && (
-                <button
-                  type="button"
-                  className={`focus-pod-icon-btn ${isSoundPaused ? 'is-paused' : ''}`}
-                  onClick={handleToggleSoundPlayPause}
-                  title={isSoundPlaying ? 'Pause soundscape' : 'Resume soundscape'}
-                  aria-label={isSoundPlaying ? 'Pause soundscape' : 'Resume soundscape'}
-                >
-                  {isSoundPlaying ? <Pause size={13} /> : <Play size={13} />}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className={`focus-pod-icon-btn ${isSoundPaused ? 'is-paused' : ''}`}
+                    onClick={handleToggleSoundPlayPause}
+                    title={isSoundPlaying ? 'Pause soundscape' : 'Resume soundscape'}
+                    aria-label={isSoundPlaying ? 'Pause soundscape' : 'Resume soundscape'}
+                  >
+                    {isSoundPlaying ? <Pause size={13} /> : <Play size={13} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="focus-pod-icon-btn"
+                    onClick={handleStopSound}
+                    title="Turn off sound"
+                    aria-label="Turn off sound"
+                  >
+                    <X size={13} />
+                  </button>
+                </>
               )}
               <button
                 type="button"

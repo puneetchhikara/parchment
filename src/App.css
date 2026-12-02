@@ -19705,6 +19705,33 @@ body.dark-theme .studio-bottom-tray .panel-empty-state {
 }
 
 /* 5. BOTTOM-RIGHT FROSTED GLASS ZOOM + INTEGRATED MINIMAP PREVIEW CAPSULE */
+.miro-minimap-floating-island {
+  position: fixed;
+  right: 16px;
+  bottom: 66px;
+  width: 248px;
+  border-radius: 16px;
+  overflow: hidden;
+  z-index: 2500;
+  background: var(--studio-glass-bg, #ffffff);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid var(--studio-glass-border, rgba(26, 24, 21, 0.1));
+  box-shadow: var(--studio-glass-shadow, 0 12px 32px rgba(0, 0, 0, 0.14));
+}
+
+[data-theme="dark"] .miro-minimap-floating-island,
+body.dark-theme .miro-minimap-floating-island {
+  background: #1e1e1e !important;
+  border-color: #282828 !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+}
+
+.miro-context-toolbar.dropdown-open-up .context-dropdown {
+  top: auto !important;
+  bottom: calc(100% + 8px) !important;
+}
+
 .miro-zoombar-container,
 [data-theme="dark"] .miro-zoombar-container,
 body.dark-theme .miro-zoombar-container {

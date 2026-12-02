@@ -3,6 +3,7 @@ import {
   BaseBoxShapeUtil,
   HTMLContainer,
   T,
+  useValue,
   type TLBaseShape,
 } from 'tldraw'
 import { Plus } from 'lucide-react'
@@ -94,7 +95,11 @@ const TableComponent: React.FC<{
 }> = ({ shape, util }) => {
   const { w, h, rows, cols, data, theme = 'white' } = shape.props
   const editor = util.editor
-  const isSelected = editor.getSelectedShapeIds().includes(shape.id)
+  const isSelected = useValue(
+    'table-selected',
+    () => editor.getSelectedShapeIds().includes(shape.id),
+    [editor, shape.id]
+  )
   const currentTheme = TABLE_THEMES[theme] || TABLE_THEMES.white
 
   const [editingCell, setEditingCell] = useState<{ r: number; c: number } | null>(null)
@@ -218,21 +223,45 @@ const TableComponent: React.FC<{
         flexDirection: 'column',
         overflow: 'visible',
         position: 'relative',
-        userSelect: 'text',
+        userSelect: editingCell ? 'text' : 'none',
         pointerEvents: 'all',
-      }}
-      onPointerDown={() => {
-        if (!isSelected) {
-          editor.select(shape.id)
-        }
+        cursor: editingCell ? 'default' : 'grab',
       }}
     >
+      {/* Top Drag Handle Strip (makes moving the whole table effortless) */}
+      <div
+        title="Drag to move table · Double-click any cell to edit"
+        style={{
+          height: '12px',
+          width: '100%',
+          backgroundColor: currentTheme.headerBg,
+          borderTopLeftRadius: '10px',
+          borderTopRightRadius: '10px',
+          borderBottom: `1px solid ${currentTheme.cellBorder}`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'grab',
+          flexShrink: 0,
+        }}
+      >
+        <div
+          style={{
+            width: '28px',
+            height: '3px',
+            borderRadius: '999px',
+            backgroundColor: currentTheme.border,
+          }}
+        />
+      </div>
       <div
         style={{
           width: '100%',
-          height: '100%',
+          flex: 1,
+          minHeight: 0,
           overflow: 'auto',
-          borderRadius: '10px',
+          borderBottomLeftRadius: '10px',
+          borderBottomRightRadius: '10px',
           boxSizing: 'border-box',
         }}
       >
@@ -269,17 +298,10 @@ const TableComponent: React.FC<{
                     return (
                       <td
                         key={cIdx}
-                        onPointerDown={(e) => {
-                          e.stopPropagation()
-                          if (!isSelected) {
-                            editor.select(shape.id)
+                        onClick={() => {
+                          if (!editingCell) {
+                            setSelectedCell({ r: rIdx, c: cIdx })
                           }
-                          setSelectedCell({ r: rIdx, c: cIdx })
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setSelectedCell({ r: rIdx, c: cIdx })
-                          setEditingCell({ r: rIdx, c: cIdx })
                         }}
                         onDoubleClick={(e) => {
                           e.stopPropagation()
@@ -298,7 +320,7 @@ const TableComponent: React.FC<{
                           fontWeight: isHeader ? 600 : 400,
                           verticalAlign: 'middle',
                           position: 'relative',
-                          cursor: 'text',
+                          cursor: isCellEditing ? 'text' : 'grab',
                           outline:
                             isCellSelected && !isCellEditing
                               ? '2px solid #3b82f6'

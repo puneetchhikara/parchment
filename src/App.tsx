@@ -751,12 +751,25 @@ export function App() {
           }
         }
 
-        // 3. Fallback: load shapes directly
+        // 3. Fallback: load shapes & assets directly (supports both Schema v1 data.shapes and Schema v2 snapshot.document.store)
         if (!loadedSuccessfully) {
-          const rawShapes = data.shapes || data.snapshot?.shapes || (Array.isArray(data) ? data : null)
+          const storeValues = data.snapshot?.document?.store
+            ? Object.values(data.snapshot.document.store)
+            : []
+          const fallbackAssets = storeValues.filter((r: any) => r?.typeName === 'asset')
+          if (fallbackAssets.length > 0) {
+            try {
+              ed.createAssets(fallbackAssets as any)
+            } catch {}
+          }
+          const rawShapes =
+            data.shapes ||
+            data.snapshot?.shapes ||
+            (storeValues.length > 0 ? storeValues.filter((r: any) => r?.typeName === 'shape') : null) ||
+            (Array.isArray(data) ? data : null)
           if (rawShapes && Array.isArray(rawShapes) && rawShapes.length > 0) {
             // Sanitize shape records to satisfy tldraw schemas
-            const dummySnap = sanitizeSnapshot({ store: Object.fromEntries(rawShapes.map(s => [s.id, { ...s, typeName: 'shape' }])) })
+            const dummySnap = sanitizeSnapshot({ store: Object.fromEntries(rawShapes.map((s: any) => [s.id, { ...s, typeName: 'shape' }])) })
             const sanitizedShapes = Object.values(dummySnap.store || dummySnap.document?.store || {})
             try {
               ed.createShapes(sanitizedShapes as any)
@@ -772,6 +785,9 @@ export function App() {
         // 4. Guarantee immediate camera framing:
         // Prioritize saved camera or mathematically computed bounding camera so the board is NEVER blank at 100% zoom
         const allShapes = data.shapes || (data.snapshot?.document?.store ? Object.values(data.snapshot.document.store).filter((s: any) => (s as any).typeName === 'shape') : [])
+        if (allShapes.length > 0 && ed.getCurrentPageShapeIds().size === 0) {
+          triggerParchmentToast('Could not render saved board — please try reloading', '⚠️')
+        }
         const computedCam = computeBoardCameraFromShapes(allShapes)
         const savedCam = data.snapshot?.session?.pageStates?.[0]?.camera
 
@@ -1650,6 +1666,16 @@ export function App() {
       return false
     }
 
+    const zoomAtClientPoint = (clientX: number, clientY: number, newZoom: number) => {
+      const vp = editor.getViewportScreenBounds()
+      const sx = clientX - vp.x
+      const sy = clientY - vp.y
+      const { x: cx, y: cy, z: cz } = editor.getCamera()
+      const newCameraX = cx + sx / newZoom - sx / cz
+      const newCameraY = cy + sy / newZoom - sy / cz
+      editor.setCamera({ x: newCameraX, y: newCameraY, z: newZoom })
+    }
+
     const handleWheel = (e: WheelEvent) => {
       const isMac = isMacPlatform()
 
@@ -1663,30 +1689,22 @@ export function App() {
         const currentZoom = editor.getZoomLevel()
         const pinchFactor = Math.exp(-e.deltaY * 0.01)
         const newZoom = Math.min(Math.max(currentZoom * pinchFactor, 0.003125), 20.0)
-        const screenPt = { x: e.clientX, y: e.clientY }
-        const { x: cx, y: cy, z: cz } = editor.getCamera()
-        const newCameraX = cx + screenPt.x / newZoom - screenPt.x / cz
-        const newCameraY = cy + screenPt.y / newZoom - screenPt.y / cz
-        editor.setCamera({ x: newCameraX, y: newCameraY, z: newZoom })
+        zoomAtClientPoint(e.clientX, e.clientY, newZoom)
         return
       }
 
-      // 2. Cmd + Scroll or Alt + Scroll (Zoom around cursor on macOS)
+      // 2. Cmd + Scroll or Alt + Scroll (Zoom around cursor)
       if (e.metaKey || e.altKey) {
         e.preventDefault()
         if (!editor.getInstanceState().isFocused) {
           editor.focus()
         }
         const isMacInverted = localStorage.getItem('parchment_invert_zoom') === 'true'
-        const isZoomIn = isMacInverted ? e.deltaY < 0 : e.deltaY < 0
+        const isZoomIn = isMacInverted ? e.deltaY > 0 : e.deltaY < 0
         const zoomDelta = isZoomIn ? 1.15 : 0.87
         const currentZoom = editor.getZoomLevel()
         const newZoom = Math.min(Math.max(currentZoom * zoomDelta, 0.003125), 20.0)
-        const screenPt = { x: e.clientX, y: e.clientY }
-        const { x: cx, y: cy, z: cz } = editor.getCamera()
-        const newCameraX = cx + screenPt.x / newZoom - screenPt.x / cz
-        const newCameraY = cy + screenPt.y / newZoom - screenPt.y / cz
-        editor.setCamera({ x: newCameraX, y: newCameraY, z: newZoom })
+        zoomAtClientPoint(e.clientX, e.clientY, newZoom)
         return
       }
 
@@ -1695,43 +1713,35 @@ export function App() {
         return
       }
 
-      // 3. Two-finger scroll around canvas in 2D (pan smoothly in all directions)
-      // When cursor is over canvas or non-scrollable UI elements (like format bar, tool buttons, top bar)
-      if (isMac || e.deltaMode === 0 || Math.abs(e.deltaX) > 0) {
+      // 3. Pan: macOS two-finger scroll OR Windows horizontal/Shift+wheel pan
+      if (isMac || e.shiftKey || Math.abs(e.deltaX) > 0) {
         e.preventDefault()
         if (!editor.getInstanceState().isFocused) {
           editor.focus()
         }
         const { x: cx, y: cy, z: cz } = editor.getCamera()
+        const panDx = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX
+        const panDy = e.shiftKey ? 0 : e.deltaY
         editor.setCamera({
-          x: cx - e.deltaX / cz,
-          y: cy - e.deltaY / cz,
+          x: cx - panDx / cz,
+          y: cy - panDy / cz,
           z: cz,
         })
         return
       }
 
-      // 4. Standard mouse wheel zoom around cursor (for discrete notched external mice on Windows)
-      if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        e.preventDefault()
-
-        if (!editor.getInstanceState().isFocused) {
-          editor.focus()
-        }
-
-        const isMacInverted = localStorage.getItem('parchment_invert_zoom') === 'true'
-        const isZoomIn = isMacInverted ? e.deltaY < 0 : isMac ? e.deltaY < 0 : e.deltaY > 0
-        const zoomDelta = isZoomIn ? 1.15 : 0.87
-        const currentZoom = editor.getZoomLevel()
-        const newZoom = Math.min(Math.max(currentZoom * zoomDelta, 0.003125), 20.0)
-
-        const screenPt = { x: e.clientX, y: e.clientY }
-        const { x: cx, y: cy, z: cz } = editor.getCamera()
-        const newCameraX = cx + screenPt.x / newZoom - screenPt.x / cz
-        const newCameraY = cy + screenPt.y / newZoom - screenPt.y / cz
-
-        editor.setCamera({ x: newCameraX, y: newCameraY, z: newZoom })
+      // 4. Standard mouse wheel zoom around cursor on Windows (scroll up = zoom in, scroll down = zoom out)
+      e.preventDefault()
+      if (!editor.getInstanceState().isFocused) {
+        editor.focus()
       }
+
+      const isInverted = localStorage.getItem('parchment_invert_zoom') === 'true'
+      const isZoomIn = isInverted ? e.deltaY > 0 : e.deltaY < 0
+      const zoomDelta = isZoomIn ? 1.15 : 0.87
+      const currentZoom = editor.getZoomLevel()
+      const newZoom = Math.min(Math.max(currentZoom * zoomDelta, 0.003125), 20.0)
+      zoomAtClientPoint(e.clientX, e.clientY, newZoom)
     }
 
     const preventGesture = (e: Event) => {
@@ -3005,9 +3015,10 @@ export function App() {
     }
   }, [navigateBack, navigateForward])
 
-  // Title change handler with auto-save and lease/revision transfer
+  // Title change handler with atomic rename (prevents duplicate files) and lease/revision transfer
   const handleTitleChange = (newTitle: string) => {
     const curSpace = boardMetaRef.current.space || 'Personal'
+    const prevSavedTitle = activeLeaseBoardRef.current?.title || boardMetaRef.current.title
     setTitle(newTitle)
     document.title = newTitle ? `${newTitle} • Parchment` : 'Parchment'
     boardMetaRef.current.title = newTitle
@@ -3017,6 +3028,22 @@ export function App() {
       saveTimerRef.current = window.setTimeout(async () => {
         const trimmedTitle = newTitle.trim()
         if (!trimmedTitle) return
+        if (prevSavedTitle && prevSavedTitle !== trimmedTitle) {
+          try {
+            const renameRes = await fetch('/api/boards/rename', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ space: curSpace, oldTitle: prevSavedTitle, newTitle: trimmedTitle }),
+            })
+            if (renameRes.ok) {
+              const rData = await renameRes.json().catch(() => ({}))
+              if (rData.revision) boardRevisionRef.current = rData.revision
+              if (activeLeaseBoardRef.current) {
+                activeLeaseBoardRef.current = { space: curSpace, title: trimmedTitle }
+              }
+            }
+          } catch {}
+        }
         if (activeLeaseBoardRef.current?.title !== trimmedTitle) {
           releaseActiveLeaseIfAny(curSpace, trimmedTitle)
           boardRevisionRef.current = null

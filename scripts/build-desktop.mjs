@@ -146,7 +146,12 @@ if (isWin) {
     stdio: 'inherit',
     env,
   })
-  console.log('\n✔ Built Windows executable with Bookmark "P" icon: Parchment.exe')
+  execSync(`rustc launcher.rs -O --cfg parchment_setup ${linkArg}-o Parchment-windows-x64-setup.exe`, {
+    cwd: rootDir,
+    stdio: 'inherit',
+    env,
+  })
+  console.log('\n✔ Built Windows executables with Bookmark "P" icon: Parchment.exe & Parchment-windows-x64-setup.exe')
 } else {
   const cargoBin = path.join(process.env.HOME || '', '.cargo', 'bin')
   const env = {

@@ -1277,8 +1277,10 @@ const EMBEDDED_FAVICON_SVG: &[u8] = include_bytes!("dist/favicon.svg");
 const EMBEDDED_PARCHMENT_ICON: &[u8] = include_bytes!("dist/parchment_icon.png");
 const EMBEDDED_PARCHMENT_LOGO: &[u8] = include_bytes!("dist/parchment-logo.png");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
-const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-BTuBq-KI.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-BO7pdxdB.js");
+const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-DpfQnrW1.css");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-BWvGleVu.js");
+#[cfg(target_os = "windows")]
+const EMBEDDED_PARCHMENT_ICO: &[u8] = include_bytes!("Parchment.ico");
 
 fn get_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     let clean = path.trim_start_matches('/');
@@ -4564,6 +4566,61 @@ fn handle_client(
         return;
     }
 
+    // 2d. API: Rename Board atomically POST /api/boards/rename
+    if request_path == "/api/boards/rename" && request_method == "POST" {
+        let body_str = String::from_utf8_lossy(body_bytes);
+        let space_name = extract_json_str_field(&body_str, "space").unwrap_or_else(|| "Personal".to_string());
+        let old_title = extract_json_str_field(&body_str, "oldTitle").unwrap_or_default();
+        let new_title = extract_json_str_field(&body_str, "newTitle").unwrap_or_default();
+
+        let clean_space = sanitize_filename(&space_name);
+        let clean_old = sanitize_filename(&old_title);
+        let clean_new = sanitize_filename(&new_title);
+
+        let mut ok = false;
+        let mut new_rev = String::new();
+        if !clean_old.is_empty() && !clean_new.is_empty() && clean_old != clean_new {
+            let _io_guard = board_io_lock().lock().unwrap_or_else(|e| e.into_inner());
+            let dir = get_spaces_root_dir().join(&clean_space);
+            let old_file = dir.join(format!("{}.parchment", clean_old));
+            let new_file = dir.join(format!("{}.parchment", clean_new));
+            let old_bak = dir.join(format!("{}.parchment.bak", clean_old));
+            let new_bak = dir.join(format!("{}.parchment.bak", clean_new));
+
+            if old_file.exists() && !new_file.exists() {
+                if fs::rename(&old_file, &new_file).is_ok() {
+                    if old_bak.exists() {
+                        let _ = fs::rename(&old_bak, &new_bak);
+                    }
+                    // Transfer active lease entry to new board key
+                    let old_key = format!("{}::{}", clean_space, clean_old);
+                    let new_key = format!("{}::{}", clean_space, clean_new);
+                    if let Ok(mut leases) = board_leases().lock() {
+                        if let Some(lease) = leases.remove(&old_key) {
+                            leases.insert(new_key, lease);
+                        }
+                    }
+                    new_rev = compute_file_revision(&new_file).unwrap_or_default();
+                    ok = true;
+                }
+            } else if !old_file.exists() {
+                ok = true;
+            }
+        } else if clean_old == clean_new {
+            ok = true;
+        }
+
+        let resp_body = format!("{{\"ok\":{},\"revision\":{}}}", ok, serde_json_string(&new_rev));
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+            resp_body.len()
+        );
+        let _ = stream.write_all(header.as_bytes());
+        let _ = stream.write_all(resp_body.as_bytes());
+        let _ = stream.flush();
+        return;
+    }
+
     // 3. API: Save Board POST /api/boards/save
     if (request_path == "/api/boards/save" || request_path.starts_with("/api/boards/save?")) && request_method == "POST" {
         // Enforce complete body arrival
@@ -6325,6 +6382,156 @@ fn schedule_binary_self_removal_and_exit() -> ! {
     std::process::exit(0);
 }
 
+#[cfg(target_os = "windows")]
+const UNINSTALL_WIZARD_HTML: &str = r####"<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#faf8f5" />
+  <title>Uninstall Parchment</title>
+  <link rel="icon" type="image/png" href="/parchment_icon.png" />
+  <style>
+    :root {
+      --bg: #faf8f5; --card: #ffffff; --border: #e5dfd0; --border-strong: #d4cbb8;
+      --ink: #1a1815; --muted: #66615b; --soft: #8a857b; --accent: #c2410c; --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      user-select: none; height: 100%;
+    }
+    .shell {
+      max-width: 520px; margin: 0 auto; padding: 24px 24px 22px;
+      display: flex; flex-direction: column; gap: 14px; min-height: 100vh;
+    }
+    .hero { display: flex; align-items: center; gap: 14px; }
+    .hero-icon { width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 6px 18px rgba(26,24,21,0.12); }
+    .hero h1 { margin: 0; font-family: Georgia, serif; font-size: 22px; font-weight: 700; }
+    .hero-sub { margin-top: 3px; font-size: 12.5px; color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .path-box {
+      margin-top: 6px; padding: 8px 10px; border-radius: 8px;
+      background: var(--bg); border: 1px solid var(--border-strong);
+      font-family: Consolas, monospace; font-size: 12px; word-break: break-all;
+    }
+    .choice {
+      display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px;
+      border-radius: 10px; border: 1.5px solid var(--border); cursor: pointer;
+      margin-top: 8px; transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .choice.selected { border-color: var(--accent); background: #fffaf8; }
+    .choice.danger.selected { border-color: var(--danger); background: #fef2f2; }
+    .choice input { margin-top: 3px; accent-color: var(--accent); }
+    .choice.danger input { accent-color: var(--danger); }
+    .choice-title { font-size: 13px; font-weight: 600; }
+    .choice-desc { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .footer { margin-top: auto; display: flex; justify-content: flex-end; gap: 10px; padding-top: 6px; }
+    .btn-secondary {
+      height: 36px; padding: 0 16px; border-radius: 9px; border: 1px solid var(--border-strong);
+      background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary {
+      height: 36px; padding: 0 18px; border-radius: 9px; border: none;
+      background: var(--accent); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary.danger { background: var(--danger); }
+    .hidden { display: none !important; }
+    .done-card {
+      margin: auto 0; text-align: center; padding: 32px 24px;
+      display: none; flex-direction: column; gap: 12px; align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="hero">
+      <img class="hero-icon" src="/parchment_icon.png" alt="Parchment" />
+      <div>
+        <h1>Uninstall Parchment</h1>
+        <div class="hero-sub">Remove Parchment v__VERSION__ from this PC</div>
+      </div>
+    </div>
+
+    <div id="formView" style="display:flex; flex-direction:column; gap:12px; flex:1;">
+      <div class="card">
+        <div style="font-size:11px; font-weight:700; letter-spacing:0.06em; color:var(--soft);">BOARDS FOLDER</div>
+        <div class="path-box">__BOARDS_DIR__</div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:11px; font-weight:700; letter-spacing:0.06em; color:var(--soft);">CHOOSE WHAT TO REMOVE</div>
+        <label class="choice selected" id="optKeep">
+          <input type="radio" name="mode" value="keep" checked onchange="setMode('keep')" />
+          <div>
+            <div class="choice-title">Keep my boards (Recommended)</div>
+            <div class="choice-desc">Removes Parchment, shortcuts, and app settings. Your .parchment boards stay untouched.</div>
+          </div>
+        </label>
+        <label class="choice danger" id="optWipe">
+          <input type="radio" name="mode" value="wipe" onchange="setMode('wipe')" />
+          <div>
+            <div class="choice-title">Delete everything (including all boards)</div>
+            <div class="choice-desc">Permanently deletes Parchment, shortcuts, settings, and all boards in the folder above.</div>
+          </div>
+        </label>
+      </div>
+
+      <div class="footer">
+        <button class="btn-secondary" type="button" onclick="closeWin()">Cancel</button>
+        <button id="btnUninstall" class="btn-primary" type="button" onclick="runUninstall()">Uninstall Parchment</button>
+      </div>
+    </div>
+
+    <div id="doneView" class="card done-card">
+      <div style="font-family: Georgia, serif; font-size: 19px; font-weight: 700;" id="doneTitle">Parchment Uninstalled</div>
+      <div style="font-size: 13px; color: var(--muted);" id="doneMsg"></div>
+      <button class="btn-primary" type="button" onclick="closeWin()">Close</button>
+    </div>
+  </div>
+
+  <script>
+    let mode = 'keep';
+    function setMode(m) {
+      mode = m;
+      document.getElementById('optKeep').classList.toggle('selected', m === 'keep');
+      document.getElementById('optWipe').classList.toggle('selected', m === 'wipe');
+      document.getElementById('btnUninstall').classList.toggle('danger', m === 'wipe');
+    }
+    async function runUninstall() {
+      const btn = document.getElementById('btnUninstall');
+      btn.disabled = true;
+      btn.textContent = 'Uninstalling…';
+      try {
+        const res = await fetch('/api/uninstall/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ wipeDocs: mode === 'wipe' })
+        });
+        const data = await res.json();
+        document.getElementById('formView').classList.add('hidden');
+        const dv = document.getElementById('doneView');
+        dv.style.display = 'flex';
+        document.getElementById('doneMsg').textContent = data.wipeDocs
+          ? 'Parchment, shortcuts, and all board files have been removed.'
+          : 'Parchment has been uninstalled. Your board files have been preserved.';
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = 'Uninstall Parchment';
+      }
+    }
+    async function closeWin() {
+      try { await fetch('/api/uninstall/close?explicit=1', { method: 'POST' }); } catch {}
+      window.close();
+    }
+    setInterval(() => {
+      fetch('/api/uninstall/heartbeat', { cache: 'no-store' }).catch(() => {});
+    }, 2000);
+  </script>
+</body>
+</html>
+"####;
+
 fn run_native_uninstall_cli(cli_args: &[String]) {
     let keep_flag = cli_args.iter().any(|a| a == "--keep-boards");
     let wipe_flag = cli_args.iter().any(|a| a == "--wipe-boards");
@@ -6333,83 +6540,41 @@ fn run_native_uninstall_cli(cli_args: &[String]) {
         .unwrap_or_else(get_default_root_dir);
     let root_display = default_root.to_string_lossy().to_string();
 
-    let wipe_docs = if keep_flag {
-        false
-    } else if wipe_flag {
-        true
-    } else {
-        #[cfg(target_os = "macos")]
-        {
-            let script = format!(
-                "set choice to button returned of (display dialog \"Uninstall Parchment?\\n\\nYour boards are stored in:\\n{}\\n\\nChoose whether to keep your board files or remove everything.\" buttons {{\"Cancel\", \"Delete Everything\", \"Keep My Boards\"}} default button \"Keep My Boards\" with title \"Uninstall Parchment\")\nreturn choice",
-                root_display.replace('"', "\\\"")
-            );
-            let out = Command::new("osascript").arg("-e").arg(&script).output();
-            let chosen = out
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .unwrap_or_default();
-            if chosen.is_empty() || chosen == "Cancel" {
-                return;
-            }
-            if chosen == "Delete Everything" {
-                let confirm = Command::new("osascript")
-                    .arg("-e")
-                    .arg("button returned of (display dialog \"Are you sure? This will permanently delete all your Parchment boards, folders, settings, and the app.\" buttons {\"Cancel\", \"Yes, Delete Everything\"} default button \"Cancel\" with icon caution with title \"Confirm Complete Uninstall\")")
-                    .output()
-                    .ok()
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                    .unwrap_or_default();
-                if confirm != "Yes, Delete Everything" {
-                    return;
-                }
-                true
-            } else {
-                false
-            }
-        }
-        #[cfg(target_os = "windows")]
-        {
-            let ps_script = format!(
-                "Add-Type -AssemblyName System.Windows.Forms; $r = [System.Windows.Forms.MessageBox]::Show(\"Uninstall Parchment?`n`nYour boards are stored in:`n{}`n`nClick YES to uninstall Parchment and KEEP your board files.`nClick NO to DELETE EVERYTHING (including all boards).`nClick CANCEL to abort.\", 'Uninstall Parchment', 'YesNoCancel', 'Question'); Write-Output $r",
-                root_display.replace('\'', "''")
-            );
-            let out = Command::new("powershell")
-                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
-                .output();
-            let chosen = out
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .unwrap_or_default();
-            if chosen == "Cancel" || chosen.is_empty() {
-                return;
-            }
-            if chosen == "No" {
-                let confirm_ps = "Add-Type -AssemblyName System.Windows.Forms; $c = [System.Windows.Forms.MessageBox]::Show(\"Are you sure? This will permanently delete all your Parchment boards, folders, settings, and shortcuts.\", 'Confirm Complete Uninstall', 'YesNo', 'Warning'); Write-Output $c";
-                let confirm = Command::new("powershell")
-                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", confirm_ps])
-                    .output()
-                    .ok()
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                    .unwrap_or_default();
-                if confirm != "Yes" {
-                    return;
-                }
-                true
-            } else {
-                false
-            }
-        }
-        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
-        {
-            false
-        }
-    };
-
-    perform_clean_uninstall_cleanup(wipe_docs);
+    if keep_flag || wipe_flag {
+        perform_clean_uninstall_cleanup(wipe_flag);
+        schedule_binary_self_removal_and_exit();
+    }
 
     #[cfg(target_os = "macos")]
     {
+        let script = format!(
+            "set choice to button returned of (display dialog \"Uninstall Parchment?\\n\\nYour boards are stored in:\\n{}\\n\\nChoose whether to keep your board files or remove everything.\" buttons {{\"Cancel\", \"Delete Everything\", \"Keep My Boards\"}} default button \"Keep My Boards\" with title \"Uninstall Parchment\")\nreturn choice",
+            root_display.replace('"', "\\\"")
+        );
+        let out = Command::new("osascript").arg("-e").arg(&script).output();
+        let chosen = out
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        if chosen.is_empty() || chosen == "Cancel" {
+            return;
+        }
+        let wipe_docs = if chosen == "Delete Everything" {
+            let confirm = Command::new("osascript")
+                .arg("-e")
+                .arg("button returned of (display dialog \"Are you sure? This will permanently delete all your Parchment boards, folders, settings, and the app.\" buttons {\"Cancel\", \"Yes, Delete Everything\"} default button \"Cancel\" with icon caution with title \"Confirm Complete Uninstall\")")
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default();
+            if confirm != "Yes, Delete Everything" {
+                return;
+            }
+            true
+        } else {
+            false
+        };
+        perform_clean_uninstall_cleanup(wipe_docs);
         let done_msg = if wipe_docs {
             "Parchment and all board files have been cleanly removed."
         } else {
@@ -6419,24 +6584,167 @@ fn run_native_uninstall_cli(cli_args: &[String]) {
             .arg("-e")
             .arg(format!("display dialog \"{}\" buttons {{\"OK\"}} default button \"OK\" with title \"Parchment Uninstalled\"", done_msg))
             .output();
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let done_msg = if wipe_docs {
-            "Parchment and all board files have been cleanly removed."
-        } else {
-            "Parchment has been uninstalled. Your board files have been preserved."
-        };
-        let ps_done = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('{}', 'Parchment Uninstalled', 'OK', 'Information')",
-            done_msg
-        );
-        let _ = Command::new("powershell")
-            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_done])
-            .output();
+        schedule_binary_self_removal_and_exit();
     }
 
-    schedule_binary_self_removal_and_exit();
+    #[cfg(target_os = "windows")]
+    {
+        let listener = match TcpListener::bind("127.0.0.1:0") {
+            Ok(l) => l,
+            Err(_) => return,
+        };
+        let port = match listener.local_addr() {
+            Ok(a) => a.port(),
+            Err(_) => return,
+        };
+        let _ = listener.set_nonblocking(true);
+
+        let should_exit = Arc::new(AtomicBool::new(false));
+        let mut did_uninstall = false;
+        let uninstall_url = format!("http://127.0.0.1:{}/", port);
+
+        let temp_profile = std::env::temp_dir().join("ParchmentSetupProfile");
+        let default_profile_dir = temp_profile.join("Default");
+        let _ = fs::create_dir_all(&default_profile_dir);
+        let first_run_marker = temp_profile.join("First Run");
+        if !first_run_marker.exists() {
+            let _ = fs::write(&first_run_marker, b"");
+        }
+        let prefs_path = default_profile_dir.join("Preferences");
+        if !prefs_path.exists() {
+            let prefs_json = r#"{"browser":{"has_seen_welcome_page":true,"show_home_button":false},"signin":{"allowed":false,"allowed_on_next_startup":false},"sync":{"suppress_start":true},"edge":{"first_run_completed":true,"show_hub_apps_tower":false},"distribution":{"skip_first_run_ui":true,"do_not_create_desktop_shortcut":true}}"#;
+            let _ = fs::write(&prefs_path, prefs_json.as_bytes());
+        }
+
+        let edge_exe = find_edge_path();
+        unsafe { AllowSetForegroundWindow(0xFFFFFFFF); }
+        let edge_child = Command::new(&edge_exe)
+            .arg(format!("--app={}", uninstall_url))
+            .arg("--new-window")
+            .arg("--window-size=540,520")
+            .arg(format!("--user-data-dir={}", temp_profile.display()))
+            .arg("--no-first-run")
+            .arg("--no-default-browser-check")
+            .arg("--disable-sync")
+            .arg("--no-service-autorun")
+            .arg("--disable-component-update")
+            .arg("--disable-background-networking")
+            .arg("--disable-features=Translate,msImplicitSignin,msEdgeAccountConsistency,msSignInConsistency,msEdgeFirstRunExperience,msUndersideButton")
+            .arg("--disable-extensions")
+            .arg("--force-light-mode")
+            .spawn()
+            .ok();
+
+        if let Some(ref c) = edge_child {
+            unsafe { AllowSetForegroundWindow(c.id()); }
+            thread::spawn(|| {
+                for _ in 0..100 {
+                    sleep_ms(30);
+                    if apply_native_window_action("theme", false) {
+                        break;
+                    }
+                }
+            });
+        }
+
+        let started_at = Instant::now();
+        let mut last_activity = Instant::now();
+        while !should_exit.load(Ordering::SeqCst) {
+            if started_at.elapsed() > Duration::from_secs(20) && last_activity.elapsed() > Duration::from_secs(10) {
+                break;
+            }
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    last_activity = Instant::now();
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    let mut raw_buf: Vec<u8> = Vec::with_capacity(4096);
+                    let mut tmp = [0u8; 4096];
+                    let mut header_end: Option<usize> = None;
+                    let mut content_len: usize = 0;
+
+                    loop {
+                        match stream.read(&mut tmp) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                raw_buf.extend_from_slice(&tmp[..n]);
+                                if header_end.is_none() {
+                                    if let Some(pos) = raw_buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                        header_end = Some(pos + 4);
+                                        let hdr_str = String::from_utf8_lossy(&raw_buf[..pos]);
+                                        for line in hdr_str.lines() {
+                                            if let Some((k, v)) = line.split_once(':') {
+                                                if k.trim().eq_ignore_ascii_case("content-length") {
+                                                    content_len = v.trim().parse::<usize>().unwrap_or(0);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if let Some(he) = header_end {
+                                    if raw_buf.len() >= he + content_len {
+                                        break;
+                                    }
+                                }
+                            }
+                            Err(_) => break,
+                        }
+                    }
+
+                    if !raw_buf.is_empty() {
+                        let he = header_end.unwrap_or(raw_buf.len());
+                        let req_hdr = String::from_utf8_lossy(&raw_buf[..he]);
+                        let first_line = req_hdr.lines().next().unwrap_or("");
+                        let mut parts = first_line.split_whitespace();
+                        let method = parts.next().unwrap_or("GET");
+                        let path = parts.next().unwrap_or("/");
+                        let body_slice = if he < raw_buf.len() { &raw_buf[he..] } else { &[] };
+                        let body = String::from_utf8_lossy(body_slice);
+
+                        if path == "/" && method == "GET" {
+                            let html = UNINSTALL_WIZARD_HTML
+                                .replace("__VERSION__", PARCHMENT_VERSION)
+                                .replace("__BOARDS_DIR__", &html_escape_attr(&root_display));
+                            let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", html.len(), html);
+                            let _ = stream.write_all(resp.as_bytes());
+                        } else if path == "/parchment_icon.png" && method == "GET" {
+                            let header = format!("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", EMBEDDED_PARCHMENT_ICON.len());
+                            let _ = stream.write_all(header.as_bytes());
+                            let _ = stream.write_all(EMBEDDED_PARCHMENT_ICON);
+                        } else if path.starts_with("/api/uninstall/heartbeat") {
+                            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+                        } else if path == "/api/uninstall/run" && method == "POST" {
+                            let wipe_docs = body.contains("\"wipeDocs\":true");
+                            let self_pid = std::process::id();
+                            let kill_ps = format!("Get-Process -Name 'Parchment' -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -ne {} }} | Stop-Process -Force -ErrorAction SilentlyContinue", self_pid);
+                            use std::os::windows::process::CommandExt;
+                            let _ = Command::new("powershell")
+                                .args(["-NoProfile", "-Command", &kill_ps])
+                                .creation_flags(0x08000000)
+                                .output();
+
+                            perform_clean_uninstall_cleanup(wipe_docs);
+                            did_uninstall = true;
+                            let json = format!("{{\"ok\":true,\"wipeDocs\":{}}}", wipe_docs);
+                            let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", json.len(), json);
+                            let _ = stream.write_all(resp.as_bytes());
+                        } else if path.starts_with("/api/uninstall/close") {
+                            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+                            should_exit.store(true, Ordering::SeqCst);
+                        } else {
+                            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+                        }
+                    }
+                    let _ = stream.flush();
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => sleep_ms(30),
+                Err(_) => break,
+            }
+        }
+        if did_uninstall {
+            schedule_binary_self_removal_and_exit();
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -7156,6 +7464,10 @@ fn run_native_install_cli() {
                                 let _ = write_custom_storage_root(&boards_dir.to_string_lossy());
                             }
 
+                            let target_ico = install_dir.join("Parchment.ico");
+                            let _ = fs::write(&target_ico, EMBEDDED_PARCHMENT_ICO);
+                            let target_ico_str = target_ico.to_string_lossy().to_string();
+
                             let exe_kb = fs::metadata(&target_exe).map(|m| (m.len() / 1024).max(1)).unwrap_or(10000);
                             let target_exe_str = target_exe.to_string_lossy().to_string();
                             let install_dir_str = install_dir.to_string_lossy().to_string();
@@ -7171,26 +7483,26 @@ fn run_native_install_cli() {
                             let mut ps_post = String::from("$ws = New-Object -ComObject WScript.Shell\n");
                             if make_desktop {
                                 ps_post.push_str(&format!(
-                                    "$d = $ws.CreateShortcut('{}'); $d.TargetPath = '{}'; $d.IconLocation = '{},0'; $d.WorkingDirectory = '{}'; $d.Save()\n",
+                                    "$d = $ws.CreateShortcut('{}'); $d.TargetPath = '{}'; $d.IconLocation = '{}'; $d.WorkingDirectory = '{}'; $d.Save()\n",
                                     desktop_lnk.to_string_lossy().replace('\'', "''"),
                                     target_exe_str.replace('\'', "''"),
-                                    target_exe_str.replace('\'', "''"),
+                                    target_ico_str.replace('\'', "''"),
                                     install_dir_str.replace('\'', "''"),
                                 ));
                             }
                             if make_start_menu {
                                 ps_post.push_str(&format!(
-                                    "$s = $ws.CreateShortcut('{}'); $s.TargetPath = '{}'; $s.IconLocation = '{},0'; $s.WorkingDirectory = '{}'; $s.Save()\n",
+                                    "$s = $ws.CreateShortcut('{}'); $s.TargetPath = '{}'; $s.IconLocation = '{}'; $s.WorkingDirectory = '{}'; $s.Save()\n",
                                     start_lnk.to_string_lossy().replace('\'', "''"),
                                     target_exe_str.replace('\'', "''"),
-                                    target_exe_str.replace('\'', "''"),
+                                    target_ico_str.replace('\'', "''"),
                                     install_dir_str.replace('\'', "''"),
                                 ));
                                 ps_post.push_str(&format!(
-                                    "$u = $ws.CreateShortcut('{}'); $u.TargetPath = '{}'; $u.Arguments = '--uninstall'; $u.IconLocation = '{},0'; $u.WorkingDirectory = '{}'; $u.Save()\n",
+                                    "$u = $ws.CreateShortcut('{}'); $u.TargetPath = '{}'; $u.Arguments = '--uninstall'; $u.IconLocation = '{}'; $u.WorkingDirectory = '{}'; $u.Save()\n",
                                     uninstall_lnk.to_string_lossy().replace('\'', "''"),
                                     target_exe_str.replace('\'', "''"),
-                                    target_exe_str.replace('\'', "''"),
+                                    target_ico_str.replace('\'', "''"),
                                     install_dir_str.replace('\'', "''"),
                                 ));
                             }
@@ -7200,7 +7512,7 @@ fn run_native_install_cli() {
                                 Set-ItemProperty -Path $reg -Name 'DisplayName' -Value 'Parchment'\n\
                                 Set-ItemProperty -Path $reg -Name 'DisplayVersion' -Value '{}'\n\
                                 Set-ItemProperty -Path $reg -Name 'Publisher' -Value 'Parchment'\n\
-                                Set-ItemProperty -Path $reg -Name 'DisplayIcon' -Value '{},0'\n\
+                                Set-ItemProperty -Path $reg -Name 'DisplayIcon' -Value '{}'\n\
                                 Set-ItemProperty -Path $reg -Name 'InstallLocation' -Value '{}'\n\
                                 Set-ItemProperty -Path $reg -Name 'InstallDate' -Value (Get-Date -Format 'yyyyMMdd')\n\
                                 Set-ItemProperty -Path $reg -Name 'EstimatedSize' -Value {} -Type DWord\n\
@@ -7211,7 +7523,7 @@ fn run_native_install_cli() {
                                 Set-ItemProperty -Path $reg -Name 'NoModify' -Value 1 -Type DWord\n\
                                 Set-ItemProperty -Path $reg -Name 'NoRepair' -Value 1 -Type DWord\n",
                                 PARCHMENT_VERSION,
-                                target_exe_str.replace('\'', "''"),
+                                target_ico_str.replace('\'', "''"),
                                 install_dir_str.replace('\'', "''"),
                                 exe_kb,
                                 target_exe_str.replace('\'', "''"),
@@ -7267,7 +7579,7 @@ fn main() {
         .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()))
         .map(|name| name.contains("setup") || name.contains("installer"))
         .unwrap_or(false);
-    if cli_args.iter().any(|a| a == "--install") || is_setup_exe {
+    if cli_args.iter().any(|a| a == "--install") || is_setup_exe || cfg!(parchment_setup) {
         run_native_install_cli();
         return;
     }

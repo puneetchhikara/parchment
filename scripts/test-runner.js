@@ -517,7 +517,7 @@ runTest('Interactive Minimap with viewport dragging and click-to-center navigati
     zoomBarContent.includes('zoom-minimap-preview-btn') && zoomBarContent.includes('Show minimap'),
     'MiroZoomBar must include minimap toggle button'
   )
-  assert(zoomBarContent.includes('minimap-open'), 'MiroZoomBar must apply minimap-open container class')
+  assert(zoomBarContent.includes('miro-minimap-floating-island'), 'MiroZoomBar must render minimap in miro-minimap-floating-island')
   assert(zoomBarContent.includes('miro-zoombar-dock'), 'MiroZoomBar must wrap dock buttons in miro-zoombar-dock')
 
   // 3. CSS styles for minimap card, shapes, and viewport indicator
@@ -526,7 +526,7 @@ runTest('Interactive Minimap with viewport dragging and click-to-center navigati
   assert(cssContent.includes('.miro-minimap-card'), 'App.css must style .miro-minimap-card')
   assert(cssContent.includes('.minimap-viewport-indicator'), 'App.css must style .minimap-viewport-indicator')
   assert(cssContent.includes('.minimap-shape-node'), 'App.css must style .minimap-shape-node')
-  assert(cssContent.includes('.miro-zoombar-container.minimap-open'), 'App.css must style .miro-zoombar-container.minimap-open')
+  assert(cssContent.includes('.miro-minimap-floating-island'), 'App.css must style .miro-minimap-floating-island')
 })
 
 // ---------------------------------------------------------------------

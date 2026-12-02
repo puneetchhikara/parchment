@@ -158,9 +158,8 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
       const padding = 16
       const halfWidth = toolbarWidth / 2
 
-      // Clamp X within viewport: [padding + halfWidth, window.innerWidth - padding - halfWidth]
-      // Shifting left smoothly if selection is close to the right edge
-      const minX = padding + halfWidth
+      // Clamp X within viewport and clear of the left drawing dock (~88px wide)
+      const minX = 104 + halfWidth
       const maxX = Math.max(minX, window.innerWidth - padding - halfWidth)
       const clampedX = Math.max(minX, Math.min(maxX, screenTopCenter.x))
 
@@ -2163,10 +2162,12 @@ export const MiroContextToolbar: React.FC<MiroContextToolbarProps> = ({
   // ========================================================
   // 3. DEFAULT TEXT & SHAPE TOOLBAR
   // ========================================================
+  const openUpward = toolbarPos.y > (typeof window !== 'undefined' ? window.innerHeight - 280 : 500)
+
   return (
     <div
       ref={toolbarRef}
-      className="miro-context-toolbar"
+      className={`miro-context-toolbar ${openUpward ? 'dropdown-open-up' : ''}`}
       style={{
         left: `${toolbarPos.x}px`,
         top: `${toolbarPos.y}px`,

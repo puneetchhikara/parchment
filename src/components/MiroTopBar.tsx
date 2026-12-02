@@ -17,6 +17,7 @@ import {
   Pause,
   Copy,
   ArrowUpCircle,
+  X,
 } from 'lucide-react'
 import {
   getCachedUpdateState,
@@ -296,6 +297,18 @@ export const MiroTopBar: React.FC<MiroTopBarProps> = ({
               aria-label={podState.isMuted ? 'Unmute ambience' : 'Mute ambience'}
             >
               {podState.isMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            </button>
+            <button
+              type="button"
+              className="ambience-island-mute-btn"
+              onClick={(e) => {
+                e.stopPropagation()
+                window.dispatchEvent(new CustomEvent('parchment:stop-sound'))
+              }}
+              title="Turn off ambience"
+              aria-label="Turn off ambience"
+            >
+              <X size={13} />
             </button>
           </div>
         )}

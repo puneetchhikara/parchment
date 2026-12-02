@@ -241,15 +241,16 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
 
   return (
     <>
+      {showMinimap && (
+        <div className="miro-minimap-floating-island">
+          <MiroMinimap editor={editor} isOpen={showMinimap} onClose={() => setShowMinimap(false)} />
+        </div>
+      )}
+
       <div
-        className={`miro-zoombar-container ${showMinimap ? 'minimap-open' : ''}`}
+        className="miro-zoombar-container"
         ref={containerRef}
       >
-        {/* Interactive Minimap Window (Matching Screenshot) */}
-        {showMinimap && (
-          <MiroMinimap editor={editor} isOpen={showMinimap} onClose={() => setShowMinimap(false)} />
-        )}
-
         {/* BOTTOM DOCK BAR: Frosted Glass Zoom + Minimap Preview Capsule */}
         <div className="miro-zoombar-dock">
           {/* 1. Zoom Out ( - ) */}

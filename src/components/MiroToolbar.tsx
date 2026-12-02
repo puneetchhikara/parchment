@@ -587,6 +587,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
   }
 
   const handleToggleMediaPanel = () => {
+    editor?.selectNone()
     onSelectToolboxTool?.('')
     setStickyFlyout(false)
     setPenFlyout(false)
@@ -920,6 +921,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
           className={`studio-stencil-btn media-3up-tile ${isStickersOpen ? 'active' : ''}`}
           title="Smileys, Stickers & Icons"
           onClick={() => {
+            editor?.selectNone()
             onSelectToolboxTool?.('')
             setStickyFlyout(false)
             setPenFlyout(false)
@@ -934,6 +936,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
           className="studio-stencil-btn media-3up-tile"
           title="Templates for Designers"
           onClick={() => {
+            editor?.selectNone()
             onSelectToolboxTool?.('')
             setStickyFlyout(false)
             setPenFlyout(false)
