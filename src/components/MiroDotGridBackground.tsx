@@ -107,8 +107,8 @@ export const MiroDotGridBackground: React.FC = () => {
     )
   }
 
-  // Collect active grid layers that have non-zero opacity
-  const activeLayers = GRID_STEPS.map((step) => {
+  // Collect at most 2 crisp grid layers (minor + major) to prevent overlapping moiré / gradient artifacts
+  const rawLayers = GRID_STEPS.map((step) => {
     const opacity = getStepOpacity(step, z)
     if (opacity <= 0.01) return null
 
@@ -131,7 +131,21 @@ export const MiroDotGridBackground: React.FC = () => {
     gxo: number
     gyo: number
     opacity: number
+    isMajor?: boolean
   }[]
+
+  const activeLayers = (() => {
+    if (gridMode === 'line') {
+      const minorIdx = rawLayers.findIndex((l) => l.s >= 14)
+      if (minorIdx === -1) return rawLayers.slice(0, 1)
+      const minor = { ...rawLayers[minorIdx], isMajor: false }
+      const majorCandidate = rawLayers.find((l, i) => i > minorIdx && l.s >= minor.s * 3.5)
+      return majorCandidate
+        ? [minor, { ...majorCandidate, isMajor: true }]
+        : [minor]
+    }
+    return rawLayers.slice(0, 2)
+  })()
 
   return (
     <div
@@ -160,23 +174,27 @@ export const MiroDotGridBackground: React.FC = () => {
         }}
       >
         <defs>
-          {activeLayers.map(({ step, s, gxo, gyo, opacity }) => (
+          {activeLayers.map(({ step, s, gxo, gyo, opacity, isMajor }) => (
             <pattern
               key={step}
               id={`miro_grid_${baseId}_${step}`}
-              x={gxo - s / 2}
-              y={gyo - s / 2}
+              x={gridMode === 'line' ? gxo : gxo - s / 2}
+              y={gridMode === 'line' ? gyo : gyo - s / 2}
               width={s}
               height={s}
               patternUnits="userSpaceOnUse"
             >
               {gridMode === 'line' ? (
                 <path
-                  d={`M ${s} ${s / 2} L ${s / 2} ${s / 2} ${s / 2} ${s}`}
+                  d={`M 0 0 L ${s} 0 M 0 0 L 0 ${s}`}
                   fill="none"
                   stroke={effectiveLineStroke}
-                  strokeWidth="0.75"
-                  opacity={opacity * (isCanvasDark ? 0.70 : 0.50)}
+                  strokeWidth="1"
+                  shapeRendering="crispEdges"
+                  opacity={
+                    opacity *
+                    (isMajor ? (isCanvasDark ? 0.42 : 0.50) : isCanvasDark ? 0.22 : 0.28)
+                  }
                 />
               ) : (
                 <circle

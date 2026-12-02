@@ -830,7 +830,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
           onClick={() => handleSelectConnector('elbow')}
         >
           <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="4.5" cy="5.5" r="2.1" fill="#D97706" fillOpacity="0.32" />
+            <circle cx="4.5" cy="5.5" r="2.1" fill="currentColor" fillOpacity="0.2" />
             <path d="M6.6 5.5H10.5V14.5H15.5" />
             <polyline points="13.2 12.2 15.8 14.5 13.2 16.8" />
           </svg>
@@ -848,8 +848,8 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
           }}
         >
           <svg width="16" height="16" viewBox="0 0 18 18" fill="none">
-            <rect x="2.2" y="2.5" width="6.2" height="5.2" rx="1.3" fill="#D97706" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.4" />
-            <circle cx="13.2" cy="12.8" r="2.8" fill="#C2410C" fillOpacity="0.24" stroke="currentColor" strokeWidth="1.4" />
+            <rect x="2.2" y="2.5" width="6.2" height="5.2" rx="1.3" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.4" />
+            <circle cx="13.2" cy="12.8" r="2.8" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.4" />
             <path d="M8.5 5.1H12.5V9.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
             <path d="M5.3 8V12.8H9.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
           </svg>
@@ -868,7 +868,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
         >
           <svg width="16" height="16" viewBox="0 0 18 18" fill="none">
             <path d="M3.5 4.2H14.5M9 4.2V14.2M6.8 14.2H11.2" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-            <line x1="5" y1="15.8" x2="13" y2="15.8" stroke="#D97706" strokeWidth="1.4" strokeLinecap="round" strokeOpacity="0.7" />
+            <line x1="5" y1="15.8" x2="13" y2="15.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeOpacity="0.45" />
           </svg>
         </button>
 
@@ -884,7 +884,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
           onClick={() => setTool('frame')}
         >
           <svg width="16" height="16" viewBox="0 0 18 18" fill="none">
-            <rect x="4" y="4" width="10" height="10" rx="1.2" fill="rgba(217, 119, 6, 0.14)" />
+            <rect x="4" y="4" width="10" height="10" rx="1.2" fill="currentColor" fillOpacity="0.1" />
             <path d="M5.5 2V16M12.5 2V16M2 5.5H16M2 12.5H16" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" />
           </svg>
         </button>
@@ -896,7 +896,7 @@ export const MiroToolbar: React.FC<MiroToolbarProps> = ({
           onClick={handleInsertTable}
         >
           <svg width="16" height="16" viewBox="0 0 18 18" fill="none">
-            <rect x="2.5" y="3.2" width="13" height="3.2" rx="1" fill="#D97706" fillOpacity="0.28" />
+            <rect x="2.5" y="3.2" width="13" height="3.2" rx="1" fill="currentColor" fillOpacity="0.16" />
             <rect x="2.5" y="3.2" width="13" height="11.6" rx="1.8" stroke="currentColor" strokeWidth="1.5" />
             <path d="M2.5 6.8H15.5M2.5 10.8H15.5M7 6.8V14.8M11.2 6.8V14.8" stroke="currentColor" strokeWidth="1.3" />
           </svg>

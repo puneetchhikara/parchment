@@ -329,9 +329,10 @@ export const MiroZoomBar: React.FC<MiroZoomBarProps> = ({
                 width="17"
                 height="13"
                 rx="2"
-                stroke="#D97706"
+                stroke="currentColor"
                 strokeWidth="1.3"
-                fill="rgba(217, 119, 6, 0.08)"
+                fill="currentColor"
+                fillOpacity="0.08"
               />
             </svg>
           </button>

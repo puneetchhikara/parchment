@@ -154,8 +154,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
       <div className="onboarding-card" style={{
         width: '560px',
         maxWidth: '92vw',
-        backgroundColor: '#faf8f5',
-        border: '1px solid #e5dfd0',
+        backgroundColor: '#f4f4f6',
+        border: '1px solid #e4e4e7',
         borderRadius: '16px',
         boxShadow: '0 24px 60px rgba(0, 0, 0, 0.22)',
         overflow: 'hidden',
@@ -172,7 +172,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <img src="/parchment_icon.png" width="28" height="28" alt="Parchment" style={{ borderRadius: '6px' }} />
-            <span style={{ fontWeight: 700, fontSize: '1.05rem', color: '#1a1815', letterSpacing: '-0.01em' }}>
+            <span style={{ fontWeight: 700, fontSize: '1.05rem', color: '#111113', letterSpacing: '-0.01em' }}>
               Parchment
             </span>
           </div>
@@ -185,7 +185,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   width: '24px',
                   height: '4px',
                   borderRadius: '2px',
-                  backgroundColor: step >= s ? '#c2410c' : '#e5dfd0',
+                  backgroundColor: step >= s ? '#18181b' : '#e4e4e7',
                   transition: 'background-color 0.2s ease',
                 }}
               />
@@ -198,14 +198,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
           {/* STEP 0: Existing Folder Detection */}
           {step === 0 && ftuxStatus && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#c2410c', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#18181b', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 <Folder size={14} />
                 <span>Existing Parchment Folder Detected</span>
               </div>
-              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#1a1815', margin: 0, lineHeight: 1.25 }}>
+              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#111113', margin: 0, lineHeight: 1.25 }}>
                 Welcome back — we found {ftuxStatus.existingBoardsCount} board{ftuxStatus.existingBoardsCount === 1 ? '' : 's'}
               </h2>
-              <p style={{ fontSize: '0.88rem', color: '#66615b', margin: 0, lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.88rem', color: '#71717a', margin: 0, lineHeight: 1.5 }}>
                 Parchment detected existing boards in <code style={{ fontSize: '0.8rem' }}>{ftuxStatus.storageRoot}</code>
                 {ftuxStatus.existingSpaces.length > 0 ? ` (${ftuxStatus.existingSpaces.join(', ')})` : ''}. Would you like to continue with them or start fresh?
               </p>
@@ -216,8 +216,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   style={{
                     padding: '14px 16px',
                     borderRadius: '10px',
-                    border: `1.5px solid ${existingChoice === 'continue' ? '#c2410c' : '#e5dfd0'}`,
-                    backgroundColor: existingChoice === 'continue' ? '#fffaf8' : '#ffffff',
+                    border: `1.5px solid ${existingChoice === 'continue' ? '#18181b' : '#e4e4e7'}`,
+                    backgroundColor: existingChoice === 'continue' ? '#f4f4f6' : '#ffffff',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -225,12 +225,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#1a1815' }}>Continue with Existing Boards</div>
-                    <div style={{ fontSize: '0.76rem', color: '#66615b', marginTop: '2px' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#111113' }}>Continue with Existing Boards</div>
+                    <div style={{ fontSize: '0.76rem', color: '#71717a', marginTop: '2px' }}>
                       Recognize your existing folders and open right where you left off.
                     </div>
                   </div>
-                  {existingChoice === 'continue' && <CheckCircle2 size={18} color="#c2410c" />}
+                  {existingChoice === 'continue' && <CheckCircle2 size={18} color="#18181b" />}
                 </div>
 
                 <div
@@ -238,8 +238,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   style={{
                     padding: '14px 16px',
                     borderRadius: '10px',
-                    border: `1.5px solid ${existingChoice === 'fresh' ? '#c2410c' : '#e5dfd0'}`,
-                    backgroundColor: existingChoice === 'fresh' ? '#fffaf8' : '#ffffff',
+                    border: `1.5px solid ${existingChoice === 'fresh' ? '#18181b' : '#e4e4e7'}`,
+                    backgroundColor: existingChoice === 'fresh' ? '#f4f4f6' : '#ffffff',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -247,12 +247,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#1a1815' }}>Start Fresh</div>
-                    <div style={{ fontSize: '0.76rem', color: '#66615b', marginTop: '2px' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#111113' }}>Start Fresh</div>
+                    <div style={{ fontSize: '0.76rem', color: '#71717a', marginTop: '2px' }}>
                       Safely archive your existing boards into <code>.backups/</code> and begin with a clean workspace.
                     </div>
                   </div>
-                  {existingChoice === 'fresh' && <CheckCircle2 size={18} color="#c2410c" />}
+                  {existingChoice === 'fresh' && <CheckCircle2 size={18} color="#18181b" />}
                 </div>
               </div>
             </div>
@@ -261,14 +261,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
           {/* STEP 1: Name & Persona */}
           {step === 1 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#c2410c', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#18181b', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 <Sparkles size={14} />
                 <span>Welcome to Parchment</span>
               </div>
-              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#1a1815', margin: 0, lineHeight: 1.25 }}>
+              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#111113', margin: 0, lineHeight: 1.25 }}>
                 What should we call you?
               </h2>
-              <p style={{ fontSize: '0.88rem', color: '#66615b', margin: 0, lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.88rem', color: '#71717a', margin: 0, lineHeight: 1.5 }}>
                 Parchment is your private visual thinking studio. Your name is used exclusively for your local dashboard greeting and local board metadata.
               </p>
 
@@ -287,7 +287,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                     backgroundColor: '#ffffff',
                     border: '1.5px solid #dcd6c7',
                     borderRadius: '9px',
-                    color: '#1a1815',
+                    color: '#111113',
                     outline: 'none',
                     boxSizing: 'border-box',
                   }}
@@ -304,20 +304,20 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
           {/* STEP 2: Storage & Data Sovereignty */}
           {step === 2 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#c2410c', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#18181b', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 <Folder size={14} />
                 <span>True Data Ownership</span>
               </div>
-              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#1a1815', margin: 0, lineHeight: 1.25 }}>
+              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#111113', margin: 0, lineHeight: 1.25 }}>
                 Where your thoughts live
               </h2>
-              <p style={{ fontSize: '0.88rem', color: '#66615b', margin: 0, lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.88rem', color: '#71717a', margin: 0, lineHeight: 1.5 }}>
                 Every board lives directly on your computer as a standard, human-readable <code>.parchment</code> JSON file. No proprietary database or cloud vault lock-in.
               </p>
 
               <div style={{
                 backgroundColor: '#ffffff',
-                border: '1px solid #e5dfd0',
+                border: '1px solid #e4e4e7',
                 borderRadius: '10px',
                 padding: '14px 16px',
                 marginTop: '8px',
@@ -327,7 +327,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                     <div style={{ fontSize: '0.72rem', color: '#8a857b', fontWeight: 600, marginBottom: '4px' }}>
                       STORAGE DIRECTORY
                     </div>
-                    <div style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: '0.86rem', color: '#1a1815', fontWeight: 600, wordBreak: 'break-all' }}>
+                    <div style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: '0.86rem', color: '#111113', fontWeight: 600, wordBreak: 'break-all' }}>
                       {defaultStorage}
                     </div>
                   </div>
@@ -339,8 +339,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                       padding: '7px 12px',
                       borderRadius: '8px',
                       border: '1px solid #dcd6c7',
-                      backgroundColor: '#faf8f5',
-                      color: '#1a1815',
+                      backgroundColor: '#f4f4f6',
+                      color: '#111113',
                       fontSize: '0.78rem',
                       fontWeight: 600,
                       cursor: isPickingFolder ? 'wait' : 'pointer',
@@ -354,16 +354,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   <span style={{ fontSize: '0.68rem', padding: '2px 8px', borderRadius: '999px', background: '#ecfdf5', color: '#047857', fontWeight: 600 }}>
                     LOCAL JSON
                   </span>
-                  <span style={{ fontSize: '0.68rem', padding: '2px 8px', borderRadius: '999px', background: '#f4f1ea', color: '#66615b', fontWeight: 600 }}>
+                  <span style={{ fontSize: '0.68rem', padding: '2px 8px', borderRadius: '999px', background: '#f4f1ea', color: '#71717a', fontWeight: 600 }}>
                     TIME MACHINE READY
                   </span>
-                  <span style={{ fontSize: '0.68rem', padding: '2px 8px', borderRadius: '999px', background: '#f4f1ea', color: '#66615b', fontWeight: 600 }}>
+                  <span style={{ fontSize: '0.68rem', padding: '2px 8px', borderRadius: '999px', background: '#f4f1ea', color: '#71717a', fontWeight: 600 }}>
                     GIT FRIENDLY
                   </span>
                 </div>
               </div>
 
-              <div style={{ fontSize: '0.8rem', color: '#66615b' }}>
+              <div style={{ fontSize: '0.8rem', color: '#71717a' }}>
                 You can change this anytime from <strong>Settings → Storage & Files</strong>.
               </div>
             </div>
@@ -372,14 +372,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
           {/* STEP 3: Multi-Device Cloud Sync */}
           {step === 3 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#c2410c', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#18181b', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 <Cloud size={14} />
                 <span>Multi-Device Freedom</span>
               </div>
-              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#1a1815', margin: 0, lineHeight: 1.25 }}>
+              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#111113', margin: 0, lineHeight: 1.25 }}>
                 Sync across your devices
               </h2>
-              <p style={{ fontSize: '0.85rem', color: '#66615b', margin: 0, lineHeight: 1.45 }}>
+              <p style={{ fontSize: '0.85rem', color: '#71717a', margin: 0, lineHeight: 1.45 }}>
                 Parchment lets you sync boards between your Mac and other computers via your personal cloud. We never operate intermediary servers.
               </p>
 
@@ -390,8 +390,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   style={{
                     padding: '12px 14px',
                     borderRadius: '9px',
-                    border: `1.5px solid ${syncOption === 'google-drive' ? '#c2410c' : '#e5dfd0'}`,
-                    backgroundColor: syncOption === 'google-drive' ? '#fffaf8' : '#ffffff',
+                    border: `1.5px solid ${syncOption === 'google-drive' ? '#18181b' : '#e4e4e7'}`,
+                    backgroundColor: syncOption === 'google-drive' ? '#f4f4f6' : '#ffffff',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -401,11 +401,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <span style={{ fontSize: '1.2rem' }}>☁️</span>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#1a1815' }}>Google Drive Sync</div>
-                      <div style={{ fontSize: '0.74rem', color: '#66615b' }}>Connect directly to your private /Parchment folder</div>
+                      <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#111113' }}>Google Drive Sync</div>
+                      <div style={{ fontSize: '0.74rem', color: '#71717a' }}>Connect directly to your private /Parchment folder</div>
                     </div>
                   </div>
-                  {syncOption === 'google-drive' && <CheckCircle2 size={18} color="#c2410c" />}
+                  {syncOption === 'google-drive' && <CheckCircle2 size={18} color="#18181b" />}
                 </div>
 
                 {/* Option 2: iCloud (macOS) */}
@@ -415,8 +415,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                     style={{
                       padding: '12px 14px',
                       borderRadius: '9px',
-                      border: `1.5px solid ${syncOption === 'icloud' ? '#c2410c' : '#e5dfd0'}`,
-                      backgroundColor: syncOption === 'icloud' ? '#fffaf8' : '#ffffff',
+                      border: `1.5px solid ${syncOption === 'icloud' ? '#18181b' : '#e4e4e7'}`,
+                      backgroundColor: syncOption === 'icloud' ? '#f4f4f6' : '#ffffff',
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
@@ -426,11 +426,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <span style={{ fontSize: '1.2rem' }}>🍎</span>
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#1a1815' }}>Apple iCloud Drive</div>
-                        <div style={{ fontSize: '0.74rem', color: '#66615b' }}>Native Mac iCloud sync with zero logins</div>
+                        <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#111113' }}>Apple iCloud Drive</div>
+                        <div style={{ fontSize: '0.74rem', color: '#71717a' }}>Native Mac iCloud sync with zero logins</div>
                       </div>
                     </div>
-                    {syncOption === 'icloud' && <CheckCircle2 size={18} color="#c2410c" />}
+                    {syncOption === 'icloud' && <CheckCircle2 size={18} color="#18181b" />}
                   </div>
                 )}
 
@@ -440,8 +440,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   style={{
                     padding: '12px 14px',
                     borderRadius: '9px',
-                    border: `1.5px solid ${syncOption === 'none' ? '#c2410c' : '#e5dfd0'}`,
-                    backgroundColor: syncOption === 'none' ? '#fffaf8' : '#ffffff',
+                    border: `1.5px solid ${syncOption === 'none' ? '#18181b' : '#e4e4e7'}`,
+                    backgroundColor: syncOption === 'none' ? '#f4f4f6' : '#ffffff',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -449,13 +449,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <Laptop size={18} color="#66615b" />
+                    <Laptop size={18} color="#71717a" />
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#1a1815' }}>Keep Local Only</div>
-                      <div style={{ fontSize: '0.74rem', color: '#66615b' }}>100% air-gapped, zero network calls</div>
+                      <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#111113' }}>Keep Local Only</div>
+                      <div style={{ fontSize: '0.74rem', color: '#71717a' }}>100% air-gapped, zero network calls</div>
                     </div>
                   </div>
-                  {syncOption === 'none' && <CheckCircle2 size={18} color="#c2410c" />}
+                  {syncOption === 'none' && <CheckCircle2 size={18} color="#18181b" />}
                 </div>
               </div>
             </div>
@@ -464,14 +464,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
           {/* STEP 4: Starting Canvas */}
           {step === 4 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#c2410c', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#18181b', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 <Layers size={14} />
                 <span>Choose Your Starting Workspace</span>
               </div>
-              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#1a1815', margin: 0, lineHeight: 1.25 }}>
+              <h2 style={{ fontSize: '1.45rem', fontWeight: 700, color: '#111113', margin: 0, lineHeight: 1.25 }}>
                 Ready to begin, {nameInput || 'Creator'}?
               </h2>
-              <p style={{ fontSize: '0.88rem', color: '#66615b', margin: 0, lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.88rem', color: '#71717a', margin: 0, lineHeight: 1.5 }}>
                 Pick how your dashboard should be initialized:
               </p>
 
@@ -481,8 +481,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   style={{
                     padding: '16px',
                     borderRadius: '10px',
-                    border: `1.5px solid ${startOption === 'blank' ? '#c2410c' : '#e5dfd0'}`,
-                    backgroundColor: startOption === 'blank' ? '#fffaf8' : '#ffffff',
+                    border: `1.5px solid ${startOption === 'blank' ? '#18181b' : '#e4e4e7'}`,
+                    backgroundColor: startOption === 'blank' ? '#f4f4f6' : '#ffffff',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
@@ -491,10 +491,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontSize: '1.3rem' }}>📄</span>
-                    {startOption === 'blank' && <CheckCircle2 size={16} color="#c2410c" />}
+                    {startOption === 'blank' && <CheckCircle2 size={16} color="#18181b" />}
                   </div>
-                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#1a1815' }}>Clean Slate</div>
-                  <div style={{ fontSize: '0.76rem', color: '#66615b', lineHeight: 1.4 }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#111113' }}>Clean Slate</div>
+                  <div style={{ fontSize: '0.76rem', color: '#71717a', lineHeight: 1.4 }}>
                     Start with a 100% blank workspace ready for your own new boards and ideas.
                   </div>
                 </div>
@@ -504,8 +504,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                   style={{
                     padding: '16px',
                     borderRadius: '10px',
-                    border: `1.5px solid ${startOption === 'starter' ? '#c2410c' : '#e5dfd0'}`,
-                    backgroundColor: startOption === 'starter' ? '#fffaf8' : '#ffffff',
+                    border: `1.5px solid ${startOption === 'starter' ? '#18181b' : '#e4e4e7'}`,
+                    backgroundColor: startOption === 'starter' ? '#f4f4f6' : '#ffffff',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
@@ -514,10 +514,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontSize: '1.3rem' }}>🎨</span>
-                    {startOption === 'starter' && <CheckCircle2 size={16} color="#c2410c" />}
+                    {startOption === 'starter' && <CheckCircle2 size={16} color="#18181b" />}
                   </div>
-                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#1a1815' }}>Starter Guides</div>
-                  <div style={{ fontSize: '0.76rem', color: '#66615b', lineHeight: 1.4 }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#111113' }}>Starter Guides</div>
+                  <div style={{ fontSize: '0.76rem', color: '#71717a', lineHeight: 1.4 }}>
                     Includes 2 production framework boards (Customer Journey Map & Double Diamond).
                   </div>
                 </div>
@@ -543,7 +543,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#66615b',
+                  color: '#71717a',
                   fontSize: '0.88rem',
                   fontWeight: 600,
                   cursor: 'pointer',
@@ -560,7 +560,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
             onClick={handleNext}
             disabled={isApplyingChoice}
             style={{
-              backgroundColor: '#c2410c',
+              backgroundColor: '#18181b',
               color: '#ffffff',
               border: 'none',
               borderRadius: '8px',
@@ -571,7 +571,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              boxShadow: '0 2px 8px rgba(194, 65, 12, 0.28)',
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.12)',
             }}
           >
             <span>
