@@ -727,7 +727,7 @@ export const MiroTimer: React.FC<MiroTimerProps> = ({
                   r={ringRadius}
                   fill="none"
                   strokeWidth="5.5"
-                  stroke={timerMode === 'pomodoro' && pomoPhase !== 'focus' ? '#10B981' : '#D97706'}
+                  stroke="currentColor"
                   strokeDasharray={ringCircumference}
                   strokeDashoffset={ringOffset}
                   strokeLinecap="round"

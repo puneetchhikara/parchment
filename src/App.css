@@ -16883,30 +16883,30 @@ body.dark-theme .btn-sync-dismiss:hover {
    ========================================================= */
 
 :root {
-  --studio-glass-bg: #fffcf7;
-  --studio-glass-border: rgba(26, 24, 21, 0.1);
-  --studio-glass-shadow: 0 12px 32px -6px rgba(26, 24, 21, 0.11), 0 0 1px rgba(26, 24, 21, 0.16);
-  --studio-well-bg: #f1eee7;
-  --studio-tile-bg: #f5f3ee;
-  --studio-tile-hover: #eae6dd;
-  --studio-active-bg: #1e1b18;
-  --studio-active-fg: #fffcf7;
-  --studio-accent: #D97706;
-  --studio-accent-soft: #fdecd2;
+  --studio-glass-bg: #ffffff;
+  --studio-glass-border: rgba(17, 17, 19, 0.09);
+  --studio-glass-shadow: 0 8px 24px -6px rgba(17, 17, 19, 0.09), 0 0 0 1px rgba(17, 17, 19, 0.05);
+  --studio-well-bg: #f4f4f6;
+  --studio-tile-bg: #f4f4f6;
+  --studio-tile-hover: #e9e9ee;
+  --studio-active-bg: #18181b;
+  --studio-active-fg: #ffffff;
+  --studio-accent: #18181b;
+  --studio-accent-soft: #e9e9ee;
 }
 
 [data-theme="dark"],
 body.dark-theme {
-  --studio-glass-bg: #1c1c1f;
-  --studio-glass-border: rgba(255, 255, 255, 0.11);
+  --studio-glass-bg: #18181b;
+  --studio-glass-border: rgba(255, 255, 255, 0.10);
   --studio-glass-shadow: 0 16px 38px -6px rgba(0, 0, 0, 0.65), 0 0 1px rgba(255, 255, 255, 0.12);
-  --studio-well-bg: #18181b;
-  --studio-tile-bg: #27272a;
-  --studio-tile-hover: #323236;
-  --studio-active-bg: #f5f5f4;
-  --studio-active-fg: #18181b;
-  --studio-accent: #F59E0B;
-  --studio-accent-soft: #3a2a14;
+  --studio-well-bg: #111113;
+  --studio-tile-bg: #232327;
+  --studio-tile-hover: #2c2c31;
+  --studio-active-bg: #f4f4f5;
+  --studio-active-fg: #111113;
+  --studio-accent: #f4f4f5;
+  --studio-accent-soft: #27272a;
 }
 
 /* 1. LEFT TACTILE STUDIO DOCK (112px Wide, Vertically Centered, Label-Free) */
@@ -18352,8 +18352,8 @@ body.dark-theme .studio-utility-btn:hover {
   padding: 10px 14px 12px;
   gap: 8px;
   border-radius: 18px;
-  background: #fffcf7;
-  border: 1px solid rgba(26, 24, 21, 0.1);
+  background: #ffffff;
+  border: 1px solid rgba(17, 17, 19, 0.09);
   box-shadow: 0 20px 44px -12px rgba(26, 24, 21, 0.2), 0 0 1px rgba(26, 24, 21, 0.18);
   z-index: 44;
   overflow: visible;
@@ -19508,8 +19508,8 @@ body.dark-theme .tray-toolbox-pin-btn {
 
 /* 4C. WARM STUDIO REVAMP FOR TEMPLATES FOR DESIGNERS MODAL */
 .miro-modal.template-modal-designer {
-  background: #fdfaf5 !important;
-  border: 1px solid rgba(26, 24, 21, 0.1) !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(17, 17, 19, 0.09) !important;
   border-radius: 22px !important;
   box-shadow: 0 28px 70px -16px rgba(26, 24, 21, 0.25), 0 0 1px rgba(26, 24, 21, 0.16) !important;
 }
@@ -22782,4 +22782,335 @@ body.is-frameless .dashboard-main {
 
 body.is-frameless .miro-topbar {
   right: 132px !important;
+}
+
+/* =========================================================
+   WAVE 2: FULL-APP NEUTRAL GRAYSCALE & INTER CONSISTENCY
+   ========================================================= */
+
+/* 1. Global Serif Lockout (Serif is ONLY for .brand-name in Sidebar) */
+.board-title-input,
+.topbar-title-input,
+.topbar-board-title,
+.affinity-settings-title,
+.affinity-pane-title,
+.affinity-header-title,
+.miro-modal h2,
+.miro-modal h3,
+.template-modal-designer .modal-header h3,
+.modal-header h3,
+.onboarding-title,
+.toolbox-header h3,
+.guide-hero-title {
+  font-family: var(--font-sans) !important;
+}
+
+.board-title-input,
+.topbar-title-input,
+.topbar-board-title {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  color: #111113 !important;
+}
+
+[data-theme="dark"] .board-title-input,
+[data-theme="dark"] .topbar-title-input,
+[data-theme="dark"] .topbar-board-title,
+body.dark-theme .board-title-input,
+body.dark-theme .topbar-title-input,
+body.dark-theme .topbar-board-title {
+  color: #f4f4f5 !important;
+}
+
+/* 2. Settings Modal Neutralization (Cool Grayscale Shell + Crisp White Content) */
+.affinity-settings-modal {
+  background: #ffffff !important;
+  border: 1px solid rgba(17, 17, 19, 0.1) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.16) !important;
+}
+
+.affinity-settings-header {
+  background: #ffffff !important;
+  border-bottom: 1px solid #e9e9ee !important;
+}
+
+.affinity-settings-sidebar {
+  background: #f4f4f6 !important;
+  border-right: 1px solid #e9e9ee !important;
+}
+
+.affinity-settings-search-input,
+.affinity-settings-sidebar input {
+  background: #ffffff !important;
+  border-color: rgba(17, 17, 19, 0.12) !important;
+}
+
+.affinity-settings-content {
+  background: #ffffff !important;
+}
+
+.affinity-nav-item {
+  color: #52525b !important;
+  border-radius: 7px !important;
+}
+
+.affinity-nav-item:hover {
+  background: rgba(17, 17, 19, 0.04) !important;
+  color: #111113 !important;
+}
+
+.affinity-nav-item.active {
+  background: rgba(17, 17, 19, 0.07) !important;
+  color: #111113 !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+.affinity-card-stack {
+  background: #ffffff !important;
+  border: 1px solid rgba(17, 17, 19, 0.08) !important;
+  box-shadow: none !important;
+}
+
+.affinity-group-title {
+  color: #71717a !important;
+}
+
+.settings-theme-control {
+  background: #f4f4f6 !important;
+  border-color: rgba(17, 17, 19, 0.07) !important;
+}
+
+.theme-segment-btn {
+  color: #52525b !important;
+}
+
+.theme-segment-btn.active {
+  background: #ffffff !important;
+  color: #111113 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(17, 17, 19, 0.05) !important;
+}
+
+.surface-swatch-btn.active,
+.vscode-theme-card.active {
+  border-color: #18181b !important;
+  box-shadow: 0 0 0 1px #18181b !important;
+}
+
+[data-theme="dark"] .affinity-settings-modal,
+[data-theme="dark"] .affinity-settings-header,
+[data-theme="dark"] .affinity-settings-content,
+body.dark-theme .affinity-settings-modal,
+body.dark-theme .affinity-settings-header,
+body.dark-theme .affinity-settings-content {
+  background: #141417 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="dark"] .affinity-settings-sidebar,
+body.dark-theme .affinity-settings-sidebar {
+  background: #0e0e10 !important;
+  border-right-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="dark"] .affinity-nav-item.active,
+body.dark-theme .affinity-nav-item.active {
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: #f4f4f5 !important;
+}
+
+[data-theme="dark"] .affinity-card-stack,
+body.dark-theme .affinity-card-stack {
+  background: #18181b !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="dark"] .settings-theme-control,
+body.dark-theme .settings-theme-control {
+  background: #111113 !important;
+}
+
+[data-theme="dark"] .theme-segment-btn.active,
+body.dark-theme .theme-segment-btn.active {
+  background: #27272a !important;
+  color: #f4f4f5 !important;
+}
+
+[data-theme="dark"] .surface-swatch-btn.active,
+[data-theme="dark"] .vscode-theme-card.active,
+body.dark-theme .surface-swatch-btn.active,
+body.dark-theme .vscode-theme-card.active {
+  border-color: #f4f4f5 !important;
+  box-shadow: 0 0 0 1px #f4f4f5 !important;
+}
+
+/* 3. Canvas HUD & Left Dock Pure Grayscale */
+.studio-circle-btn.accent,
+.studio-circle-btn.accent:hover,
+.studio-tool-btn.active,
+.studio-tool-btn.accent {
+  background: #f4f4f6 !important;
+  color: #18181b !important;
+  border-color: rgba(17, 17, 19, 0.12) !important;
+}
+
+.studio-circle-btn.accent.active,
+.studio-tool-btn.active {
+  background: #18181b !important;
+  color: #ffffff !important;
+  border-color: #18181b !important;
+}
+
+.zoom-minimap-preview-btn.active,
+.topbar-icon-btn.active,
+.topbar-pod-btn.active,
+.topbar-timer-btn.active {
+  background: rgba(17, 17, 19, 0.09) !important;
+  color: #111113 !important;
+  border-color: transparent !important;
+}
+
+.zoom-minimap-preview-btn.active svg,
+.topbar-icon-btn.active svg,
+.topbar-pod-btn.active svg,
+.topbar-timer-btn.active svg {
+  color: #111113 !important;
+}
+
+[data-theme="dark"] .studio-circle-btn.accent,
+[data-theme="dark"] .studio-circle-btn.accent:hover,
+body.dark-theme .studio-circle-btn.accent,
+body.dark-theme .studio-circle-btn.accent:hover {
+  background: #232327 !important;
+  color: #f4f4f5 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme="dark"] .studio-circle-btn.accent.active,
+[data-theme="dark"] .studio-tool-btn.active,
+body.dark-theme .studio-circle-btn.accent.active,
+body.dark-theme .studio-tool-btn.active {
+  background: #f4f4f5 !important;
+  color: #111113 !important;
+  border-color: #f4f4f5 !important;
+}
+
+[data-theme="dark"] .zoom-minimap-preview-btn.active,
+[data-theme="dark"] .topbar-icon-btn.active,
+[data-theme="dark"] .topbar-pod-btn.active,
+[data-theme="dark"] .topbar-timer-btn.active,
+body.dark-theme .zoom-minimap-preview-btn.active,
+body.dark-theme .topbar-icon-btn.active,
+body.dark-theme .topbar-pod-btn.active,
+body.dark-theme .topbar-timer-btn.active {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #f4f4f5 !important;
+}
+
+[data-theme="dark"] .zoom-minimap-preview-btn.active svg,
+[data-theme="dark"] .topbar-icon-btn.active svg,
+[data-theme="dark"] .topbar-pod-btn.active svg,
+[data-theme="dark"] .topbar-timer-btn.active svg,
+body.dark-theme .zoom-minimap-preview-btn.active svg,
+body.dark-theme .topbar-icon-btn.active svg,
+body.dark-theme .topbar-pod-btn.active svg,
+body.dark-theme .topbar-timer-btn.active svg {
+  color: #f4f4f5 !important;
+}
+
+/* 4. Focus Timer Popover Pure Grayscale */
+.miro-timer-popover.studio-focus-pod {
+  background: #ffffff !important;
+  border-color: rgba(17, 17, 19, 0.09) !important;
+}
+
+.pomo-mode-switch {
+  background: #f4f4f6 !important;
+}
+
+.pomo-mode-pill.active {
+  background: #ffffff !important;
+  color: #111113 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06) !important;
+}
+
+.pomo-phase-btn {
+  background: #f4f4f6 !important;
+  color: #52525b !important;
+  border-color: transparent !important;
+}
+
+.pomo-phase-btn.active {
+  background: #18181b !important;
+  color: #ffffff !important;
+  border-color: #18181b !important;
+}
+
+.focus-ring-progress {
+  color: #18181b !important;
+}
+
+.pomo-cycle-dot.done,
+.pomo-cycle-dot.current {
+  background: #18181b !important;
+  border-color: #18181b !important;
+}
+
+.pomo-start-btn,
+.pomo-primary-btn {
+  background: #18181b !important;
+  color: #ffffff !important;
+  border-radius: 8px !important;
+}
+
+[data-theme="dark"] .miro-timer-popover.studio-focus-pod,
+body.dark-theme .miro-timer-popover.studio-focus-pod {
+  background: #18181b !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme="dark"] .pomo-mode-switch,
+body.dark-theme .pomo-mode-switch {
+  background: #111113 !important;
+}
+
+[data-theme="dark"] .pomo-mode-pill.active,
+body.dark-theme .pomo-mode-pill.active {
+  background: #27272a !important;
+  color: #f4f4f5 !important;
+}
+
+[data-theme="dark"] .pomo-phase-btn,
+body.dark-theme .pomo-phase-btn {
+  background: #232327 !important;
+  color: #a1a1aa !important;
+}
+
+[data-theme="dark"] .pomo-phase-btn.active,
+body.dark-theme .pomo-phase-btn.active {
+  background: #f4f4f5 !important;
+  color: #111113 !important;
+  border-color: #f4f4f5 !important;
+}
+
+[data-theme="dark"] .focus-ring-progress,
+body.dark-theme .focus-ring-progress {
+  color: #f4f4f5 !important;
+}
+
+[data-theme="dark"] .pomo-cycle-dot.done,
+[data-theme="dark"] .pomo-cycle-dot.current,
+body.dark-theme .pomo-cycle-dot.done,
+body.dark-theme .pomo-cycle-dot.current {
+  background: #f4f4f5 !important;
+  border-color: #f4f4f5 !important;
+}
+
+[data-theme="dark"] .pomo-start-btn,
+[data-theme="dark"] .pomo-primary-btn,
+body.dark-theme .pomo-start-btn,
+body.dark-theme .pomo-primary-btn {
+  background: #f4f4f5 !important;
+  color: #111113 !important;
 }

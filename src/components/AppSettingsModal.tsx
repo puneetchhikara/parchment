@@ -39,15 +39,11 @@ import {
   getVSCodeTheme,
   setVSCodeTheme,
   VSCODE_THEMES,
-  ACCENT_COLORS,
-  getAccentColor,
-  setAccentColor,
   getDashboardAtmosphere,
   setDashboardAtmosphere,
   type ThemeMode,
   type ResolvedTheme,
   type VSCodeThemeId,
-  type AccentColorId,
   type DashboardAtmosphere,
 } from '../utils/themeManager'
 import {
@@ -329,7 +325,6 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   const [activeVSCodeTheme, setActiveVSCodeTheme] = useState<VSCodeThemeId>(
     () => getVSCodeTheme().id
   )
-  const [accentColor, setAccentColorState] = useState<AccentColorId>(() => getAccentColor())
   const [dashboardAtmosphere, setDashboardAtmosphereState] = useState<DashboardAtmosphere>(() =>
     getDashboardAtmosphere()
   )
@@ -422,7 +417,6 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
     setThemeModeState(getThemeMode())
     setResolvedTheme(getResolvedTheme())
     setActiveVSCodeTheme(getVSCodeTheme().id)
-    setAccentColorState(getAccentColor())
     setDashboardAtmosphereState(getDashboardAtmosphere())
     setDriveSettings(getDriveSyncSettings())
     setPruneFeedback(null)
@@ -1097,37 +1091,6 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
                           <Monitor size={14} />
                           <span>System</span>
                         </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="affinity-group">
-                  <div className="affinity-group-title">Accent Color</div>
-                  <div className="affinity-card-stack">
-                    <div className="affinity-setting-row column-layout">
-                      <div className="accent-swatch-grid">
-                        {ACCENT_COLORS.map((c) => {
-                          const isSelected = accentColor === c.id
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              className={`accent-swatch-btn ${isSelected ? 'active' : ''}`}
-                              onClick={() => {
-                                setAccentColor(c.id)
-                                setAccentColorState(c.id)
-                              }}
-                            >
-                              <span
-                                className="accent-swatch-dot"
-                                style={{ backgroundColor: c.color }}
-                              />
-                              <span className="accent-swatch-name">{c.name}</span>
-                              {isSelected && <Check size={12} className="accent-swatch-check" />}
-                            </button>
-                          )
-                        })}
                       </div>
                     </div>
                   </div>
