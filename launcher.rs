@@ -12,6 +12,26 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 static SAVE_SEQ: AtomicU64 = AtomicU64::new(1);
+static PENDING_EXTERNAL_OPEN: OnceLock<Mutex<Option<(String, String)>>> = OnceLock::new();
+
+fn pending_external_open() -> &'static Mutex<Option<(String, String)>> {
+    PENDING_EXTERNAL_OPEN.get_or_init(|| Mutex::new(None))
+}
+
+fn encode_uri_component_simple(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 8);
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => {
+                out.push_str(&format!("%{:02X}", b));
+            }
+        }
+    }
+    out
+}
 
 fn atomic_replace_with_retry(temp_file: &Path, target_file: &Path) -> bool {
     let delays_ms = [15u64, 35, 75, 150];
@@ -598,6 +618,12 @@ fn run_atomic_update_install(download_url: String, expected_sha256: String, targ
         if let Err(e) = fs::write(&new_exe, &bytes) {
             set_updater_progress("error", 0, "Failed to write Parchment.exe.new.", &target_version, &backup_str, backup_count, &e.to_string());
             return;
+        }
+        if let Some(exe_dir) = current_exe.parent() {
+            let loader_dll = exe_dir.join("WebView2Loader.dll");
+            if !loader_dll.exists() {
+                let _ = fs::write(&loader_dll, EMBEDDED_WEBVIEW2_LOADER);
+            }
         }
         let pid = std::process::id();
         let bat_path = staging_dir.join("apply_update.bat");
@@ -1339,7 +1365,7 @@ const EMBEDDED_HEADER_HORIZON_DARK: &[u8] = include_bytes!("dist/assets/header-h
 const EMBEDDED_FOOTER_HORIZON_LIGHT: &[u8] = include_bytes!("dist/assets/footer-horizon-light.jpg");
 const EMBEDDED_MANIFEST_JSON: &[u8] = include_bytes!("dist/manifest.json");
 const EMBEDDED_INDEX_CSS: &[u8] = include_bytes!("dist/assets/index-pSew59WO.css");
-const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-a_xGY7my.js");
+const EMBEDDED_INDEX_JS: &[u8] = include_bytes!("dist/assets/index-CzYlbexR.js");
 #[cfg(target_os = "windows")]
 const EMBEDDED_PARCHMENT_ICO: &[u8] = include_bytes!("Parchment.ico");
 #[cfg(target_os = "windows")]
@@ -3210,6 +3236,7 @@ fn handle_client(
         && request_path != "/api/mcp/poll"
         && request_path != "/api/mcp/status"
         && request_path != "/api/storage/stats"
+        && request_path != "/api/system/pending-open"
         && !request_path.starts_with("/api/search")
         && !request_path.starts_with("/api/assets/")
         && !request_path.starts_with("/api/boards/lease")
@@ -3246,6 +3273,49 @@ fn handle_client(
     if request_path == "/focus" || request_path.starts_with("/focus?") {
         set_titlebar_theme(false, true);
         let resp = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\nOK";
+        let _ = stream.write_all(resp.as_bytes());
+        return;
+    }
+
+    // Secondary-instance handoff: queue a .parchment board to open in the active window
+    if request_method == "POST" && request_path == "/api/system/open-board" {
+        let req_body = String::from_utf8_lossy(&raw_data[h_end..]);
+        let space_name = extract_json_str_field(&req_body, "space").unwrap_or_else(|| "Personal".to_string());
+        let board_title = extract_json_str_field(&req_body, "title").unwrap_or_default();
+        if !board_title.trim().is_empty() {
+            if let Ok(mut guard) = pending_external_open().lock() {
+                *guard = Some((space_name, board_title));
+            }
+        }
+        #[cfg(target_os = "windows")]
+        {
+            apply_native_window_action("focus", false);
+        }
+        let body = "{\"ok\":true}";
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let _ = stream.write_all(resp.as_bytes());
+        return;
+    }
+
+    if request_method == "GET" && request_path == "/api/system/pending-open" {
+        let popped = pending_external_open().lock().ok().and_then(|mut g| g.take());
+        let body = match popped {
+            Some((sp, ti)) => format!(
+                "{{\"pending\":{{\"space\":{},\"title\":{}}}}}",
+                serde_json_string(&sp),
+                serde_json_string(&ti)
+            ),
+            None => "{\"pending\":null}".to_string(),
+        };
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n{}",
+            body.len(),
+            body
+        );
         let _ = stream.write_all(resp.as_bytes());
         return;
     }
@@ -5856,8 +5926,11 @@ extern "system" {
     fn PostMessageW(hWnd: *mut std::ffi::c_void, Msg: u32, wParam: usize, lParam: isize) -> i32;
     fn ShowWindow(hWnd: *mut std::ffi::c_void, nCmdShow: i32) -> i32;
     fn IsZoomed(hWnd: *mut std::ffi::c_void) -> i32;
+    fn IsIconic(hWnd: *mut std::ffi::c_void) -> i32;
     fn ReleaseCapture() -> i32;
     fn SendMessageW(hWnd: *mut std::ffi::c_void, Msg: u32, wParam: usize, lParam: isize) -> isize;
+    #[allow(dead_code)]
+    fn MessageBoxW(hWnd: *mut std::ffi::c_void, lpText: *const u16, lpCaption: *const u16, uType: u32) -> i32;
 }
 
 #[cfg(target_os = "windows")]
@@ -5940,7 +6013,9 @@ unsafe extern "system" fn enum_windows_proc(hwnd: *mut std::ffi::c_void, lparam:
             0
         }
         "focus" => {
-            if IsZoomed(hwnd) != 0 {
+            if IsIconic(hwnd) != 0 {
+                ShowWindow(hwnd, 9); // SW_RESTORE
+            } else if IsZoomed(hwnd) != 0 {
                 ShowWindow(hwnd, 3);
             } else {
                 ShowWindow(hwnd, 1);
@@ -6003,6 +6078,46 @@ fn set_titlebar_theme(_dark: bool, _force_front: bool) {
 }
 
 #[cfg(all(target_os = "windows", feature = "frameless_webview"))]
+fn is_webview2_runtime_installed() -> bool {
+    use std::os::windows::process::CommandExt;
+    let keys = [
+        r"HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+        r"HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+        r"HKCU\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+    ];
+    for key in &keys {
+        if let Ok(out) = Command::new("reg")
+            .args(["query", key, "/v", "pv"])
+            .creation_flags(0x08000000)
+            .output()
+        {
+            if out.status.success() {
+                let s = String::from_utf8_lossy(&out.stdout);
+                if !s.contains("0.0.0.0") && s.contains("REG_SZ") {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+#[cfg(all(target_os = "windows", feature = "frameless_webview"))]
+fn prompt_install_webview2_runtime() {
+    let msg: Vec<u16> = "Parchment uses the Microsoft Edge WebView2 Runtime (built into Windows 10/11), which was not detected on this PC.\n\nClick Yes to open Microsoft's official WebView2 installer page, or No to open Parchment in your browser window for now.\0"
+        .encode_utf16()
+        .collect();
+    let title: Vec<u16> = "Parchment — WebView2 Runtime Needed\0".encode_utf16().collect();
+    // MB_YESNO (0x04) | MB_ICONINFORMATION (0x40) = 0x44; IDYES = 6
+    let choice = unsafe { MessageBoxW(std::ptr::null_mut(), msg.as_ptr(), title.as_ptr(), 0x44) };
+    if choice == 6 {
+        let _ = Command::new("cmd")
+            .args(["/C", "start", "", "https://go.microsoft.com/fwlink/p/?LinkId=2124703"])
+            .spawn();
+    }
+}
+
+#[cfg(all(target_os = "windows", feature = "frameless_webview"))]
 fn run_frameless_webview(app_url: &str, shutdown_flag: Arc<AtomicBool>) {
     use tao::dpi::LogicalSize;
     use tao::event::{Event, WindowEvent};
@@ -6010,6 +6125,13 @@ fn run_frameless_webview(app_url: &str, shutdown_flag: Arc<AtomicBool>) {
     use tao::platform::windows::WindowExtWindows;
     use tao::window::WindowBuilder;
     use wry::{WebContext, WebViewBuilder};
+
+    if !is_webview2_runtime_installed() {
+        log("Evergreen WebView2 Runtime not detected in registry; prompting user and falling back.");
+        prompt_install_webview2_runtime();
+        let _ = spawn_app_window(app_url, true);
+        return;
+    }
 
     #[derive(Debug, Clone, Copy)]
     enum UserEvent {
@@ -6082,8 +6204,17 @@ fn run_frameless_webview(app_url: &str, shutdown_flag: Arc<AtomicBool>) {
                 _ => {}
             }
         })
-        .build(&window)
-        .expect("Failed to create Parchment WebView2");
+        .build(&window);
+
+    let webview = match webview {
+        Ok(wv) => wv,
+        Err(e) => {
+            log(&format!("Failed to create Parchment WebView2: {:?}", e));
+            prompt_install_webview2_runtime();
+            let _ = spawn_app_window(app_url, true);
+            return;
+        }
+    };
 
     let mut closing_in_progress = false;
     let close_ack_received = Arc::new(AtomicBool::new(false));
@@ -6375,16 +6506,92 @@ fn spawn_app_window(app_url: &str, clean_orphans: bool) -> Option<std::process::
     }
 }
 
-fn build_board_query_from_args() -> String {
-    let args: Vec<String> = std::env::args().collect();
-    if args.len() > 1 {
-        let arg = &args[1];
-        if arg.ends_with(".parchment") {
-            let path = PathBuf::from(arg);
-            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                return format!("?board={}", stem.replace(' ', "%20"));
+fn resolve_cli_parchment_from_args() -> Option<(String, String)> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let target_arg = args.iter().find(|a| {
+        let lower = a.to_lowercase();
+        !a.starts_with("--") && lower.ends_with(".parchment")
+    })?;
+
+    let raw_path = PathBuf::from(target_arg);
+    let stem = raw_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())?;
+
+    let root = get_spaces_root_dir();
+    let canon_root = fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
+    if let Ok(canon_file) = fs::canonicalize(&raw_path) {
+        if let Ok(rel) = canon_file.strip_prefix(&canon_root) {
+            let comps: Vec<String> = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().to_string())
+                .collect();
+            if comps.len() >= 2 && !comps[0].starts_with('.') {
+                return Some((comps[0].clone(), stem));
+            } else if comps.len() == 1 {
+                return Some(("Personal".to_string(), stem));
             }
         }
+    }
+
+    // External .parchment file (e.g. double-clicked from Downloads or Desktop): import safely into Personal
+    if raw_path.is_file() {
+        if let Ok(bytes) = fs::read(&raw_path) {
+            let text = String::from_utf8_lossy(&bytes);
+            let trimmed = text.trim();
+            if trimmed.starts_with('{') && trimmed.ends_with('}') {
+                let target_space = "Personal".to_string();
+                let (_, base_clean) = normalize_space_and_title(&target_space, &stem);
+                let personal_dir = root.join(&target_space);
+                let _ = fs::create_dir_all(&personal_dir);
+
+                let mut chosen_title = base_clean.clone();
+                let mut idx = 1usize;
+                loop {
+                    let cand = personal_dir.join(format!("{}.parchment", chosen_title));
+                    if !cand.exists() {
+                        break;
+                    }
+                    if let Ok(existing_bytes) = fs::read(&cand) {
+                        if existing_bytes == bytes {
+                            return Some((target_space, chosen_title));
+                        }
+                    }
+                    chosen_title = if idx == 1 {
+                        format!("{} (Imported)", base_clean)
+                    } else {
+                        format!("{} (Imported {})", base_clean, idx)
+                    };
+                    idx += 1;
+                }
+
+                let dest_file = personal_dir.join(format!("{}.parchment", chosen_title));
+                let seq = SAVE_SEQ.fetch_add(1, Ordering::Relaxed);
+                let tmp_file = personal_dir.join(format!("{}.{}.{}.parchment.tmp", chosen_title, std::process::id(), seq));
+                let write_ok = fs::File::create(&tmp_file)
+                    .and_then(|mut f| f.write_all(&bytes).and_then(|_| f.sync_all()))
+                    .is_ok();
+                if write_ok && atomic_replace_with_retry(&tmp_file, &dest_file) {
+                    return Some((target_space, chosen_title));
+                } else {
+                    let _ = fs::remove_file(&tmp_file);
+                }
+            }
+        }
+    }
+
+    Some(("Personal".to_string(), stem))
+}
+
+fn build_board_query_from_args() -> String {
+    if let Some((space, title)) = resolve_cli_parchment_from_args() {
+        return format!(
+            "?space={}&board={}",
+            encode_uri_component_simple(&space),
+            encode_uri_component_simple(&title)
+        );
     }
     String::new()
 }
@@ -6577,14 +6784,16 @@ fn perform_clean_uninstall_cleanup(wipe_docs: bool) {
                 let _ = fs::remove_dir_all(&start_dir);
             }
         }
-        // Remove Windows Add/Remove Programs registration and setup/app temp profiles
-        let _ = Command::new("reg")
-            .args([
-                "delete",
-                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Parchment",
-                "/f",
-            ])
-            .output();
+        // Remove Windows Add/Remove Programs registration, .parchment file association, and setup/app temp profiles
+        for reg_key in &[
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Parchment",
+            r"HKCU\Software\Classes\.parchment",
+            r"HKCU\Software\Classes\Parchment.Board",
+        ] {
+            let _ = Command::new("reg")
+                .args(["delete", reg_key, "/f"])
+                .output();
+        }
         for prof in &["ParchmentSetupProfile", "ParchmentAppProfile"] {
             let p = std::env::temp_dir().join(prof);
             if p.exists() {
@@ -7761,12 +7970,27 @@ fn run_native_install_cli() {
                                 Set-ItemProperty -Path $reg -Name 'UninstallString' -Value '\"{}\" --uninstall'\n\
                                 Set-ItemProperty -Path $reg -Name 'QuietUninstallString' -Value '\"{}\" --uninstall --keep-boards'\n\
                                 Set-ItemProperty -Path $reg -Name 'NoModify' -Value 1 -Type DWord\n\
-                                Set-ItemProperty -Path $reg -Name 'NoRepair' -Value 1 -Type DWord\n",
+                                Set-ItemProperty -Path $reg -Name 'NoRepair' -Value 1 -Type DWord\n\
+                                $extKey = 'HKCU:\\Software\\Classes\\.parchment'\n\
+                                New-Item -Path $extKey -Force | Out-Null\n\
+                                Set-ItemProperty -Path $extKey -Name '(Default)' -Value 'Parchment.Board'\n\
+                                $progKey = 'HKCU:\\Software\\Classes\\Parchment.Board'\n\
+                                New-Item -Path $progKey -Force | Out-Null\n\
+                                Set-ItemProperty -Path $progKey -Name '(Default)' -Value 'Parchment Board'\n\
+                                $icoKey = 'HKCU:\\Software\\Classes\\Parchment.Board\\DefaultIcon'\n\
+                                New-Item -Path $icoKey -Force | Out-Null\n\
+                                Set-ItemProperty -Path $icoKey -Name '(Default)' -Value '\"{}\",0'\n\
+                                $cmdKey = 'HKCU:\\Software\\Classes\\Parchment.Board\\shell\\open\\command'\n\
+                                New-Item -Path $cmdKey -Force | Out-Null\n\
+                                Set-ItemProperty -Path $cmdKey -Name '(Default)' -Value '\"{}\" \"%1\"'\n\
+                                Start-Process -FilePath 'ie4uinit.exe' -ArgumentList '-show' -WindowStyle Hidden -ErrorAction SilentlyContinue\n",
                                 PARCHMENT_VERSION,
                                 target_ico_str.replace('\'', "''"),
                                 install_dir_str.replace('\'', "''"),
                                 exe_kb,
                                 target_exe_str.replace('\'', "''"),
+                                target_exe_str.replace('\'', "''"),
+                                target_ico_str.replace('\'', "''"),
                                 target_exe_str.replace('\'', "''"),
                             ));
                             if !skip_registry {
@@ -7891,19 +8115,45 @@ fn main() {
         if let Ok(content) = fs::read_to_string(&port_file) {
             if let Ok(active_port) = content.trim().parse::<u16>() {
                 if TcpStream::connect(format!("127.0.0.1:{}", active_port)).is_ok() {
-                    let query_suffix = build_board_query_from_args();
-                    log("Active server responded. Opening or bringing window to front.");
-                    let app_url = format!("http://127.0.0.1:{}/{}", active_port, query_suffix);
-                    let _ = spawn_app_window(&app_url, false);
-                    #[cfg(target_os = "windows")]
+                    #[cfg(all(target_os = "windows", feature = "frameless_webview"))]
                     {
+                        if let Some((space, title)) = resolve_cli_parchment_from_args() {
+                            if let Ok(mut stream) = TcpStream::connect(format!("127.0.0.1:{}", active_port)) {
+                                let payload = format!(
+                                    "{{\"space\":{},\"title\":{}}}",
+                                    serde_json_string(&space),
+                                    serde_json_string(&title)
+                                );
+                                let req = format!(
+                                    "POST /api/system/open-board HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                    active_port,
+                                    payload.len(),
+                                    payload
+                                );
+                                let _ = stream.write_all(req.as_bytes());
+                                let _ = stream.flush();
+                            }
+                        }
+                        log("Active frameless instance responded. Bringing window to front.");
                         apply_native_window_action("focus", false);
+                        return;
                     }
-                    #[cfg(target_os = "macos")]
+                    #[cfg(not(all(target_os = "windows", feature = "frameless_webview")))]
                     {
-                        set_titlebar_theme(false, true);
+                        let query_suffix = build_board_query_from_args();
+                        log("Active server responded. Opening or bringing window to front.");
+                        let app_url = format!("http://127.0.0.1:{}/{}", active_port, query_suffix);
+                        let _ = spawn_app_window(&app_url, false);
+                        #[cfg(target_os = "windows")]
+                        {
+                            apply_native_window_action("focus", false);
+                        }
+                        #[cfg(target_os = "macos")]
+                        {
+                            set_titlebar_theme(false, true);
+                        }
+                        return;
                     }
-                    return;
                 }
             }
         }
@@ -7958,8 +8208,6 @@ fn main() {
             }
         }
     });
-
-    sleep_ms(15);
 
     log("Starting browser initialization...");
     let query_suffix = build_board_query_from_args();

@@ -15,6 +15,7 @@ dist-ssr
 
 # Binaries & Intermediate files
 *.exe
+website/assets/*.zip
 /Parchment
 /Parchment.app/
 *.iconset/

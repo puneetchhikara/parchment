@@ -287,6 +287,8 @@ export function App() {
 
   // Save debounce timer ref
   const saveTimerRef = useRef<number | null>(null)
+  const idleThumbTimerRef = useRef<number | null>(null)
+  const hasPendingRemoteAssetsRef = useRef(false)
   const isBoardLoadingRef = useRef(false)
   const isDashboardViewRef = useRef(isDashboardView)
   const boardThumbnailRef = useRef<string | null>(null)
@@ -380,10 +382,26 @@ export function App() {
       if (!boardTitle || !boardTitle.trim()) return false
       if (boardConflictRef.current !== null && !forceOverwrite) return false
 
-      saveBoardToLocalStorage(ed, boardTitle)
+      const scheduleIdle = (cb: () => void) => {
+        const ric = (window as unknown as { requestIdleCallback?: (fn: () => void, opts?: { timeout: number }) => number }).requestIdleCallback
+        if (typeof ric === 'function') {
+          ric(cb, { timeout: 2500 })
+        } else {
+          window.setTimeout(cb, 0)
+        }
+      }
 
-      // Convert assets offline in background without blocking filesystem write
-      ensureEditorAssetsOffline(ed).catch(() => {})
+      scheduleIdle(() => {
+        try {
+          saveBoardToLocalStorage(ed, boardTitle)
+        } catch {}
+      })
+
+      // Convert remote assets offline only when new/updated asset records exist or on exit
+      if (hasPendingRemoteAssetsRef.current || captureThumbnail) {
+        hasPendingRemoteAssetsRef.current = false
+        ensureEditorAssetsOffline(ed).catch(() => {})
+      }
 
       const shapes = ed.getCurrentPageShapes()
       // Safety guard: never overwrite an existing populated board with 0 shapes if an error or incomplete load occurred
@@ -1157,6 +1175,15 @@ export function App() {
       // Only save when document records were actually mutated by the user
       if (entry.source !== 'user') return
 
+      const addedKeys = Object.keys(entry.changes?.added || {})
+      const updatedKeys = Object.keys(entry.changes?.updated || {})
+      if (
+        addedKeys.some((k) => k.startsWith('asset:')) ||
+        updatedKeys.some((k) => k.startsWith('asset:'))
+      ) {
+        hasPendingRemoteAssetsRef.current = true
+      }
+
       hasUnsavedLocalEditsRef.current = true
       emitSaveState('dirty')
       if (boardConflictRef.current !== null) return
@@ -1170,12 +1197,28 @@ export function App() {
         const curTitle = boardMetaRef.current.title
         const curSpace = boardMetaRef.current.space || 'Personal'
         await flushSaveBoard(ed, curSpace, curTitle)
-        // Refresh live thumbnail in background while user edits
-        try {
-          const t = await generateBoardThumbnail(ed)
-          if (t) boardThumbnailRef.current = t
-        } catch {}
       }, 1500)
+
+      // Refresh live thumbnail only after 20s of idle (off the 1.5s edit hot path)
+      if (idleThumbTimerRef.current) {
+        window.clearTimeout(idleThumbTimerRef.current)
+      }
+      idleThumbTimerRef.current = window.setTimeout(() => {
+        if (isBoardLoadingRef.current || isDashboardViewRef.current) return
+        const ric = (window as unknown as { requestIdleCallback?: (fn: () => void, opts?: { timeout: number }) => number }).requestIdleCallback
+        const runThumb = async () => {
+          if (isBoardLoadingRef.current || isDashboardViewRef.current) return
+          try {
+            const t = await generateBoardThumbnail(ed)
+            if (t) boardThumbnailRef.current = t
+          } catch {}
+        }
+        if (typeof ric === 'function') {
+          ric(() => { void runThumb() }, { timeout: 3000 })
+        } else {
+          void runThumb()
+        }
+      }, 20000)
     }, { scope: 'document' })
 
     return () => {
@@ -1183,6 +1226,9 @@ export function App() {
       unlisten()
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current)
+      }
+      if (idleThumbTimerRef.current) {
+        window.clearTimeout(idleThumbTimerRef.current)
       }
     }
   }, [loadBoardIntoEditor, flushSaveBoard, releaseActiveLeaseIfAny, setConflictSafe])
@@ -2893,7 +2939,7 @@ export function App() {
     }
   }, [editor, loadBoardIntoEditor, pushNavState])
 
-  // Support Multi-Window Board Launching: automatically open board if passed via URL parameters
+  // Support Multi-Window Board Launching & Explorer .parchment double-click handoff
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search)
@@ -2904,6 +2950,54 @@ export function App() {
       }
     } catch {}
   }, [handleOpenBoardFromDashboard])
+
+  useEffect(() => {
+    let busy = false
+    const checkPendingExternalOpen = async () => {
+      if (busy || document.visibilityState === 'hidden') return
+      busy = true
+      try {
+        const res = await fetch('/api/system/pending-open', { cache: 'no-store' })
+        if (res.ok) {
+          const data = await res.json()
+          const nextSpace = data?.pending?.space || 'Personal'
+          const nextTitle = data?.pending?.title
+          if (nextTitle) {
+            if (
+              editor &&
+              !isBoardLoadingRef.current &&
+              !isDashboardViewRef.current &&
+              boardConflictRef.current === null &&
+              hasUnsavedLocalEditsRef.current
+            ) {
+              const curTitle = boardMetaRef.current.title
+              const curSpace = boardMetaRef.current.space || 'Personal'
+              if (curTitle) {
+                await flushSaveBoard(editor, curSpace, curTitle)
+              }
+            }
+            await handleOpenBoardFromDashboard(nextSpace, nextTitle)
+          }
+        }
+      } catch {
+        // Offline / browser-only mode without backend endpoint
+      } finally {
+        busy = false
+      }
+    }
+
+    const onWindowFocus = () => {
+      void checkPendingExternalOpen()
+    }
+    window.addEventListener('focus', onWindowFocus)
+    const timer = window.setInterval(() => {
+      void checkPendingExternalOpen()
+    }, 2500)
+    return () => {
+      window.removeEventListener('focus', onWindowFocus)
+      window.clearInterval(timer)
+    }
+  }, [editor, flushSaveBoard, handleOpenBoardFromDashboard])
 
   // Dashboard "+ Blank board" creation handler with unique naming protection
   const handleCreateBlankBoardFromDashboard = useCallback(async (_space: string) => {

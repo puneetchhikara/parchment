@@ -1649,6 +1649,32 @@ runTest('Stage 1 Hardening — Atomic retry, WebView2Data persistence, graceful 
   )
 })
 
+runTest('Stage 2 Hardening — Evergreen WebView2 check, .parchment association, portable zip & dense-board idle perf', () => {
+  const launcherContent = fs.readFileSync(path.join(rootDir, 'launcher.rs'), 'utf8')
+  const appContent = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf8')
+  const buildScriptContent = fs.readFileSync(path.join(rootDir, 'scripts/build-desktop.mjs'), 'utf8')
+  const downloadHtml = fs.readFileSync(path.join(rootDir, 'website/download.html'), 'utf8')
+
+  assert(
+    launcherContent.includes('is_webview2_runtime_installed') &&
+      launcherContent.includes('Parchment.Board') &&
+      launcherContent.includes('resolve_cli_parchment_from_args') &&
+      launcherContent.includes('/api/system/pending-open'),
+    'launcher.rs must check Evergreen WebView2, register .parchment file association, and hand off external .parchment files'
+  )
+  assert(
+    appContent.includes('idleThumbTimerRef') &&
+      appContent.includes('hasPendingRemoteAssetsRef') &&
+      appContent.includes('/api/system/pending-open'),
+    'App.tsx must throttle thumbnail/asset work off the 1.5s hot path and poll /api/system/pending-open'
+  )
+  assert(
+    buildScriptContent.includes('Parchment-windows-x64-portable.zip') &&
+      downloadHtml.includes('Parchment-windows-x64-portable.zip'),
+    'Desktop builder and download page must bundle and link Parchment-windows-x64-portable.zip'
+  )
+})
+
 console.log('\n------------------------------------------------------')
 console.log(`Results: ${passedCount} Passed, ${failedCount} Failed`)
 console.log('------------------------------------------------------\n')

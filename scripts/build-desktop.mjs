@@ -152,7 +152,20 @@ if (isWin) {
     stdio: 'inherit',
     env,
   })
-  console.log('\n✔ Built Windows executables with Bookmark "P" icon: Parchment.exe & Parchment-windows-x64-setup.exe')
+  const loaderDll = path.join(rootDir, 'WebView2Loader.dll')
+  const portableZip = path.join(rootDir, 'Parchment-windows-x64-portable.zip')
+  if (fs.existsSync(loaderDll)) {
+    try {
+      if (fs.existsSync(portableZip)) fs.unlinkSync(portableZip)
+      execSync('tar -a -cf Parchment-windows-x64-portable.zip Parchment.exe WebView2Loader.dll', {
+        cwd: rootDir,
+        env,
+      })
+    } catch (e) {
+      console.warn('  (portable zip bundling skipped:', e?.message || e, ')')
+    }
+  }
+  console.log('\n✔ Built Windows executables with Bookmark "P" icon: Parchment.exe, Parchment-windows-x64-setup.exe & Parchment-windows-x64-portable.zip')
 } else {
   const cargoBin = path.join(process.env.HOME || '', '.cargo', 'bin')
   const env = {
