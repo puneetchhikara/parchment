@@ -32,7 +32,7 @@
     </div>
     <section class="support-block" id="install-help">
       <h2>First time here?</h2>
-      <p>The <a href="./docs/getting-started.html">getting started guide</a> covers installation, choosing a workspace folder, and creating your first board.</p>
+      <p>Read the installation guide for <a href="./docs/getting-started.html#install-macos">Mac</a> or <a href="./docs/getting-started.html#install-windows">Windows</a>, then <a href="./docs/getting-started.html#default-storage">choose a workspace folder</a>.</p>
       <p>See the <a href="./updates.html">release notes</a> for what changed in the latest version.</p>
     </section>
   </main>
@@ -42,5 +42,16 @@
       <i></i><div><a href="./faq.html">FAQs</a><a href="./docs/index.html">Docs</a><a href="./updates.html">Updates</a><a href="./download.html">Download</a></div>
     </div>
   </footer>
+<script>
+  const platform = navigator.userAgentData?.platform || navigator.platform || ''
+  const target = /^Win/i.test(platform) ? 'windows' :
+    /^Mac/i.test(platform) && navigator.maxTouchPoints < 2 ? 'macos' : null
+  if (target) {
+    const hint = document.createElement('small')
+    hint.textContent = 'For this device'
+    hint.style.cssText = 'display:block;font-size:14px;font-weight:400;color:#bfc2be'
+    document.querySelector('#' + target + ' h2').append(hint)
+  }
+</script>
 </body>
 </html>
