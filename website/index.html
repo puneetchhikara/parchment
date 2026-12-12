@@ -22,15 +22,16 @@
     </nav>
   </header>
   <main id="main" class="shell">
-<section class="opening">
-<h1>Your whiteboard.<br><em>Your files.</em></h1>
-<p>Drag in images, move sticky notes and sketch over them.<br> Parchment saves the whole board on your computer.</p>
-<a class="button" href="./download.html">Download free ↓</a> <a class="ghost" href="#features">Try the tools</a>
+<section class="opening" aria-labelledby="headline">
+  <div class="intro-copy">
+    <h1 id="headline">Your whiteboard.<br><span>Your files.</span></h1>
+    <p>Drag in images, move sticky notes and sketch over them. Parchment saves every board on your computer.</p>
+    <a class="button" href="./download.html">Download free <span aria-hidden="true">↓</span></a>
+  </div>
+  <figure class="show">
+    <img src="./assets/willow-workspace.webp" width="1795" height="955" fetchpriority="high" alt="Willow design sprint in Parchment with XR prototypes, sticky notes and a connected flow">
+  </figure>
 </section>
-<figure class="show">
-<img id="shot" src="./assets/blueprint-board.webp" alt="West Coast ride planned on a blueprint canvas in Parchment">
-<figcaption><button aria-pressed="true" data-board="blueprint-board" data-alt="West Coast ride planned on a blueprint canvas in Parchment">Route plan</button><button aria-pressed="false" data-board="willow-workspace" data-alt="Willow design sprint with XR prototypes and sticky notes">Design sprint</button></figcaption>
-</figure>
 <section class="tiles" id="features" aria-label="Interactive examples">
 <article><div class="stage notes"><button class="paper" aria-label="Move Sunrise note with arrow keys">Sunrise<br>at the pier</button><button class="paper" aria-label="Move camera note with arrow keys">Pack the<br>film camera</button><button class="paper" aria-label="Move ferry note with arrow keys">Last ferry<br>6:15 pm</button></div>
 <p><strong>Drag a sticky note.</strong> Move the ideas around until the order feels right. Try it here with your mouse or arrow keys.</p></article>

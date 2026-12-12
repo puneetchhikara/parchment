@@ -1,10 +1,3 @@
-const shot = document.querySelector('#shot')
-const views = document.querySelectorAll('[data-board]')
-for (const view of views) view.onclick = () => {
-  shot.src = './assets/' + view.dataset.board + '.webp'
-  shot.alt = view.dataset.alt
-  for (const button of views) button.setAttribute('aria-pressed', String(button === view))
-}
 let layer = 1
 for (const note of document.querySelectorAll('.paper')) {
   const box = note.parentElement
