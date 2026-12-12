@@ -1,0 +1,21 @@
+/* Keep long-form documentation and the release feed in their existing layouts. */
+:root {
+  --paper: #f8f6f1;
+  --paper-deep: #f1ede5;
+  --paper-muted: #ebe5da;
+  --ink: #211e19;
+  --ink-soft: #4c463e;
+  --ink-mute: #615b52;
+  --line: #ded8cd;
+  --accent-red: #973c26;
+  --font-serif: Georgia, "Times New Roman", serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body { background-color: #f8f6f1; background-image: none; }
+.nav-island, .docs-topbar, .docs-topbar-inner { box-shadow: none; backdrop-filter: none; }
+.nav-island { border-radius: 8px; }
+.brand, .docs-brand-name, .nav-brand-title { font-family: var(--font-sans); letter-spacing: -.04em; }
+.docs-cta-btn, .nav-cta { border-radius: 7px; }
+.docs-topbar { border-color: #ded8cd; }
+:focus-visible { outline: 3px solid #973c26; outline-offset: 3px; }
