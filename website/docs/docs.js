@@ -30,11 +30,11 @@
       keywords: 'smileys motion noto 133 stickers sketch pack filter iconify 200k icons giphy 36 gifs brandfetch simple icons quick reactions laser ruler voice memo',
     },
     {
-      title: '27 Designer Templates & Miro Import',
+      title: 'Templates',
       category: 'Canvas & Studio UI',
       href: './templates.html',
-      desc: 'All 27 built-in design frameworks across 6 stages plus Miro .rtb import and Cmd+V paste.',
-      keywords: 'templates 27 empathize define ideate prototype test share persona empathy journey double diamond swot retro miro rtb',
+      desc: 'Browse editable layouts for personas, journey maps and more.',
+      keywords: 'templates empathize define ideate prototype test share persona empathy journey double diamond swot retro',
     },
     {
       title: 'Focus Timer & Nature Ambience',

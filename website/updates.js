@@ -55,7 +55,7 @@ const PARCHMENT_UPDATES = [
     date: '11/18/2026',
     version: 'v0.7.0',
     title: 'Creative Media Trays',
-    summary: 'Unified bottom trays featuring 200K+ Iconify icons, 133 animated smileys, Brandfetch logos, live GIFs, and 27 templates.',
+    summary: 'Unified bottom trays featuring 200K+ Iconify icons, 133 animated smileys, Brandfetch logos, live GIFs, and templates.',
     category: 'canvas',
   },
   {
@@ -75,8 +75,8 @@ const PARCHMENT_UPDATES = [
   {
     date: '11/02/2026',
     version: 'v0.4.5',
-    title: 'Miro Paste & Tables',
-    summary: 'Paste stickies and connectors straight from Miro or .rtb archives, plus inline editable tables on canvas.',
+    title: 'Editable tables',
+    summary: 'Create and edit tables directly on the canvas.',
     category: 'canvas',
   },
   {
