@@ -120,3 +120,18 @@ summary{cursor:pointer;font-size:20px}
 .ring small{letter-spacing:.08em;font-size:11px;color:#645d55}
 #run{min-width:104px;margin-right:8px}
 @media(max-width:740px){.diagram{gap:24px}.widget{height:auto;min-height:180px}.soundbox{padding:15px}.decals .decal{font-size:16vw}.tools{row-gap:42px}.swatches{gap:9px}.swatches button{width:27px;height:27px}}
+
+.opening h1{font-size:clamp(30px,10.7vw,102px)}
+.closing{
+  text-align:center;
+  padding:clamp(48px,7vw,90px) 16px;
+  margin-top:9px;
+  border-radius:19px;
+  background:radial-gradient(ellipse at center,#24241f 15%,transparent 85%),radial-gradient(#ffdb9e21 1px,transparent 1.25px) center/20px 20px,#1a1c1a;
+}
+.closing img{display:block;margin:0 auto 20px}
+.closing h2{font-size:clamp(30px,6.4vw,74px);line-height:1.06;letter-spacing:-.065em;font-weight:600}
+.closing p{font-size:clamp(17px,2vw,23px);color:#c0c1bb;margin:14px auto 28px;text-wrap:balance}
+.closing .button{background:var(--gold);color:#161511}
+.closing .button:hover{background:#ffe0ae}
+.closing small{display:block;color:#b3b5b0;margin-top:14px;font-size:14px;text-wrap:balance}
