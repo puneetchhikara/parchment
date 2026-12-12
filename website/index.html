@@ -28,8 +28,14 @@
     <p>Drag in images, move sticky notes and sketch over them. Parchment saves every board on your computer.</p>
     <a class="button" href="./download.html">Download free <span aria-hidden="true">↓</span></a>
   </div>
-  <figure class="show">
-    <img src="./assets/willow-workspace.webp" width="1795" height="955" fetchpriority="high" alt="Willow design sprint in Parchment with XR prototypes, sticky notes and a connected flow">
+  <figure class="show" aria-label="Example boards">
+    <div class="deck">
+      <button data-slot="front" data-name="Willow XR" aria-label="Enlarge Willow XR"><img src="./assets/willow-workspace.webp" fetchpriority="high" alt="Willow XR design sprint with prototypes and sticky notes"></button>
+      <button data-slot="left" data-name="West Coast Ride" aria-label="Show West Coast Ride"><img src="./assets/blueprint-board.webp" alt="Cycling route planned on a blueprint canvas"></button>
+      <button data-slot="right" data-name="Release planning" aria-label="Show Release planning"><img src="./assets/release-workspace.webp" alt="Release checklist with a flowchart and readiness table"></button>
+    </div>
+    <figcaption><button aria-label="Previous board">←</button><span aria-live="polite">Willow XR</span><button aria-label="Next board">→</button></figcaption>
+    <dialog aria-label="Enlarged board"><form method="dialog"><button aria-label="Close preview">×</button></form><img alt=""></dialog>
   </figure>
 </section>
 <section class="tiles" id="features" aria-label="Interactive examples">

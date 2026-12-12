@@ -162,3 +162,35 @@ choices('.sounds',(button,i)=>{
   } catch {stopAudio();one('#playing').textContent='Audio unavailable'}
 })
 window.addEventListener('pagehide',stopAudio)
+
+const gallery = document.querySelector('.show')
+if (gallery) {
+  const cards = Array.from(gallery.querySelectorAll('.deck button'))
+  const viewer = gallery.querySelector('dialog')
+  let current = 0
+  function bringForward(index) {
+    current = (index + cards.length) % cards.length
+    cards.forEach((card,i) => {
+      card.dataset.slot = ['front','left','right'][(i-current+cards.length)%cards.length]
+      card.setAttribute('aria-label',(i===current?'Enlarge ':'Show ')+card.dataset.name)
+    })
+    gallery.querySelector('figcaption span').textContent = cards[current].dataset.name
+  }
+  cards.forEach((card,i) => card.onclick = () => {
+    if (current !== i) return bringForward(i)
+    const source = card.querySelector('img')
+    const image = viewer.querySelector('img')
+    image.src = source.src
+    image.alt = source.alt
+    viewer.showModal()
+  })
+  gallery.querySelector('figcaption button:first-child').onclick = () => bringForward(current-1)
+  gallery.querySelector('figcaption button:last-child').onclick = () => bringForward(current+1)
+  gallery.onkeydown = e => {
+    if (viewer.open || !['ArrowLeft','ArrowRight'].includes(e.key)) return
+    e.preventDefault()
+    bringForward(current+(e.key==='ArrowRight'?1:-1))
+    if (cards.includes(e.target)) cards[current].focus()
+  }
+  viewer.onclick = e => {if (e.target===viewer) viewer.close()}
+}
