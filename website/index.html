@@ -38,18 +38,36 @@
 <g fill="none" stroke="#ade8cc" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M59 239Q123 129 165 91L207 157 272 57Q314 101 354 172L380 138 442 232M132 134l20 6 11-13 11 9 7-14M237 109l23 3 12-15 12 12 17-15M80 245q159-12 349-4"/><circle cx="364" cy="80" r="22" stroke="#ffbe69"/></g>
 <g id="ink" fill="none" stroke="#ffbc6b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></g></svg><button id="clear">Reset sketch</button></div>
 <p><strong>Sketch a route.</strong> Draw a path over the hills with your finger or mouse. In Parchment you can draw right on your photos, too.</p></article>
+<article>
+<div class="stage media"><img id="sample" alt="Mountain reference on the board" src="./assets/mountains.jpg"><span class="stamp" aria-hidden="true">✦</span><label class="filepick">Try a photo or GIF<input type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label></div>
+<p><strong>Drop in a reference.</strong> Browse Unsplash, Wikimedia Commons and Openverse, or pull a GIF from GIPHY. Try dropping your own file here.</p>
+<small role="status" id="filemsg"></small></article>
+<article><div class="stage decals">
+<button class="paper decal" aria-label="Move smiley">😎</button>
+<button class="paper decal" aria-label="Move heart sticker"><svg viewBox="0 0 100 100"><path d="M50 88Q-7 46 12 22Q30 2 50 24Q70 2 88 22Q107 46 50 88Z" fill="#fc6478" stroke="#fff3ed" stroke-width="6"/><path d="M22 35q1-9 10-9" fill="none" stroke="white" stroke-width="5" stroke-linecap="round"/></svg></button>
+<button class="paper decal" aria-label="Move camera icon"><svg viewBox="0 0 100 100" fill="none" stroke="#182032" stroke-width="5"><rect x="3" y="3" width="94" height="94" rx="24" fill="#b2ceff" stroke="none"/><path d="M19 36h16l6-10h18l6 10h16v40H19Z"/><circle cx="50" cy="54" r="12"/></svg></button>
+</div><p><strong>Say it with a sticker.</strong> Drag an animated Noto smiley onto a note, mark a favourite with a sticker or find an icon in Iconify.</p></article>
+<article class="wide diagram"><div>
+<div id="surface"><svg viewBox="0 0 440 220" role="img" aria-label="A trail decision branches into hiking or taking the ferry">
+<g fill="none" stroke="currentColor" stroke-width="1.8"><path d="M98 110h40m-7-6 7 6-7 6M263 110h27V54h30m-7-6 7 6-7 6M290 110v56h30m-7-6 7 6-7 6"/></g>
+<g stroke="#1d2836" stroke-width="1.5"><rect x="9" y="87" width="89" height="46" rx="23" fill="#a7d8fe"/><path d="M141 110l61-59 61 59-61 59Z" fill="#ffda84"/><rect x="323" y="31" width="108" height="46" rx="8" fill="#ade6c4"/><rect x="323" y="143" width="108" height="46" rx="8" fill="#ffbbae"/></g>
+<g text-anchor="middle" font-size="16" fill="#151d2a" font-weight="600"><text x="54" y="116">Arrive</text><text x="202" y="105">Trail</text><text x="202" y="124">open?</text><text x="377" y="59">Hike</text><text x="377" y="171">Ferry</text></g><g fill="currentColor" font-size="14"><text x="254" y="60">Yes</text><text x="260" y="172">No</text></g></svg></div>
+<div class="swatches" aria-label="Board backgrounds"><button style="--chip:#faf9f6" aria-label="Parchment" title="Parchment" aria-pressed="false"></button><button style="--chip:#ffffff" aria-label="Pure White" title="Pure White" aria-pressed="false"></button><button style="--chip:#000000" aria-label="Pure Black" title="Pure Black" aria-pressed="false"></button><button style="--chip:#edf6ee" aria-label="Graph Paper" title="Graph Paper" aria-pressed="false"></button><button style="--chip:#0e2b48" aria-label="Blueprint" title="Blueprint" aria-pressed="true"></button><button style="--chip:#18181a" aria-label="Charcoal" title="Charcoal" aria-pressed="false"></button></div></div><div><p><strong>Map out a decision.</strong> Drag flowchart shapes from the tray, then connect the steps. Switch the board background to see how the same diagram looks on paper or a grid.</p><small id="surfaceName" aria-live="polite">Blueprint</small></div></article>
+<article><div class="widget"><div class="soundbox"><b>Nature Ambience</b><div><span id="playing" role="status">Choose a sound</span><input type="range" min="0" max="100" value="24" aria-label="Volume"></div><div class="sounds"><button aria-label="Rain" title="Rain" aria-pressed="false">🌧️</button><button aria-label="Forest" title="Forest" aria-pressed="false">🌲</button><button aria-label="Waves" title="Waves" aria-pressed="false">🌊</button><button aria-label="Fire" title="Fire" aria-pressed="false">🔥</button><button aria-label="Wind" title="Wind" aria-pressed="false">🌬️</button><button aria-label="Night" title="Night" aria-pressed="false">🌙</button></div></div></div><p><strong>Bring the outdoors in.</strong> Try rain, forest, waves, fire, wind or night sounds. In Parchment, all six work offline.</p></article>
+<article><div class="widget"><div class="clock"><div class="modes"><button aria-pressed="true">Focus</button><button aria-pressed="false">Break</button><button aria-pressed="false">Long</button></div><div class="ring"><output role="timer">25:00</output><small>FOCUS</small></div><button id="run">▶ Start</button><button id="reset" aria-label="Reset timer">↻</button></div></div>
+<p><strong>Make time for a break.</strong> Start a 25-minute Pomodoro on the board. Take five minutes between sessions or fifteen for a longer pause.</p></article>
 <article class="wide" id="ownership"><div class="files" aria-hidden="true"><div class="sheet">.parchment</div></div>
 <div><p><strong>Your board is a file.</strong> Choose a folder and work offline. Copy it to a drive, keep local backups or sync it yourself.</p>
 <a id="sync" href="./docs/storage-backups.html">How storage works ↗</a></div></article>
 </section>
-<section class="tools" aria-label="More tools"><a id="images" href="./docs/studio-tools.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M4 5h24v22H4z M4 24l9-10 6 6 4-4 5 6 M23 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Images</a>
-<a id="connectors" href="./docs/studio-tools.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 4h9v7H3z M20 21h9v7h-9z M8 11v5h16v5"/></svg>Connectors</a>
-<a id="frames" href="./docs/studio-tools.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M7 2v28 M25 2v28 M2 7h28 M2 25h28"/></svg>Frames</a>
-<a id="tables" href="./docs/studio-tools.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 5h26v22H3z M3 12h26 M3 19h26 M12 12v15"/></svg>Tables</a>
-<a id="stickers" href="./docs/creative-library.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M28 16A12 12 0 1 0 16 28L28 16H16v12 M10 12h1m6 0h1"/></svg>Stickers</a>
-<a id="templates" href="./docs/templates.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 5h10v22H3z M17 5h12v9H17z M17 18h12v9H17z"/></svg>Templates</a>
-<a id="shortcuts" href="./docs/shortcuts.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M10 10H7a4 4 0 1 1 4-4v20a4 4 0 1 1-4-4h18a4 4 0 1 1-4 4V6a4 4 0 1 1 4 4z"/></svg>Shortcuts</a>
-<a id="mcp" href="./docs/mcp-server.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M10 8l-8 8 8 8 M22 8l8 8-8 8 M19 4l-6 24"/></svg>Local MCP</a>
+<section class="tools" aria-label="More tools"><div id="images"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M4 5h24v22H4z M4 24l9-10 6 6 4-4 5 6 M23 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg><b>Images</b><span>Collect references on one board.</span></div>
+<div id="connectors"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 4h9v7H3z M20 21h9v7h-9z M8 11v5h16v5"/></svg><b>Connectors</b><span>Link shapes to show a path.</span></div>
+<div id="frames"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M7 2v28 M25 2v28 M2 7h28 M2 25h28"/></svg><b>Frames</b><span>Group related ideas and sketches.</span></div>
+<div id="tables"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 5h26v22H3z M3 12h26 M3 19h26 M12 12v15"/></svg><b>Tables</b><span>Compare options row by row.</span></div>
+<div id="stickers"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M28 16A12 12 0 1 0 16 28L28 16H16v12 M10 12h1m6 0h1"/></svg><b>Stickers</b><span>Mark a favourite or leave a reaction.</span></div>
+<div id="templates"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 5h10v22H3z M17 5h12v9H17z M17 18h12v9H17z"/></svg><b>Templates</b><span>Start with one of 27 layouts.</span></div>
+<div id="shortcuts"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M10 10H7a4 4 0 1 1 4-4v20a4 4 0 1 1-4-4h18a4 4 0 1 1-4 4V6a4 4 0 1 1 4 4z"/></svg><b>Shortcuts</b><span>Switch tools from the keyboard.</span></div>
+<div id="mcp"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M10 8l-8 8 8 8 M22 8l8 8-8 8 M19 4l-6 24"/></svg><b>Local MCP</b><span>Connect an AI assistant to your board.</span></div>
 </section></main><footer class="site-end">
     <div class="shell footer-inner">
       <a class="brand" href="./index.html"><img src="./assets/parchment_icon.png" alt="" width="27" height="27">Parchment</a>

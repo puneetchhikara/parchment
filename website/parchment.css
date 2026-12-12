@@ -46,9 +46,9 @@ strong{color:#f6f6f4;font-weight:600}
 .sheet:after{background:linear-gradient(135deg,#fff2c6,#ffb557);transform:none;clip-path:polygon(0 0,75% 0,100% 20%,100% 100%,0 100%)}
 .files:hover .sheet{transform:rotate(15deg) translateY(-9px)}
 .tools{display:grid;grid-template-columns:repeat(4,1fr);margin-top:9px;gap:54px 10px;padding-block:70px}
-.tools a{display:grid;justify-items:center;gap:15px;font-size:clamp(17px,1.5vw,22px);font-weight:500}
+.tools>div{display:grid;justify-items:center;gap:15px;font-size:clamp(17px,1.5vw,22px);font-weight:500}
 .tools svg{width:42px;fill:none;stroke:currentColor;stroke-width:1;stroke-linejoin:round;stroke-linecap:round;transition:transform .2s}
-.tools a:hover svg{transform:translateY(-5px)}
+
 .footer-inner{padding:58px 0;flex-wrap:wrap}
 .footer-inner i{flex:1;height:1px;background:#393a38}
 .footer-inner div{flex-wrap:wrap}
@@ -84,3 +84,39 @@ summary{cursor:pointer;font-size:20px}
 }
 @media(max-width:380px){.navigation{flex-wrap:wrap}.nav-links{width:100%;justify-content:space-between}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.tools>div{text-align:center;align-content:start;gap:8px}
+.tools b{font-weight:600;margin-top:8px}
+.tools span{font-size:clamp(15px,1.34vw,19px);line-height:1.3;color:#b3b5b0;max-width:19ch}
+.media,.widget,.soundbox>div,.swatches,.modes,.ring{display:flex;align-items:center;justify-content:center}
+.media img{position:absolute;width:76%;height:75%;object-fit:cover;top:4%;border:6px solid #fffcf4;transform:rotate(-6deg);box-shadow:0 12px 22px #0007}
+.media.over{outline:2px dashed var(--gold)}
+.stamp{position:absolute;right:5%;top:3%;font:clamp(52px,7vw,94px)/1 Arial;color:#ffce79;filter:drop-shadow(0 3px 4px #0005)}
+.filepick{position:absolute;bottom:0;border-radius:32px;padding:10px 18px;background:#30332f;font-size:14px;cursor:pointer;overflow:hidden}
+.filepick:focus-within{outline:2px solid var(--gold)}
+.filepick input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.decals .decal{width:31%;display:grid;place-items:center;background:none;box-shadow:none;font:clamp(54px,7.5vw,105px)/1 "Segoe UI Emoji",sans-serif;filter:drop-shadow(0 10px 10px #0004);padding:0;left:7%;top:12%}
+.decals .decal:nth-child(2){left:59%;top:15%;transform:rotate(13deg)}
+.decals .decal:nth-child(3){left:34%;top:46%;transform:rotate(-8deg);width:27%}
+.decal svg,.diagram svg{width:100%;display:block;pointer-events:none}
+#surface{border-radius:14px;padding:6% 2%;background-color:#0e2b48;color:white;--grid:#ffffff18;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:19px 19px}
+#surface.dots{background-image:radial-gradient(var(--grid) 1px,transparent 1.25px)}
+.swatches{gap:12px;margin:20px 0 10px}
+.swatches button{width:30px;height:30px;background:var(--chip);border-radius:50%;border:1px solid #ffffff44}
+.swatches [aria-pressed=true]{outline:2px solid var(--gold);outline-offset:3px}
+#surfaceName,#filemsg:not(:empty){display:block;color:var(--gold);margin-top:16px}
+.widget{height:295px;margin-bottom:30px;background:radial-gradient(ellipse,#363932,transparent 70%)}
+.soundbox,.clock{background:#faf9f6;color:#191a1d;padding:20px;border-radius:24px;box-shadow:0 20px 30px #0004;width:min(100%,390px)}
+.soundbox>div{justify-content:space-between;margin-top:18px;color:#665f58;font-size:14px}
+.soundbox input{accent-color:#171717;width:32%}
+.widget button{background:#f3f2f1;border:1px solid #e4e2df;border-radius:12px;color:#282728}
+.sounds button{width:15%;aspect-ratio:1;font-size:clamp(15px,1.6vw,23px);padding:0}
+.widget button[aria-pressed=true],#run{background:#1b1b1d;color:white}
+.widget button:hover{box-shadow:0 0 0 2px #dc9844}
+.clock{text-align:center;width:min(100%,295px);padding:16px}
+.clock button{font-size:14px;font-weight:600;padding:7px 13px;border-radius:24px}
+.modes{gap:5px}
+.ring{flex-direction:column;width:148px;height:148px;border-radius:50%;margin:14px auto;background:radial-gradient(closest-side,#faf9f6 90%,transparent 91%),conic-gradient(#e3ad57 var(--elapsed,0%),#171719 0%)}
+.ring output{font:600 34px Consolas,monospace}
+.ring small{letter-spacing:.08em;font-size:11px;color:#645d55}
+#run{min-width:104px;margin-right:8px}
+@media(max-width:740px){.diagram{gap:24px}.widget{height:auto;min-height:180px}.soundbox{padding:15px}.decals .decal{font-size:16vw}.tools{row-gap:42px}.swatches{gap:9px}.swatches button{width:27px;height:27px}}
