@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Parchment | An offline whiteboard for Mac and Windows</title>
   <meta name="description" content="Parchment is a desktop whiteboard for notes, images, and diagrams. Work offline and save boards in a folder you control.">
-  <meta name="theme-color" content="#f8f6f1">
+  <meta name="theme-color" content="#101110">
   <link rel="icon" href="./assets/parchment_icon.png">
   <link rel="stylesheet" href="./parchment.css">
 </head>
@@ -21,67 +21,40 @@
       </div>
     </nav>
   </header>
-  <main id="main">
-    <section class="intro shell">
-      <div>
-        <h1>Your whiteboard.<br><em>Your files.</em></h1>
-      </div>
-      <div class="intro-copy">
-        <p>Parchment is an infinite canvas for notes, images, and diagrams. Work offline and save every board in a folder you control.</p>
-        <div class="actions">
-          <a class="button" href="./download.html">Download Parchment <span aria-hidden="true">↓</span></a>
-          <a class="text-link" href="#ownership">How files work <span aria-hidden="true">↗</span></a>
-        </div>
-        <p class="platform">Free to try on Mac and Windows.</p>
-      </div>
-    </section>
-    <figure class="hero-figure shell">
-      <div class="hero-stage">
-        <img src="./assets/willow-workspace.webp" alt="A Willow XR design sprint in Parchment with prototype images, notes, and a connected flow" width="1795" height="955" fetchpriority="high">
-      </div>
-    </figure>
-    <section class="section shell" id="ownership">
-      <div class="ownership">
-        <div>
-          <p class="kicker">Local storage</p>
-          <h2>A board is a file.<br>You decide where it goes.</h2>
-          <p>Choose a workspace folder. Parchment saves editable <code>.parchment</code> files there, alongside your images and backups. Copy the folder to another drive or open it on a different machine.</p>
-          <a class="text-link" href="./docs/storage-backups.html">Read about storage and backups <span aria-hidden="true">↗</span></a>
-        </div>
-        <figure class="storage-figure">
-          <img src="./assets/local-files.webp" alt="Parchment’s Storage and Files settings, showing the workspace folder and how board files, images, and backups use disk space" width="961" height="732" loading="lazy">
-        </figure>
-      </div>
-      <div class="notes" id="sync">
-        <div><h3>Work offline</h3><p>Open and edit your boards without a connection or a Parchment account.</p></div>
-        <div><h3>Sync when you choose</h3><p>Use Google Drive or iCloud Drive if you want your workspace on more than one device.</p></div>
-        <div><h3>Keep a way back</h3><p>Local backups and version history let you return to an earlier board.</p></div>
-      </div>
-    </section>
-    <section class="section shell" id="features">
-      <div class="section-head">
-        <div><p class="kicker">The canvas</p><h2>Spread the work out.</h2></div>
-        <p>Pin references, group ideas in frames, and connect what belongs together. The tools stay close in the Studio Dock.</p>
-      </div>
-      <figure class="canvas-stage">
-        <img src="./assets/blueprint-board.webp" alt="A West Coast cycling board with route stages and colored notes on Parchment’s dark Blueprint canvas" width="1795" height="955" loading="lazy">
-      </figure>
-      <div class="resource-list">
-        <a href="./docs/studio-tools.html"><span>Studio Dock and canvas tools</span><span aria-hidden="true">↗</span></a>
-        <a href="./docs/templates.html" id="templates"><span>Designer templates</span><span aria-hidden="true">↗</span></a>
-        <a href="./docs/mcp-server.html" id="mcp"><span>Local MCP for Codex, Claude, and Antigravity</span><span aria-hidden="true">↗</span></a>
-      </div>
-    </section>
-    <section class="section last shell">
-      <div><h2>Open a board.</h2><p>Available for Mac and Windows.</p></div>
-      <a class="button" href="./download.html">Download Parchment <span aria-hidden="true">↓</span></a>
-    </section>
-  </main>
-  <footer class="site-end">
+  <main id="main" class="shell">
+<section class="opening">
+<h1>A whiteboard<br>you can <em>keep.</em></h1>
+<p>Drag in images, move sticky notes and sketch over them.<br> Parchment saves the whole board on your computer.</p>
+<a class="button" href="./download.html">Download free ↓</a> <a class="ghost" href="#features">Try the tools</a>
+</section>
+<figure class="show">
+<img id="shot" src="./assets/blueprint-board.webp" alt="West Coast ride planned on a blueprint canvas in Parchment">
+<figcaption><button aria-pressed="true" data-board="blueprint-board" data-alt="West Coast ride planned on a blueprint canvas in Parchment">Route plan</button><button aria-pressed="false" data-board="willow-workspace" data-alt="Willow design sprint with XR prototypes and sticky notes">Design sprint</button></figcaption>
+</figure>
+<section class="tiles" id="features" aria-label="Interactive examples">
+<article><div class="stage notes"><button class="paper" aria-label="Move Sunrise note with arrow keys">Sunrise<br>at the pier</button><button class="paper" aria-label="Move camera note with arrow keys">Pack the<br>film camera</button><button class="paper" aria-label="Move ferry note with arrow keys">Last ferry<br>6:15 pm</button></div>
+<p><strong>Drag a sticky note.</strong> Move the ideas around until the order feels right. Try it here with your mouse or arrow keys.</p></article>
+<article><div class="stage drawing"><svg id="pad" viewBox="0 0 500 330" role="img" aria-label="Sketch a route through the mountains" preserveAspectRatio="none">
+<g fill="none" stroke="#ade8cc" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M59 239Q123 129 165 91L207 157 272 57Q314 101 354 172L380 138 442 232M132 134l20 6 11-13 11 9 7-14M237 109l23 3 12-15 12 12 17-15M80 245q159-12 349-4"/><circle cx="364" cy="80" r="22" stroke="#ffbe69"/></g>
+<g id="ink" fill="none" stroke="#ffbc6b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></g></svg><button id="clear">Reset sketch</button></div>
+<p><strong>Sketch a route.</strong> Draw a path over the hills with your finger or mouse. In Parchment you can draw right on your photos, too.</p></article>
+<article class="wide" id="ownership"><div class="files" aria-hidden="true"><div class="sheet">.parchment</div></div>
+<div><p><strong>Your board is a file.</strong> Choose a folder and work offline. Copy it to a drive, keep local backups or sync it yourself.</p>
+<a id="sync" href="./docs/storage-backups.html">How storage works ↗</a></div></article>
+</section>
+<section class="tools" aria-label="More tools"><a id="images" href="./docs/studio-tools.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M4 5h24v22H4z M4 24l9-10 6 6 4-4 5 6 M23 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Images</a>
+<a id="connectors" href="./docs/studio-tools.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 4h9v7H3z M20 21h9v7h-9z M8 11v5h16v5"/></svg>Connectors</a>
+<a id="frames" href="./docs/studio-tools.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M7 2v28 M25 2v28 M2 7h28 M2 25h28"/></svg>Frames</a>
+<a id="tables" href="./docs/studio-tools.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 5h26v22H3z M3 12h26 M3 19h26 M12 12v15"/></svg>Tables</a>
+<a id="stickers" href="./docs/creative-library.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M28 16A12 12 0 1 0 16 28L28 16H16v12 M10 12h1m6 0h1"/></svg>Stickers</a>
+<a id="templates" href="./docs/templates.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 5h10v22H3z M17 5h12v9H17z M17 18h12v9H17z"/></svg>Templates</a>
+<a id="shortcuts" href="./docs/shortcuts.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M10 10H7a4 4 0 1 1 4-4v20a4 4 0 1 1-4-4h18a4 4 0 1 1-4 4V6a4 4 0 1 1 4 4z"/></svg>Shortcuts</a>
+<a id="mcp" href="./docs/mcp-server.html"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M10 8l-8 8 8 8 M22 8l8 8-8 8 M19 4l-6 24"/></svg>Local MCP</a>
+</section></main><footer class="site-end">
     <div class="shell footer-inner">
       <a class="brand" href="./index.html"><img src="./assets/parchment_icon.png" alt="" width="27" height="27">Parchment</a>
-      <div><a href="./pricing.html">Pricing</a><a href="./docs/index.html">Docs</a><a href="./updates.html">Updates</a></div>
+      <i></i><div><a href="./pricing.html">FAQ</a><a href="./docs/index.html">Docs</a><a href="./updates.html">Updates</a><a href="./download.html">Download</a></div>
     </div>
   </footer>
-</body>
+<script src="./demo.js"></script></body>
 </html>
