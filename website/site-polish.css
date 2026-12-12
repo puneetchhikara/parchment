@@ -22,3 +22,8 @@ body,.docs-topbar{background:#101110}
 .footer-inner i{flex:1;height:1px;background:var(--line)}
 :focus-visible{outline:3px solid var(--accent-red);outline-offset:3px}
 .docs-link-badge{background:#403221}
+
+@media(max-width:880px){.docs-topbar-actions .faq-nav{display:inline-block;padding:4px}.docs-topbar-actions{gap:5px}}
+@media(max-width:520px){.docs-pill-tag{display:none}.docs-topbar-inner{gap:6px;padding-inline:10px}.docs-brand-group{gap:5px}}
+@media(max-width:390px){.docs-brand-name{display:none}}
+@media(max-width:880px){.docs-search-wrap,.docs-search-input{min-width:0}.docs-search-kbd{display:none}.docs-search-results{position:fixed;top:60px;left:4vw;width:92vw}}

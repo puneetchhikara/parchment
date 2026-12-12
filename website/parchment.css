@@ -73,7 +73,7 @@ summary{cursor:pointer;font-size:20px}
 .update-row{display:block}.update-date{margin-bottom:12px}
 .opening a{font-size:14px;padding:12px 15px}
 }
-@media(max-width:380px){.navigation{flex-wrap:wrap}.nav-links{width:100%;justify-content:space-between}}
+@media(max-width:480px){.navigation{flex-wrap:wrap}.nav-links{width:100%;justify-content:space-between}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .tools>div{text-align:center;align-content:start;gap:8px}
 .tools b{font-weight:600;margin-top:8px}
@@ -159,3 +159,17 @@ summary{cursor:pointer;font-size:20px}
   .intro-copy p{margin:18px auto 24px}
   .show{width:min(100%,590px);margin:auto}
 }
+
+.nav-links [aria-current]{text-decoration:underline;text-underline-offset:6px}
+.answers{display:grid;grid-template-columns:27% 1fr;gap:4%;margin-bottom:56px}
+.answers h2{font-size:21px;font-weight:500;letter-spacing:-.025em;padding-top:18px;color:#bcbebc}
+.answers details{padding:0}
+.answers summary{display:flex;justify-content:space-between;gap:18px;align-items:center;padding:19px 0;font-size:clamp(17px,1.6vw,20px);line-height:1.35;list-style:none}
+.answers summary::-webkit-details-marker{display:none}
+.answers summary:after{content:"+";font:300 24px/1 system-ui;color:#bbb}
+.answers details[open] summary:after{content:"−"}
+.answers summary:hover{color:#ccc}
+.answers p{color:#c2c3c0;line-height:1.65;letter-spacing:-.01em;max-width:62ch;margin:0 26px 24px 0}
+.answers p a,.faq-end a:first-child{text-decoration:underline;text-underline-offset:4px;color:#eee}
+.faq-end{display:flex;gap:22px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid #373936;padding-top:32px}
+@media(max-width:740px){.answers{display:block;margin-bottom:30px}.answers h2{padding:0 0 16px}.answers p{margin-right:0;font-size:16px}}
